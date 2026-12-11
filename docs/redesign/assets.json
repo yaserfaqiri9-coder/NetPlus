@@ -1,0 +1,362 @@
+{
+  "reference_sha256": "185ff400fc9b860faea272089cfaf6d8def33c2b428b6a92061fd3a7e245d590",
+  "assets": [
+    {
+      "key": "hero",
+      "file": "ref_hero.webp",
+      "mime": "image/webp",
+      "bytes": 16166,
+      "sha256": "451e9ebdcfc94f3022e3967877f0bb77ccf85af6dcf9fb43246bedc31313fbab"
+    },
+    {
+      "key": "avatarPhoto",
+      "file": "ref_avatarphoto.webp",
+      "mime": "image/webp",
+      "bytes": 1232,
+      "sha256": "2ee55f942bd6b94195041f219b85343bc0df4a775afbf4159efd80b6ea173298"
+    },
+    {
+      "key": "gamePubg",
+      "file": "ref_gamepubg.webp",
+      "mime": "image/webp",
+      "bytes": 3862,
+      "sha256": "ffba85ebb8107fdb17aa5130c2e6b4a1165d5618cd02b9021050382d0296a421"
+    },
+    {
+      "key": "gameFree",
+      "file": "ref_gamefree.webp",
+      "mime": "image/webp",
+      "bytes": 3584,
+      "sha256": "5077b64123548b90c4e8c786bba31be1db1295300f6c72360598b598dade98ad"
+    },
+    {
+      "key": "gameCod",
+      "file": "ref_gamecod.webp",
+      "mime": "image/webp",
+      "bytes": 3578,
+      "sha256": "e55e3e4c6a136af334e219b7cbb59d6e29e8b38f33941a85a6dc8ca26553aabe"
+    },
+    {
+      "key": "cat0",
+      "file": "ref_cat0.png",
+      "mime": "image/png",
+      "bytes": 3912,
+      "sha256": "50b889c0865665e096a18baefc7f07ab5e135c9bb37c68b4217eeb9f99303ba6"
+    },
+    {
+      "key": "cat1",
+      "file": "ref_cat1.png",
+      "mime": "image/png",
+      "bytes": 3188,
+      "sha256": "2037994b636205bc9dec3cff1da6d49415b5f2bb3b8e417d0f866cb27202df4c"
+    },
+    {
+      "key": "cat2",
+      "file": "ref_cat2.png",
+      "mime": "image/png",
+      "bytes": 3819,
+      "sha256": "e9951d476bbc47b777e611c96fac94863c55ab4559d1ed450492ac48963e50d7"
+    },
+    {
+      "key": "cat3",
+      "file": "ref_cat3.png",
+      "mime": "image/png",
+      "bytes": 3043,
+      "sha256": "08270ae2b010f79c7c104117f787336fdd263423162ec46ebc8e0cacddc70483"
+    },
+    {
+      "key": "cat4",
+      "file": "ref_cat4.png",
+      "mime": "image/png",
+      "bytes": 3379,
+      "sha256": "97a9f69767ed98c327181e60112e87a68f46fbe16fc132fef317686af6748aa7"
+    },
+    {
+      "key": "cat5",
+      "file": "ref_cat5.png",
+      "mime": "image/png",
+      "bytes": 4524,
+      "sha256": "7b10e5cb2b176c64493669dfe972c28974d6c2ecba453d953cb879c309f465ee"
+    },
+    {
+      "key": "cat6",
+      "file": "ref_cat6.png",
+      "mime": "image/png",
+      "bytes": 3524,
+      "sha256": "6448c0c98b894256719ce381bfb08bb54cf7a230797826a38aad56a15f96c8cf"
+    },
+    {
+      "key": "cat7",
+      "file": "ref_cat7.png",
+      "mime": "image/png",
+      "bytes": 3535,
+      "sha256": "b728a2d7f683d157f950854c1d531731dc60aae0cd7f4f6f48c9e00aee67f42a"
+    },
+    {
+      "key": "cat8",
+      "file": "ref_cat8.png",
+      "mime": "image/png",
+      "bytes": 4497,
+      "sha256": "82586d189700da1fec975ed2260c3c3f69db4030764e4fd1fcb87e0f3a1909a2"
+    },
+    {
+      "key": "cat9",
+      "file": "ref_cat9.png",
+      "mime": "image/png",
+      "bytes": 3175,
+      "sha256": "473aee4642ce3581abae564e155afd42d483555d284151225589f5a23686526b"
+    },
+    {
+      "key": "flag0",
+      "file": "ref_flag0.png",
+      "mime": "image/png",
+      "bytes": 9652,
+      "sha256": "a0338084760d89d7dd9c231c783241be5b579b7af4121006647eca70ca7213fe"
+    },
+    {
+      "key": "flag1",
+      "file": "ref_flag1.png",
+      "mime": "image/png",
+      "bytes": 7783,
+      "sha256": "25f627c540e59551e70aeb40a9c435c0bf3c384059e67de3f186ba7caa6e20d9"
+    },
+    {
+      "key": "flag2",
+      "file": "ref_flag2.png",
+      "mime": "image/png",
+      "bytes": 5407,
+      "sha256": "af99b9112c051de5d2c4ddd05c6c378b9449490fad13ad0b26dfde93ed098bfa"
+    },
+    {
+      "key": "flag3",
+      "file": "ref_flag3.png",
+      "mime": "image/png",
+      "bytes": 4772,
+      "sha256": "2e3d576ff12757c62b5bc3f914b5925c9fddeb797a52c9e69c14cc4db11d4c66"
+    },
+    {
+      "key": "flag4",
+      "file": "ref_flag4.png",
+      "mime": "image/png",
+      "bytes": 10120,
+      "sha256": "b23e955ed80a2d2d95761d62f46abad19eba805af50df285b6a6509bcc884300"
+    },
+    {
+      "key": "flag5",
+      "file": "ref_flag5.png",
+      "mime": "image/png",
+      "bytes": 4969,
+      "sha256": "0ca7827fbd2902bbe1dd9b9e260fb03ea5cfe188a36ec90de776c4da7f9fad32"
+    },
+    {
+      "key": "op0",
+      "file": "ref_op0.png",
+      "mime": "image/png",
+      "bytes": 1535,
+      "sha256": "bbe1bc565a38743d69610d5f3be897a9c9c554db72999ea10ff5d5f66f634213"
+    },
+    {
+      "key": "op1",
+      "file": "ref_op1.png",
+      "mime": "image/png",
+      "bytes": 1934,
+      "sha256": "1209828884a555140544546147c57a69b866b6bf47a6ea08415b18914d4db533"
+    },
+    {
+      "key": "op2",
+      "file": "ref_op2.png",
+      "mime": "image/png",
+      "bytes": 1390,
+      "sha256": "0cc989d31b3c52126c2dc79050474a5287ce42e43a726c4f5f3ec648fb57680f"
+    },
+    {
+      "key": "op3",
+      "file": "ref_op3.png",
+      "mime": "image/png",
+      "bytes": 608,
+      "sha256": "419f32695d9c55b697a7215574fdaa3708e2a242339b9e6179140e5f0ad67c14"
+    },
+    {
+      "key": "op4",
+      "file": "ref_op4.png",
+      "mime": "image/png",
+      "bytes": 1131,
+      "sha256": "9e878400c9a6ce59efedd258a4f982413f7e87c2174e52e029056d2bd85a3f45"
+    },
+    {
+      "key": "pubg0",
+      "file": "ref_pubg0.png",
+      "mime": "image/png",
+      "bytes": 4239,
+      "sha256": "ebb641737d672f623d84a521c9ae87c73b29524736cf2210f7db52b5c663aa11"
+    },
+    {
+      "key": "pubg1",
+      "file": "ref_pubg1.png",
+      "mime": "image/png",
+      "bytes": 4930,
+      "sha256": "771b1a23bd78ff5a5be40cdc62057882df882eae2207874f07dabdba2a103abb"
+    },
+    {
+      "key": "pubg2",
+      "file": "ref_pubg2.png",
+      "mime": "image/png",
+      "bytes": 4953,
+      "sha256": "5cad4f1551acb15ac54f7d7897026beb7c33f1bef48599afee163ec83f20fbd0"
+    },
+    {
+      "key": "pubg3",
+      "file": "ref_pubg3.png",
+      "mime": "image/png",
+      "bytes": 4478,
+      "sha256": "668a1ce2f294d1099e65e6f6cf60f58a77904f05fde99b6f6cfd1d7fcbf70cba"
+    },
+    {
+      "key": "pubg4",
+      "file": "ref_pubg4.png",
+      "mime": "image/png",
+      "bytes": 5755,
+      "sha256": "f46db4409ee03a4426ee45c54da3482ea9b59be346c07fffd79e2c92ccd61864"
+    },
+    {
+      "key": "other0",
+      "file": "ref_other0.png",
+      "mime": "image/png",
+      "bytes": 2324,
+      "sha256": "df45c3312ed9500e6a6c1a7fc6d92c2d453a40a735b5e2bf597770ac093b64f3"
+    },
+    {
+      "key": "other1",
+      "file": "ref_other1.png",
+      "mime": "image/png",
+      "bytes": 2131,
+      "sha256": "acd568da5662051bedb7671fee0f6e474529639ee981294ea184c4f4bbf1ff29"
+    },
+    {
+      "key": "afrect",
+      "file": "ref_afrect.png",
+      "mime": "image/png",
+      "bytes": 9652,
+      "sha256": "a0338084760d89d7dd9c231c783241be5b579b7af4121006647eca70ca7213fe"
+    },
+    {
+      "key": "wifi",
+      "file": "ref_wifi.png",
+      "mime": "image/png",
+      "bytes": 12156,
+      "sha256": "9d6720d9217d80ff5e0d4c3b6ba5d2f2f23b77e52b2d7e43f9488c4c2d913c45"
+    },
+    {
+      "key": "call",
+      "file": "ref_call.png",
+      "mime": "image/png",
+      "bytes": 11672,
+      "sha256": "b6356663ff239b54754a9d56d9bb658277215b8bf57cc20a5032ee3dc2f3f726"
+    },
+    {
+      "key": "charge",
+      "file": "ref_charge.png",
+      "mime": "image/png",
+      "bytes": 11602,
+      "sha256": "67a2febfd6987fe299d22760cfa0ffb24133dd15a55c9e6ed77a16c5bd51333c"
+    },
+    {
+      "key": "coin",
+      "file": "ref_coin.png",
+      "mime": "image/png",
+      "bytes": 13713,
+      "sha256": "11b80530e339b4b7fde64c52971aeff71c39349fded6c6d82e8a2c8f97f83f03"
+    },
+    {
+      "key": "transfer",
+      "file": "ref_transfer.png",
+      "mime": "image/png",
+      "bytes": 9277,
+      "sha256": "341851e2961096a9a082b92bfd1169d87f42d085649684a39c23477109acc0f4"
+    },
+    {
+      "key": "wallet",
+      "file": "ref_wallet.png",
+      "mime": "image/png",
+      "bytes": 10409,
+      "sha256": "bcbd71732ecfb5678bdf3b41d0308545a7d9d36cdc7471a25e50af7c14de4682"
+    },
+    {
+      "key": "uc1",
+      "file": "ref_uc1.png",
+      "mime": "image/png",
+      "bytes": 6329,
+      "sha256": "0a791d11b69d44e54d9613935c446f2edf61b072d2c3b076e6114bb663fbca8f"
+    },
+    {
+      "key": "uc2",
+      "file": "ref_uc2.png",
+      "mime": "image/png",
+      "bytes": 7227,
+      "sha256": "c4e5d460d29890cb3501447358444665615b70e156f08fbe63c933d85571008c"
+    },
+    {
+      "key": "uc3",
+      "file": "ref_uc3.png",
+      "mime": "image/png",
+      "bytes": 9422,
+      "sha256": "fd3aee5de7c0f5a953e27ace65d73b0c2437ec950568b120ba3a6de36a96f0da"
+    },
+    {
+      "key": "uc4",
+      "file": "ref_uc4.png",
+      "mime": "image/png",
+      "bytes": 10278,
+      "sha256": "db29e148b189f2b044fb65281a8af7b9e39c05c3c76eb30899cb6a99e175ab25"
+    },
+    {
+      "key": "uc5",
+      "file": "ref_uc5.png",
+      "mime": "image/png",
+      "bytes": 11630,
+      "sha256": "7afc1c5e1de16147059ab47a8ab1701bd7b0d6282ff21f65c60a8657c4deedb5"
+    },
+    {
+      "key": "uc6",
+      "file": "ref_uc6.png",
+      "mime": "image/png",
+      "bytes": 13471,
+      "sha256": "e97561cbecc2221540c695806a49f92b7545d462249c90a616ea16da46d01660"
+    },
+    {
+      "key": "social",
+      "file": "ref_social.svg",
+      "mime": "image/svg+xml",
+      "bytes": 1215,
+      "sha256": "4bda708f2db51e2bab7aa2c2508f5492a796768697dc4558dcf1552d43de9480"
+    },
+    {
+      "key": "world",
+      "file": "ref_world.svg",
+      "mime": "image/svg+xml",
+      "bytes": 1106,
+      "sha256": "ab2c2c47f102f3701547343899b60fd52bc2a72eb7f56fe1b84151ae055aad53"
+    },
+    {
+      "key": "tools",
+      "file": "ref_tools.svg",
+      "mime": "image/svg+xml",
+      "bytes": 1637,
+      "sha256": "5f3e0a522779201643942389a10df185d87e1e4194a7ad620f7516dbf360780d"
+    },
+    {
+      "key": "other",
+      "file": "ref_other.svg",
+      "mime": "image/svg+xml",
+      "bytes": 977,
+      "sha256": "d8dc2978d90e792272a6b752728c0fcb8bbab45b38685d84fe1c55febeff513d"
+    },
+    {
+      "key": "card",
+      "file": "ref_card.svg",
+      "mime": "image/svg+xml",
+      "bytes": 1091,
+      "sha256": "77b8d75a3555d3f4159ab4269487f9416e15d52376073c74338df5f1fa57640f"
+    }
+  ]
+}

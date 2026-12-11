@@ -1,0 +1,236 @@
+'use strict';
+const byId = id => document.getElementById(id);
+const sections = ['login','register','device','wallet','manager'];
+let session, profile, selected, nextAssertion, busy = false;
+
+function tell(message = '', error = false) {
+  const box = byId('notice');
+  box.textContent = message;
+  box.hidden = !message;
+  box.classList.toggle('error', error);
+}
+function display(id) {
+  sections.forEach(key => { byId(key).hidden = key !== id; });
+  byId('logout').hidden = !session;
+  document.title = byId(id).querySelector('h1').textContent + ' | جهان‌نت';
+  byId(id).querySelector('h1').focus();
+}
+function closeDetail() {
+  selected = null;
+  byId('detail').hidden = true;
+  ['detail-name','detail-phone','detail-id'].forEach(id => { byId(id).textContent = ''; });
+  byId('approve-form').reset();
+  byId('reject-form').reset();
+  byId('detail').querySelector('details').open = false;
+}
+function reset() {
+  session = null; profile = null; nextAssertion = null;
+  closeDetail();
+  document.querySelectorAll('form').forEach(form => form.reset());
+  byId('queue').replaceChildren(); byId('amount').textContent = ''; byId('customer-name').textContent = '';
+  display('login');
+}
+function digits(text) {
+  return text.replace(/[۰-۹]/g, c => String(c.charCodeAt(0) - 1776))
+             .replace(/[٠-٩]/g, c => String(c.charCodeAt(0) - 1632));
+}
+function phone(text) { return digits(text.trim()).replace(/^07/,'+937').replace(/^937/,'+937'); }
+const descriptions = {
+  invalid_credentials:'نام کاربری، شماره یا رمز عبور درست نیست.', initial_password_expired:'مهلت رمز موقت به پایان رسیده است.',
+  personal_password_required:'رمز شخصی تازه و متفاوت از رمز اولیه وارد کنید.',
+  credentials_rejected:'رمز اولیه پذیرفته نشد.', manager_mfa_required:'ورود مدیر نیاز به تأیید دستگاه دارد.',
+  passkey_challenge_expired:'مهلت تأیید تمام شد. دوباره تلاش کنید.',
+  passkey_verification_failed:'کلید دستگاه تأیید نشد.', passkey_mismatch:'کلید انتخاب‌شده برای این حساب نیست.',
+  passkey_enrollment_unavailable:'ثبت کلید برای این حساب در دسترس نیست.', session_expired:'نشست پایان یافته است. دوباره وارد شوید.',
+  already_reviewed:'این درخواست قبلاً بررسی شده است.', rate_limit:'درخواست‌های زیادی ارسال شد. کمی بعد دوباره تلاش کنید.'
+};
+async function request(path, data, bearer) {
+  const headers = { Accept:'application/json' };
+  if (data !== undefined) headers['Content-Type'] = 'application/json';
+  if (bearer) headers.Authorization = 'Bearer ' + bearer;
+  const abort = new AbortController(), timer = setTimeout(() => abort.abort(), 20000);
+  try {
+    const response = await fetch('/api/' + path, { method:data === undefined ? 'GET' : 'POST',
+      headers, body:data === undefined ? undefined : JSON.stringify(data), credentials:'omit', cache:'no-store', redirect:'error', signal:abort.signal });
+    const text = await response.text();
+    if (!response.ok) {
+      let code; try { code = JSON.parse(text).code; } catch {}
+      const error = new Error(descriptions[code] || (response.status === 429 ? descriptions.rate_limit : 'درخواست انجام نشد. اتصال و مشخصات واردشده را بررسی کنید.'));
+      error.status = response.status;
+      if (code === 'passkey_challenge_expired') nextAssertion = null;
+      throw error;
+    }
+    return JSON.parse(text, (key, value, context) => {
+      if (key === 'balance_minor' && typeof value === 'number') {
+        if (context?.source) return context.source;
+        if (!Number.isSafeInteger(value)) throw new Error('خواندن دقیق این موجودی به مرورگر به‌روز نیاز دارد.');
+      }
+      return value;
+    });
+  } finally { clearTimeout(timer); }
+}
+function remember(result) {
+  if (!result.access_token || !result.refresh_token || !result.user?.id) throw new Error('پاسخ ورود کامل نیست.');
+  session = { ...result, until:Date.now() + Number(result.expires_in) * 1000 };
+  byId('logout').hidden = false;
+}
+async function auth(path, data) {
+  if (!session) throw new Error(descriptions.session_expired);
+  if (Date.now() > session.until - 30000) {
+    try { remember(await request('auth/refresh',{refresh_token:session.refresh_token})); }
+    catch (e) { if ([401,403].includes(e.status)) reset(); throw e; }
+  }
+  try { return await request(path, data, session.access_token); }
+  catch (e) { if (e.status === 401) reset(); throw e; }
+}
+async function action(work) {
+  if (busy) return;
+  busy = true;
+  document.querySelectorAll('button').forEach(b => b.disabled = true);
+  tell();
+  try { await work(); }
+  catch (e) {
+    const message = e.name === 'NotAllowedError' ? 'تأیید دستگاه لغو شد یا مهلت آن پایان یافت.' :
+      ['AbortError','TypeError'].includes(e.name) ? 'ارتباط کامل نشد. اتصال و پشتیبانی مرورگر از کلید ورود را بررسی کنید.' : e.message;
+    tell(message, true);
+  } finally { busy = false; document.querySelectorAll('button').forEach(b => b.disabled = false); }
+}
+function submit(id, work) {
+  byId(id).addEventListener('submit', event => { event.preventDefault(); const f=event.currentTarget; action(()=>work(f,Object.fromEntries(new FormData(f)))); });
+}
+document.querySelectorAll('[data-page]').forEach(b => b.onclick = () => {
+  byId('login-form').reset(); byId('register-form').reset(); tell(); display(b.dataset.page);
+});
+async function signedOut() {
+  try { if (session) await auth('auth/logout',{}); } finally { reset(); }
+}
+byId('logout').onclick = () => action(signedOut);
+window.addEventListener('pageshow', event => { if (event.persisted) reset(); });
+
+submit('register-form', async (form, data) => {
+  data.phone = phone(data.phone);
+  if (!/^\+937\d{8}$/.test(data.phone)) throw new Error('شمارهٔ موبایل افغانستان را کامل وارد کنید.');
+  if (data.password !== data.confirmation) throw new Error('رمز و تکرار آن یکسان نیستند.');
+  await request('auth/register',data); form.reset(); display('login'); tell('درخواست ارسال شد. پس از تأیید مدیر با شماره و رمز خود وارد شوید.');
+});
+submit('login-form', async (form, data) => {
+  data.login = phone(data.login);
+  const result = await request('auth/password',data); form.reset();
+  if (result.registration_status === 'pending') { tell('درخواست ثبت‌نام شما در انتظار تأیید مدیر است.'); return; }
+  if (result.registration_status === 'rejected') { tell('درخواست رد شده است. ' + (result.reason || ''),true); return; }
+  remember(result);
+  try {
+    const rows = await auth('data/profiles?id=eq.' + encodeURIComponent(session.user.id));
+    profile = rows.find(row=> row.id===session.user.id);
+    if (!profile || !profile.is_active) throw new Error('حساب فعال پیدا نشد.');
+    if (profile.role === 'admin') {
+      const first = session.user.app_metadata?.owner_bootstrap === true;
+      byId('setup').hidden = !first; byId('setup').disabled = !first;
+      byId('setup').querySelectorAll('input').forEach(el => {el.required = first;});
+      byId('device-action').textContent=first?'ثبت کلید دستگاه':'تأیید با دستگاه';
+      nextAssertion = null; display('device');
+    } else { display('wallet'); await wallet(); }
+  } catch(e) { if (!profile && session) await signedOut().catch(()=>{}); throw e; }
+});
+async function wallet() {
+  byId('customer-name').textContent = profile.full_name;
+  const rows = await auth('data/wallets?user_id=eq.'+encodeURIComponent(session.user.id));
+  const row=rows.find(x=>x.user_id===session.user.id);
+  if(!row){byId('amount').textContent='کیف پول یافت نشد';return;}
+  const amount=BigInt(row.balance_minor), usd=row.currency==='USD';
+  const unit={AFN:'افغانی',USD:'دالر',TOMAN:'تومان'}[row.currency];
+  if (!unit || amount<0n) throw new Error('اطلاعات کیف پول قابل نمایش نیست.');
+  const whole=usd?amount/100n:amount;
+  const cents=usd?'٫'+(amount%100n).toString().padStart(2,'0').replace(/[0-9]/g,x=>'۰۱۲۳۴۵۶۷۸۹'[+x]):'';
+  byId('amount').textContent=whole.toLocaleString('fa-AF')+cents+' '+unit;
+}
+byId('refresh-wallet').onclick=()=>action(wallet);
+
+function bytes(s) {
+  const raw=atob(s.replace(/-/g,'+').replace(/_/g,'/'));
+  return Uint8Array.from(raw,c=>c.charCodeAt(0));
+}
+function b64(buffer) {
+  if (!buffer) return null;
+  return btoa(Array.from(new Uint8Array(buffer),n=>String.fromCharCode(n)).join('')).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+}
+function publicOptions(json,register) {
+  const options={...json,challenge:bytes(json.challenge),userVerification:'required'};
+  if(register){
+    options.user={...json.user,id:bytes(json.user.id)};
+    options.authenticatorSelection={...json.authenticatorSelection,userVerification:'required'};
+  }
+  for(const name of ['allowCredentials','excludeCredentials']){
+    if(json[name]) options[name]=json[name].map(c=>({...c,id:bytes(c.id)}));
+  }
+  return options;
+}
+function wire(credential) {
+  const response=credential.response;
+  const data={ clientDataJSON:b64(response.clientDataJSON) };
+  if(response.attestationObject){data.attestationObject=b64(response.attestationObject);if(response.getTransports)data.transports=response.getTransports();}
+  else{data.authenticatorData=b64(response.authenticatorData);data.signature=b64(response.signature);if(response.userHandle)data.userHandle=b64(response.userHandle);}
+  return {id:credential.id,rawId:b64(credential.rawId),type:credential.type,response:data,
+    clientExtensionResults:credential.getClientExtensionResults(),authenticatorAttachment:credential.authenticatorAttachment || undefined};
+}
+submit('device-form',async(form,data)=>{
+  if (!window.isSecureContext || !window.PublicKeyCredential || !navigator.credentials) throw new Error('برای کلید ورود، مرورگر سازگار و اتصال امن لازم است.');
+  if(!nextAssertion){
+    const first=session.user.app_metadata?.owner_bootstrap===true;
+    if(first && (data.password!==data.confirmation||data.password===data.current_password||data.password.length<12)) throw new Error('رمز شخصی باید تازه، حداقل ۱۲ نویسه و با تکرار آن یکسان باشد.');
+    const reply=await auth('auth/passkey/begin', first?{current_password:data.current_password,password:data.password}:{});
+    if(reply.ceremony==='register'){
+      const created=await navigator.credentials.create({publicKey:publicOptions(reply.options,true)});
+      const next=await auth('auth/passkey/register',wire(created));
+      if(next.ceremony!=='authenticate')throw new Error('پاسخ ثبت کلید معتبر نیست.');
+      nextAssertion=next.options;
+      byId('setup').hidden=true; byId('setup').disabled=true; form.reset();
+      byId('device-action').textContent='تأیید و باز کردن پنل';
+      tell('کلید ساخته شد. برای تکمیل فعال‌سازی، یک‌بار با همان کلید ورود را تأیید کنید.'); return;
+    }
+    if(reply.ceremony!=='authenticate')throw new Error('پاسخ تأیید کلید معتبر نیست.');
+    nextAssertion=reply.options;
+  }
+  try {
+    const result=await navigator.credentials.get({publicKey:publicOptions(nextAssertion,false)});
+    const verified=await auth('auth/passkey/verify',wire(result));
+    if(verified.aal!=='aal2' || verified.user?.id!==session.user.id)throw new Error('تأیید نشست کامل نشد.');
+    remember(verified); nextAssertion=null;
+  } catch(e) {
+    if(e.status && session?.user?.app_metadata?.owner_bootstrap){
+      nextAssertion=null; byId('setup').disabled=false;byId('setup').hidden=false;
+      byId('device-action').textContent='ثبت کلید دستگاه';
+    } else if(e.status)nextAssertion=null;
+    throw e;
+  }
+  display('manager'); await list();
+});
+async function list() {
+  closeDetail();const queue=byId('queue');queue.replaceChildren();
+  const rows=await auth('manager/registrations');
+  if(!rows.length){const p=document.createElement('p');p.className='empty';p.textContent='درخواستی در انتظار بررسی نیست.';queue.append(p);return;}
+  for(const row of rows){
+    const line=document.createElement('div'), label=document.createElement('div'), name=document.createElement('bdi'), phoneLabel=document.createElement('small'), button=document.createElement('button');
+    line.className='row';name.textContent=row.name;phoneLabel.textContent=[row.phone,row.province].filter(Boolean).join(' · ');
+    label.append(name,phoneLabel);button.className='quiet';button.textContent='بررسی';button.type='button';button.onclick=()=>action(()=>inspect(row));line.append(label,button);queue.append(line);
+  }
+}
+async function inspect(row){
+  closeDetail();
+  const data=await auth('manager/registrations/'+encodeURIComponent(row.id),{action:'inspect'});
+  if(typeof data.nationalId!=='string')throw new Error('درخواست دیگر برای بررسی در دسترس نیست.');
+  selected=row; byId('detail-name').textContent=row.name;byId('detail-phone').textContent=row.phone;byId('detail-id').textContent=data.nationalId;
+  byId('detail').hidden=false;byId('detail').scrollIntoView({block:'start'});
+}
+submit('approve-form',async(form,data)=>{
+  if(!selected || !data.identity || !data.phone)throw new Error('تأیید هویت و مالکیت شماره لازم است.');
+  await auth('manager/registrations/'+encodeURIComponent(selected.id),{action:'approve',identityVerified:true,phoneVerified:true,verifiedPhone:selected.phone});
+  await list();tell('ثبت‌نام تأیید شد. مشتری اکنون می‌تواند وارد شود.');
+});
+submit('reject-form',async(form,data)=>{
+  if(!selected || !data.reason.trim())throw new Error('دلیل رد را برای مشتری بنویسید.');
+  await auth('manager/registrations/'+encodeURIComponent(selected.id),{action:'reject',reason:data.reason.trim()});
+  await list();tell('رد درخواست با دلیل ثبت شد.');
+});
+byId('close-detail').onclick=closeDetail;
+byId('reload').onclick=()=>action(list);

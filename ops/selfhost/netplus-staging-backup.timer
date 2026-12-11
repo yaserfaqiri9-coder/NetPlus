@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily Net Plus staging offsite backup at 02:15 Kabul
+
+[Timer]
+OnCalendar=*-*-* 02:15:00 Asia/Kabul
+RandomizedDelaySec=15min
+Persistent=true
+Unit=netplus-staging-backup.service
+
+[Install]
+WantedBy=timers.target

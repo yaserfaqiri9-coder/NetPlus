@@ -1,0 +1,38 @@
+[Unit]
+Description=Jahan Net lightweight API
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=jahannet
+Group=jahannet
+WorkingDirectory=/opt/netplus/production/backend
+Environment=NODE_ENV=production
+Environment=NODE_TLS_REJECT_UNAUTHORIZED=1
+Environment=UV_THREADPOOL_SIZE=2
+EnvironmentFile=/etc/jahannet/api.env
+ExecStart=/usr/bin/node --max-old-space-size=128 /opt/netplus/production/backend/src/server.mjs
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=15s
+UMask=0077
+CPUQuota=25%
+MemoryHigh=160M
+MemoryMax=256M
+TasksMax=32
+LimitNOFILE=1024
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/jahannet
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

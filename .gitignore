@@ -1,0 +1,37 @@
+.env
+.env.*
+!.env.example
+local.properties
+.gradle/
+.kotlin/
+**/build/
+**/node_modules/
+.idea/
+*.iml
+*.apk
+*.aab
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+# Local/private artifacts; never publish signing material or operational data.
+delivery/
+*.zip
+*.rar
+*.7z
+*.log
+__pycache__/
+*.pyc
+*.db
+*.sqlite
+*.sqlite3
+*.dump
+*.backup
+*.bak
+google-services.json
+*credentials*.json
+*service-account*.json
+# Operational evidence may contain infrastructure/customer/backup inventories.
+**/evidence/

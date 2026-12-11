@@ -1,0 +1,996 @@
+[
+  {
+    "path": ".env.example",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "e2077a63c98f90306db06edd31a576a8237043745117bbee8efe3a185cadb987",
+    "current_sha256": "e2077a63c98f90306db06edd31a576a8237043745117bbee8efe3a185cadb987"
+  },
+  {
+    "path": ".gitignore",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "cef838daa22c56a950b15ca64cef66ee66d81b31d74ff477317852ec2187f5ae",
+    "current_sha256": "cef838daa22c56a950b15ca64cef66ee66d81b31d74ff477317852ec2187f5ae"
+  },
+  {
+    "path": "AGENTS.md",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "6fd105659b7aac41e62ca0428c5330033b3cbc0805959a739cbd5f4eaf7c39e8",
+    "current_sha256": "6fd105659b7aac41e62ca0428c5330033b3cbc0805959a739cbd5f4eaf7c39e8"
+  },
+  {
+    "path": "README.md",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "04d4dc7525325411576a6dc7a90ca1752d6a39ee40f74d414398ff171f5afbcd",
+    "current_sha256": "04d4dc7525325411576a6dc7a90ca1752d6a39ee40f74d414398ff171f5afbcd"
+  },
+  {
+    "path": "app/build.gradle.kts",
+    "exists": true,
+    "changed": true,
+    "original_sha256": "dddacb4cc3fd6b9721491a114025c85b4f778442349ac424dd1d4cf16cdad86b",
+    "current_sha256": "7c6a1b1e9dece17fb93e12b83562e759f46fd14a23e868240654389089fe0085"
+  },
+  {
+    "path": "app/proguard-rules.pro",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "1cf8c57e8f79c250b0af9c1a5a4edad71a5c348a79ab70243b6bae086c150ad2",
+    "current_sha256": "1cf8c57e8f79c250b0af9c1a5a4edad71a5c348a79ab70243b6bae086c150ad2"
+  },
+  {
+    "path": "app/src/androidTest/java/com/example/ExampleInstrumentedTest.kt",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "c6ef958cafb00dbec798a71f5be604e9cf56189676312bea40f63dd07ca0d674",
+    "current_sha256": "c6ef958cafb00dbec798a71f5be604e9cf56189676312bea40f63dd07ca0d674"
+  },
+  {
+    "path": "app/src/main/AndroidManifest.xml",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "d3e99d5acb5153be563b2b850749f8957ac028a61dcfc11998f30efeae60c53f",
+    "current_sha256": "d3e99d5acb5153be563b2b850749f8957ac028a61dcfc11998f30efeae60c53f"
+  },
+  {
+    "path": "app/src/main/java/com/example/MainActivity.kt",
+    "exists": true,
+    "changed": true,
+    "original_sha256": "a51289424f0bd4a481fb209883092c5980ecb91eddf3821d7a4ff9a51d6fadd0",
+    "current_sha256": "12307f3fedec5e85b5c699adf9d9b9c5b0ddec14e19a9be0f51f085b7133f2e8"
+  },
+  {
+    "path": "app/src/main/java/com/example/data/local/ArianaDao.kt",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "69b7abb45948ec63a4a7d50fc292900d82efd93347638feff6fbb7cb13f4399c",
+    "current_sha256": "69b7abb45948ec63a4a7d50fc292900d82efd93347638feff6fbb7cb13f4399c"
+  },
+  {
+    "path": "app/src/main/java/com/example/data/local/ArianaDatabase.kt",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "dd3c6282ce69b1b136a18ca2ed9d8c586ef8d7853d96f9d5dae703fef6e97900",
+    "current_sha256": "dd3c6282ce69b1b136a18ca2ed9d8c586ef8d7853d96f9d5dae703fef6e97900"
+  },
+  {
+    "path": "app/src/main/java/com/example/data/local/ArianaEntities.kt",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "bbf90208903f290ac9de5f178be8cfc915d97d0d52315e7703095f76b4edc33b",
+    "current_sha256": "bbf90208903f290ac9de5f178be8cfc915d97d0d52315e7703095f76b4edc33b"
+  },
+  {
+    "path": "app/src/main/java/com/example/data/local/DemoSeedData.kt",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "2a47c9685449c4aa7fd7a1d7fda3bd51e8a31c5e8a61d6e01226cc538831b2df",
+    "current_sha256": "2a47c9685449c4aa7fd7a1d7fda3bd51e8a31c5e8a61d6e01226cc538831b2df"
+  },
+  {
+    "path": "app/src/main/java/com/example/data/local/UserPreferencesStore.kt",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "4a22d2ece2a66a68214a6165f1960c6736e0bc37617f555e94161ef32d43d813",
+    "current_sha256": "4a22d2ece2a66a68214a6165f1960c6736e0bc37617f555e94161ef32d43d813"
+  },
+  {
+    "path": "app/src/main/java/com/example/data/remote/AccountAssistanceOperator.kt",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "9c5927a180425af97870d2cb5fe00e3ff1f093d17a880ff13124826e6ac3ca76",
+    "current_sha256": "9c5927a180425af97870d2cb5fe00e3ff1f093d17a880ff13124826e6ac3ca76"
+  },
+  {
+    "path": "app/src/main/java/com/example/data/remote/AdminReportingRemote.kt",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "39a0e7a276a86936d921a908ef3bc87c18deee8fbb3334491d2892e899f4de6d",
+    "current_sha256": "39a0e7a276a86936d921a908ef3bc87c18deee8fbb3334491d2892e899f4de6d"
+  },
+  {
+    "path": "app/src/main/java/com/example/data/remote/AdminTotpRotation.kt",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "cb6a65e0af08aaced4a4ba900b9e3a8f4d27c46111442fff14e12b52fba7bbe6",
+    "current_sha256": "cb6a65e0af08aaced4a4ba900b9e3a8f4d27c46111442fff14e12b52fba7bbe6"
+  },
+  {
+    "path": "app/src/main/java/com/example/data/remote/AdminWalletBalanceContract.kt",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "2a5afb8cd3ed13bc02c70f0c0b184d5c9390b47baeaac23c83549ae87a1c2032",
+    "current_sha256": "2a5afb8cd3ed13bc02c70f0c0b184d5c9390b47baeaac23c83549ae87a1c2032"
+  },
+  {
+    "path": "app/src/main/java/com/example/data/remote/CatalogMediaRemote.kt",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "00495730ac81e229f931fb0d7f9733da78a4e5cb454abbf7c3bc283b8c52967f",
+    "current_sha256": "00495730ac81e229f931fb0d7f9733da78a4e5cb454abbf7c3bc283b8c52967f"
+  },
+  {
+    "path": "app/src/main/java/com/example/data/remote/GoogleCustomerAuth.kt",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "4eb6f628ccb7044e852eb55ec6d31c84cf05ddc7c035b44fe6cd2f85afa34c5c",
+    "current_sha256": "4eb6f628ccb7044e852eb55ec6d31c84cf05ddc7c035b44fe6cd2f85afa34c5c"
+  },
+  {
+    "path": "app/src/main/java/com/example/data/remote/GoogleSignInRedirect.kt",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "4c7c24adfa6fc268e5659dbfcf2d1b59210238c119fc1e58239df6af50318ae8",
+    "current_sha256": "4c7c24adfa6fc268e5659dbfcf2d1b59210238c119fc1e58239df6af50318ae8"
+  },
+  {
+    "path": "app/src/main/java/com/example/data/remote/HostedCurrencyGate.kt",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "f9da03bc05e9dcf6e68c9d09459caa2e3474b2233c30a7422bf7ba169976c039",
+    "current_sha256": "f9da03bc05e9dcf6e68c9d09459caa2e3474b2233c30a7422bf7ba169976c039"
+  },
+  {
+    "path": "app/src/main/java/com/example/data/remote/PaymentMethodsRemote.kt",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "926d47d498c0accb8f403364ebaab27be93fc0316a69237e6d8d6f0f5241ca50",
+    "current_sha256": "926d47d498c0accb8f403364ebaab27be93fc0316a69237e6d8d6f0f5241ca50"
+  },
+  {
+    "path": "app/src/main/java/com/example/data/remote/SupabaseConfig.kt",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "9642b01e8c290ab7415b5208e7c3b6f3de58e9d1edc252e98a98f902c17d21b9",
+    "current_sha256": "9642b01e8c290ab7415b5208e7c3b6f3de58e9d1edc252e98a98f902c17d21b9"
+  },
+  {
+    "path": "app/src/main/java/com/example/data/remote/SupabaseDates.kt",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "ea5e000e442e257b347931b004c9b4ca5eafd9fa0d3b3f070bc638e7c17d936c",
+    "current_sha256": "ea5e000e442e257b347931b004c9b4ca5eafd9fa0d3b3f070bc638e7c17d936c"
+  },
+  {
+    "path": "app/src/main/java/com/example/data/remote/SupabaseDtos.kt",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "793378dd871f4e70bb436815dbb2f2d91a1f203f818c85e187d70fd710254eb5",
+    "current_sha256": "793378dd871f4e70bb436815dbb2f2d91a1f203f818c85e187d70fd710254eb5"
+  },
+  {
+    "path": "app/src/main/java/com/example/data/remote/SupabaseRemoteDataSource.kt",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "e76a1d0e3afbe5c09f316eeedd0ae3270054727d400a32425557e18cbd102be1",
+    "current_sha256": "e76a1d0e3afbe5c09f316eeedd0ae3270054727d400a32425557e18cbd102be1"
+  },
+  {
+    "path": "app/src/main/java/com/example/data/repository/ArianaRepository.kt",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "41f960d2e1c952865dcdfabf9e4d71da6130ad22e02a127a9b3f3e1a4a33d815",
+    "current_sha256": "41f960d2e1c952865dcdfabf9e4d71da6130ad22e02a127a9b3f3e1a4a33d815"
+  },
+  {
+    "path": "app/src/main/java/com/example/data/repository/ManagerOrderArrivalTracker.kt",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "85021264be4e7f24201ea4b77da8e5945727c41968c4ced8f9b7ceb95bc02a67",
+    "current_sha256": "85021264be4e7f24201ea4b77da8e5945727c41968c4ced8f9b7ceb95bc02a67"
+  },
+  {
+    "path": "app/src/main/java/com/example/data/repository/NetworkMonitor.kt",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "a409b637f04052e76b7827e10ea944a8bb04d4fa4b8225e38b0408ac007a074c",
+    "current_sha256": "a409b637f04052e76b7827e10ea944a8bb04d4fa4b8225e38b0408ac007a074c"
+  },
+  {
+    "path": "app/src/main/java/com/example/domain/model/AfghanPhoneUtils.kt",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "974b9ab62513b6a1cc47b8045b5f09a2928a0f3a02e42ca0f3d362a27c6ed6cd",
+    "current_sha256": "974b9ab62513b6a1cc47b8045b5f09a2928a0f3a02e42ca0f3d362a27c6ed6cd"
+  },
+  {
+    "path": "app/src/main/java/com/example/domain/model/ArianaModels.kt",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "873c81807860a21072ce5bb2b6571601cae5bcf9d2086795c511e1964a1c4ea8",
+    "current_sha256": "873c81807860a21072ce5bb2b6571601cae5bcf9d2086795c511e1964a1c4ea8"
+  },
+  {
+    "path": "app/src/main/java/com/example/domain/model/Currency.kt",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "a49b49c27523567d73001323ec9f9928c48e37ae2b664123f2a836ee6c687758",
+    "current_sha256": "a49b49c27523567d73001323ec9f9928c48e37ae2b664123f2a836ee6c687758"
+  },
+  {
+    "path": "app/src/main/java/com/example/domain/model/ReportingMoney.kt",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "6fc8550c73afe29e306403d3ba793a0a383a7cf6f33395a3cd74f808402c3880",
+    "current_sha256": "6fc8550c73afe29e306403d3ba793a0a383a7cf6f33395a3cd74f808402c3880"
+  },
+  {
+    "path": "app/src/main/java/com/example/ui/ArianaViewModel.kt",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "a313cef8b4cb2501951370a32406b75deab559f796e18aec043dfe2e8c5d2922",
+    "current_sha256": "a313cef8b4cb2501951370a32406b75deab559f796e18aec043dfe2e8c5d2922"
+  },
+  {
+    "path": "app/src/main/java/com/example/ui/LocalizedUiError.kt",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "ec17d0369f29f486ab3eac0372835fafd4f6d07430c8fc0900f315cf4bc4befc",
+    "current_sha256": "ec17d0369f29f486ab3eac0372835fafd4f6d07430c8fc0900f315cf4bc4befc"
+  },
+  {
+    "path": "app/src/main/java/com/example/ui/components/ArianaCommerceComponents.kt",
+    "exists": true,
+    "changed": true,
+    "original_sha256": "a2cedffc83c69e9912ba9f1a81d2a8b988618073ddfd4b5dc56d274821fc5bde",
+    "current_sha256": "67e8f598814d94168fe8200926922250ef91788969323bdf36218b7567680d1a"
+  },
+  {
+    "path": "app/src/main/java/com/example/ui/components/ArianaComponents.kt",
+    "exists": true,
+    "changed": true,
+    "original_sha256": "abcb189c1491f7867202878d8b4a259078b518de8e1f52c468e4a1e8ac71d659",
+    "current_sha256": "f6b62c7a45581ef01d8f6a3b85c0394f972bd0cf8a09a38c2c45ec7cfcd49a25"
+  },
+  {
+    "path": "app/src/main/java/com/example/ui/components/ArianaFormComponents.kt",
+    "exists": true,
+    "changed": true,
+    "original_sha256": "3d046456ba3d23b21a824949f1c1ef51f456b7554f65bccc38b2ca01daa47815",
+    "current_sha256": "dc72c9debe1a8f88b10a777c682f70de0f057f1daabbc50920aa5e135eaf14de"
+  },
+  {
+    "path": "app/src/main/java/com/example/ui/components/CatalogPackageArtwork.kt",
+    "exists": true,
+    "changed": true,
+    "original_sha256": "cbf4b5ddb351d9137b3f21a7a88270a0705fbd1bf6bb3475736d9978d0d5afdb",
+    "current_sha256": "06e46df870c698a719efa97130c78043f853fd263227a1fd6661cc99466ff908"
+  },
+  {
+    "path": "app/src/main/java/com/example/ui/components/Formatters.kt",
+    "exists": true,
+    "changed": true,
+    "original_sha256": "4f257450b48f5cb6561336df6bdefd66fbd13f60d9cf71d4546bf29427f08274",
+    "current_sha256": "356b63fb664a40936d8602579210060eae5f1a07e730e401630fd706c072cbbc"
+  },
+  {
+    "path": "app/src/main/java/com/example/ui/navigation/ArianaNavigation.kt",
+    "exists": true,
+    "changed": true,
+    "original_sha256": "319be82fd50504e93fb2270e2e6681cb5168bd633006ac3e301ff4fe6ac8275b",
+    "current_sha256": "8a204c821f9af86886096a892dbcf5422618eb73bf23c6997e18b0a759e3ed30"
+  },
+  {
+    "path": "app/src/main/java/com/example/ui/screens/AdminAccountAssistanceUi.kt",
+    "exists": true,
+    "changed": true,
+    "original_sha256": "ccc5a0ddb662e9948d3c854ef7a655d61c4b30c27bd28c98a0089b7b1175d4d6",
+    "current_sha256": "2a12d8f672504f43714e493b4e55645c6e95ed25065f6e5af6f2c6ee0eb13f3a"
+  },
+  {
+    "path": "app/src/main/java/com/example/ui/screens/AdminCatalogEditors.kt",
+    "exists": true,
+    "changed": true,
+    "original_sha256": "693bbd256d9fdf84b5a753e87892bc850cb8c283a36ffcc736d0586aa293c819",
+    "current_sha256": "b894299ae148e971c899858cba78314d110286ed21d812d1499898c36c8f53c8"
+  },
+  {
+    "path": "app/src/main/java/com/example/ui/screens/AdminDashboardAndOrdersScreens.kt",
+    "exists": true,
+    "changed": true,
+    "original_sha256": "263929a963a94035e90bba8089e1f9d75e467079140e90bf0c6da7c1eee09669",
+    "current_sha256": "a6a92219cc4117d274e7971b497e339ec3b6274f32b185f490363c1e0aad231b"
+  },
+  {
+    "path": "app/src/main/java/com/example/ui/screens/AdminReportsScreen.kt",
+    "exists": true,
+    "changed": true,
+    "original_sha256": "10e438a9a4824c2d6e11d446fbc2736212f1890a39f32389abfed8d970f94bb5",
+    "current_sha256": "404ff42bb0f2387070ac27b7f6a8cd6beee3a3ebf5f779d14a21c92bf91ca2c8"
+  },
+  {
+    "path": "app/src/main/java/com/example/ui/screens/AdminTotpRotationUi.kt",
+    "exists": true,
+    "changed": true,
+    "original_sha256": "20ad701bfe6ec2a1ec82c30e9fdb539e1e7da1a09b81cb0eb6b103a8a2034a68",
+    "current_sha256": "b67e487eb4707c02054c708179ed6ead8e75e09eb2a157ad8c7c016f172115f0"
+  },
+  {
+    "path": "app/src/main/java/com/example/ui/screens/AdminUsersAndCatalogScreens.kt",
+    "exists": true,
+    "changed": true,
+    "original_sha256": "0ac9eafb7590ba17cc426c8d573c1689ddc6d3f55f6cfac97e3beedfa65add9d",
+    "current_sha256": "2a451f7eda28de1dae56dbdb1c166d013508dbd4ee4302a0e051bdf3afac2bf8"
+  },
+  {
+    "path": "app/src/main/java/com/example/ui/screens/AuthScreens.kt",
+    "exists": true,
+    "changed": true,
+    "original_sha256": "57ccb4f827a0d7ba42747ffba1626ab8d78c298a833fe2623e873915a3bbee13",
+    "current_sha256": "94283483f470bd68b45c46779472f6cc2a430b7fb79f167fb166a96b258c325e"
+  },
+  {
+    "path": "app/src/main/java/com/example/ui/screens/CatalogMediaPicker.kt",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "788fd6308dba7da7420927d18fbcd9a1c4de158749a87d288b0467908583c586",
+    "current_sha256": "788fd6308dba7da7420927d18fbcd9a1c4de158749a87d288b0467908583c586"
+  },
+  {
+    "path": "app/src/main/java/com/example/ui/screens/GameAndCheckoutScreens.kt",
+    "exists": true,
+    "changed": true,
+    "original_sha256": "cb522d99d03f632a5b73487160b5175741c12863b413a0ee2f97b69da79856e1",
+    "current_sha256": "0724e2182265b1c207c61490e09e61390e7c363742741b931fc77c058b7d77c9"
+  },
+  {
+    "path": "app/src/main/java/com/example/ui/screens/HomeAndServicesScreens.kt",
+    "exists": true,
+    "changed": true,
+    "original_sha256": "460c86a42c3c1343515d3dc440f2f55abf2cf7fe4821bc46c8f404781dd38645",
+    "current_sha256": "63e9f18128801412b5ae4dd2cafb31a1c2881630e78d955e40e43301ae384149"
+  },
+  {
+    "path": "app/src/main/java/com/example/ui/screens/OrdersAndWalletScreens.kt",
+    "exists": true,
+    "changed": true,
+    "original_sha256": "d2647b7be4cb6f0c612a2864dfd06dbd4313b7e1d1538f07a48302d08718f812",
+    "current_sha256": "c7674e00c1d229e302307754002aaf7ae214de221c250143cf809f920e8c7899"
+  },
+  {
+    "path": "app/src/main/java/com/example/ui/screens/PaymentMethodScreens.kt",
+    "exists": true,
+    "changed": true,
+    "original_sha256": "64687ba8867c81f5cfccde07beec2fc8ceee1d83abe972fb36ab0f6c3b7faf9a",
+    "current_sha256": "92e40de65fd4529c6edf076abb87a682da2faafdfa8fce6ef003698f68a0102d"
+  },
+  {
+    "path": "app/src/main/java/com/example/ui/screens/ProfileAndSupportScreens.kt",
+    "exists": true,
+    "changed": true,
+    "original_sha256": "28a9063477ce18da5770cd1f2d82eddbcc0b3d4c4b20dc9c37321aa7f42c5b21",
+    "current_sha256": "8b8fca010369c1289c40ee32ec95b5f449dfa45ad212ca5ce33d88ed667774d7"
+  },
+  {
+    "path": "app/src/main/java/com/example/ui/theme/Color.kt",
+    "exists": true,
+    "changed": true,
+    "original_sha256": "86ce8dbe9cd29ee79063a7a016335bd55284128d2674aa575fc6a8ff526e706d",
+    "current_sha256": "405c52167efc0800a1b8798d77d1d0235d17aec31f0a4ccc9b85afb47463a8c1"
+  },
+  {
+    "path": "app/src/main/java/com/example/ui/theme/Spacing.kt",
+    "exists": true,
+    "changed": true,
+    "original_sha256": "453ec6d6f2fd2ff5ca274dda0c03f93f4c044e6642a565d32d170ed94ebc1f28",
+    "current_sha256": "33f380a12e085c633a0c923633593c1015125609d6e101a8e7428638e7b8a11f"
+  },
+  {
+    "path": "app/src/main/java/com/example/ui/theme/Theme.kt",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "639b17d48b834921813ab04bf07a69e169fe2cdda38c453710c7e489ea07506b",
+    "current_sha256": "639b17d48b834921813ab04bf07a69e169fe2cdda38c453710c7e489ea07506b"
+  },
+  {
+    "path": "app/src/main/java/com/example/ui/theme/Type.kt",
+    "exists": true,
+    "changed": true,
+    "original_sha256": "54e322ccf0c6f86ecb74085ecfc07d77994286b89ce028916c8aa709e1bedf7c",
+    "current_sha256": "af2b58939ef9ca6176976d2442f56b89e0dea9025e4925e118916d5310fd17fc"
+  },
+  {
+    "path": "app/src/main/res/drawable/ic_launcher_art.jpg",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "5c982c330ed131e057db56e74c6a4c4abf9eeffd66a0afb177f795d1eb02dd4f",
+    "current_sha256": "5c982c330ed131e057db56e74c6a4c4abf9eeffd66a0afb177f795d1eb02dd4f"
+  },
+  {
+    "path": "app/src/main/res/drawable/ic_launcher_background.xml",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "5bbeb4584bd781b4c2f459bb75e0ed169ab6c1406f515b2eaa7c8d75b7b980b5",
+    "current_sha256": "5bbeb4584bd781b4c2f459bb75e0ed169ab6c1406f515b2eaa7c8d75b7b980b5"
+  },
+  {
+    "path": "app/src/main/res/drawable/ic_launcher_foreground.xml",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "fd0e1b8e09424740d18a0e2735b66e5e7b8dc3461660d4a0fc4d9a048f078a0b",
+    "current_sha256": "fd0e1b8e09424740d18a0e2735b66e5e7b8dc3461660d4a0fc4d9a048f078a0b"
+  },
+  {
+    "path": "app/src/main/res/drawable/img_cod_card.jpg",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "ca55f0037e9a0819982a5bf0f76ff8720acb80943e72f9f8874fc1e8c65210d4",
+    "current_sha256": "ca55f0037e9a0819982a5bf0f76ff8720acb80943e72f9f8874fc1e8c65210d4"
+  },
+  {
+    "path": "app/src/main/res/drawable/img_freefire_card.jpg",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "6e5d179f279c626ce06d6c5a8f07d9f16485238dbf68fc5cc1c7c349b94d4843",
+    "current_sha256": "6e5d179f279c626ce06d6c5a8f07d9f16485238dbf68fc5cc1c7c349b94d4843"
+  },
+  {
+    "path": "app/src/main/res/drawable/img_pubg_banner.jpg",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "f89ccd851bd36a82e5554eeba39769db9f1eddfd3e03428100dbe742475e67ae",
+    "current_sha256": "f89ccd851bd36a82e5554eeba39769db9f1eddfd3e03428100dbe742475e67ae"
+  },
+  {
+    "path": "app/src/main/res/drawable/img_splash_bg.jpg",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "257ee804372f9d294d9c12f2542fde166ef45fe6c6a40d9cc63f3cad388ff767",
+    "current_sha256": "257ee804372f9d294d9c12f2542fde166ef45fe6c6a40d9cc63f3cad388ff767"
+  },
+  {
+    "path": "app/src/main/res/drawable-nodpi/net_plus_adaptive_art.png",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "df6af8e0c8888d0beaa8198f8b66bb355be548b228f1dec1c4da2d863d1da408",
+    "current_sha256": "df6af8e0c8888d0beaa8198f8b66bb355be548b228f1dec1c4da2d863d1da408"
+  },
+  {
+    "path": "app/src/main/res/font/inter.ttf",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "db2007cac3f58427030755b0ff368cceef98dc503cf6d3d2aa366a4743f9749f",
+    "current_sha256": "db2007cac3f58427030755b0ff368cceef98dc503cf6d3d2aa366a4743f9749f"
+  },
+  {
+    "path": "app/src/main/res/font/vazirmatn.ttf",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "d03530ee663145ccc6367dfe20d1f1f8741a416e1dff55175d75f8e8542f997d",
+    "current_sha256": "d03530ee663145ccc6367dfe20d1f1f8741a416e1dff55175d75f8e8542f997d"
+  },
+  {
+    "path": "app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "1c832bf194d8eecd439a92bcced0df144c9f566b934b3d7865e983d8ee8dbdeb",
+    "current_sha256": "1c832bf194d8eecd439a92bcced0df144c9f566b934b3d7865e983d8ee8dbdeb"
+  },
+  {
+    "path": "app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "1c832bf194d8eecd439a92bcced0df144c9f566b934b3d7865e983d8ee8dbdeb",
+    "current_sha256": "1c832bf194d8eecd439a92bcced0df144c9f566b934b3d7865e983d8ee8dbdeb"
+  },
+  {
+    "path": "app/src/main/res/mipmap-hdpi/ic_launcher.png",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "f329bab874a2dcfab897fa411028346d88e8f769d57074a27ae122e2c1a3b9a0",
+    "current_sha256": "f329bab874a2dcfab897fa411028346d88e8f769d57074a27ae122e2c1a3b9a0"
+  },
+  {
+    "path": "app/src/main/res/mipmap-hdpi/ic_launcher_round.png",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "f329bab874a2dcfab897fa411028346d88e8f769d57074a27ae122e2c1a3b9a0",
+    "current_sha256": "f329bab874a2dcfab897fa411028346d88e8f769d57074a27ae122e2c1a3b9a0"
+  },
+  {
+    "path": "app/src/main/res/mipmap-mdpi/ic_launcher.png",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "940b3e3e3ff813bf3369b9267105faff26fd8f837cd7fb637869d23e797118ad",
+    "current_sha256": "940b3e3e3ff813bf3369b9267105faff26fd8f837cd7fb637869d23e797118ad"
+  },
+  {
+    "path": "app/src/main/res/mipmap-mdpi/ic_launcher_round.png",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "940b3e3e3ff813bf3369b9267105faff26fd8f837cd7fb637869d23e797118ad",
+    "current_sha256": "940b3e3e3ff813bf3369b9267105faff26fd8f837cd7fb637869d23e797118ad"
+  },
+  {
+    "path": "app/src/main/res/mipmap-xhdpi/ic_launcher.png",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "b17b907ac7c8ddf547a7be5bff091fc89038b725c55204eb7eb5ee69b38fa8ce",
+    "current_sha256": "b17b907ac7c8ddf547a7be5bff091fc89038b725c55204eb7eb5ee69b38fa8ce"
+  },
+  {
+    "path": "app/src/main/res/mipmap-xhdpi/ic_launcher_round.png",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "b17b907ac7c8ddf547a7be5bff091fc89038b725c55204eb7eb5ee69b38fa8ce",
+    "current_sha256": "b17b907ac7c8ddf547a7be5bff091fc89038b725c55204eb7eb5ee69b38fa8ce"
+  },
+  {
+    "path": "app/src/main/res/mipmap-xxhdpi/ic_launcher.png",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "8b8cfd17d6548bc9fe6a7d01d1f04ffde4fe79ab521a79445747fb604e1cb001",
+    "current_sha256": "8b8cfd17d6548bc9fe6a7d01d1f04ffde4fe79ab521a79445747fb604e1cb001"
+  },
+  {
+    "path": "app/src/main/res/mipmap-xxhdpi/ic_launcher_round.png",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "8b8cfd17d6548bc9fe6a7d01d1f04ffde4fe79ab521a79445747fb604e1cb001",
+    "current_sha256": "8b8cfd17d6548bc9fe6a7d01d1f04ffde4fe79ab521a79445747fb604e1cb001"
+  },
+  {
+    "path": "app/src/main/res/mipmap-xxxhdpi/ic_launcher.png",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "086b1561c9c15beb1148a6405b86a29acff61cddb60bb0ded51cd86ec8b5ca8c",
+    "current_sha256": "086b1561c9c15beb1148a6405b86a29acff61cddb60bb0ded51cd86ec8b5ca8c"
+  },
+  {
+    "path": "app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "086b1561c9c15beb1148a6405b86a29acff61cddb60bb0ded51cd86ec8b5ca8c",
+    "current_sha256": "086b1561c9c15beb1148a6405b86a29acff61cddb60bb0ded51cd86ec8b5ca8c"
+  },
+  {
+    "path": "app/src/main/res/values/colors.xml",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "57681038afd005dcd260eabdd6d16619709c4a3fe20324362ea00e093e85b5fd",
+    "current_sha256": "57681038afd005dcd260eabdd6d16619709c4a3fe20324362ea00e093e85b5fd"
+  },
+  {
+    "path": "app/src/main/res/values/strings.xml",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "8d3684ea93d8a928bc3845fdb9065bd861ae0c48fe305e869a0867245a73c6f2",
+    "current_sha256": "8d3684ea93d8a928bc3845fdb9065bd861ae0c48fe305e869a0867245a73c6f2"
+  },
+  {
+    "path": "app/src/main/res/values/themes.xml",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "b7847cf45ca1dcf6656c4fb2834c611f55a27485218afe5e0f9394536505674a",
+    "current_sha256": "b7847cf45ca1dcf6656c4fb2834c611f55a27485218afe5e0f9394536505674a"
+  },
+  {
+    "path": "app/src/main/res/xml/backup_rules.xml",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "2c5c697984f4c52b526337ab61113f5843e0bfc6af4722374916ffe6da38dd9a",
+    "current_sha256": "2c5c697984f4c52b526337ab61113f5843e0bfc6af4722374916ffe6da38dd9a"
+  },
+  {
+    "path": "app/src/main/res/xml/data_extraction_rules.xml",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "cb029b35db0e976c087100424e16e14a6256b46962398887520e51508c3b5842",
+    "current_sha256": "cb029b35db0e976c087100424e16e14a6256b46962398887520e51508c3b5842"
+  },
+  {
+    "path": "app/src/test/java/com/example/ArianaAdminWalletContractTest.kt",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "7f2fa4060c1195d3626f7862fd4aefb1beb9c34a5b0a148ececdbd4f85661ba6",
+    "current_sha256": "7f2fa4060c1195d3626f7862fd4aefb1beb9c34a5b0a148ececdbd4f85661ba6"
+  },
+  {
+    "path": "app/src/test/java/com/example/ArianaAuthTest.kt",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "ba9e3f6cdc4f8d02709e521c3d04b4fa0b2deca5667309674107427c9ffe04ec",
+    "current_sha256": "ba9e3f6cdc4f8d02709e521c3d04b4fa0b2deca5667309674107427c9ffe04ec"
+  },
+  {
+    "path": "app/src/test/java/com/example/ArianaCommercialCacheTest.kt",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "058219d8183c65af9645d17d6695b9a06ff4ca1aafc6657730000a6a916819c7",
+    "current_sha256": "058219d8183c65af9645d17d6695b9a06ff4ca1aafc6657730000a6a916819c7"
+  },
+  {
+    "path": "app/src/test/java/com/example/ArianaFinancialTest.kt",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "e12a2b7fee59a72a4ed47c8198ed16f648cee96ef615e56991373b18cb807398",
+    "current_sha256": "e12a2b7fee59a72a4ed47c8198ed16f648cee96ef615e56991373b18cb807398"
+  },
+  {
+    "path": "app/src/test/java/com/example/ArianaForegroundArrivalTest.kt",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "edcaaa010b78cd019a7f326f07aaf5e373b1da7c9eeb8ec9cfe02643ea15fa29",
+    "current_sha256": "edcaaa010b78cd019a7f326f07aaf5e373b1da7c9eeb8ec9cfe02643ea15fa29"
+  },
+  {
+    "path": "app/src/test/java/com/example/ArianaHostedCurrencyGateTest.kt",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "b02db0f98e6b4a1a0d211f3b202f14e4d461e2fabdd3d374d09f69ada3bb5aea",
+    "current_sha256": "b02db0f98e6b4a1a0d211f3b202f14e4d461e2fabdd3d374d09f69ada3bb5aea"
+  },
+  {
+    "path": "app/src/test/java/com/example/ArianaOrderQuoteContractTest.kt",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "d0f8b445b8c9605dc19f1db93a2c558168c782c3af70d0443486c5d26d798966",
+    "current_sha256": "d0f8b445b8c9605dc19f1db93a2c558168c782c3af70d0443486c5d26d798966"
+  },
+  {
+    "path": "app/src/test/java/com/example/CatalogDtoVisibilityTest.kt",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "3f871e6d9e618e4839ff6a99e8db63ceb409c33ff8f42fc786c3f431c8b921b2",
+    "current_sha256": "3f871e6d9e618e4839ff6a99e8db63ceb409c33ff8f42fc786c3f431c8b921b2"
+  },
+  {
+    "path": "app/src/test/java/com/example/ExampleRobolectricTest.kt",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "4e5658f55b95790faed6fbb9bcabddc5c5fe7f84d8e57398aebe7761ecaeea8c",
+    "current_sha256": "4e5658f55b95790faed6fbb9bcabddc5c5fe7f84d8e57398aebe7761ecaeea8c"
+  },
+  {
+    "path": "app/src/test/java/com/example/ExampleUnitTest.kt",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "23f42e47e120caa28734bae3302e7277bbd805e597302f7cb79354641d441cdb",
+    "current_sha256": "23f42e47e120caa28734bae3302e7277bbd805e597302f7cb79354641d441cdb"
+  },
+  {
+    "path": "app/src/test/java/com/example/NetPlusCatalogPreviewTest.kt",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "753105493d7847174a02747b0491af1fbe82d228f0cebdeeea87be0cdd4fe494",
+    "current_sha256": "753105493d7847174a02747b0491af1fbe82d228f0cebdeeea87be0cdd4fe494"
+  },
+  {
+    "path": "app/src/test/java/com/example/data/remote/AdminTotpRotationTest.kt",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "a45a186f1cc5a71f7d102fa27995e84765fba470c595a96a848dbb31269d75b7",
+    "current_sha256": "a45a186f1cc5a71f7d102fa27995e84765fba470c595a96a848dbb31269d75b7"
+  },
+  {
+    "path": "app/src/test/java/com/example/domain/model/ReportingMoneyTest.kt",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "c828eb86be7d4056690ba24deb39e8dfb46b6062115c684af97415d799479442",
+    "current_sha256": "c828eb86be7d4056690ba24deb39e8dfb46b6062115c684af97415d799479442"
+  },
+  {
+    "path": "app/src/test/java/com/example/ui/LocalizedUiErrorTest.kt",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "1ba993574b29d3b63f719df818aac746fce58f5999db82e78b81545d8f9e3e8c",
+    "current_sha256": "1ba993574b29d3b63f719df818aac746fce58f5999db82e78b81545d8f9e3e8c"
+  },
+  {
+    "path": "app/src/test/java/com/example/ui/screens/AdminAccountAssistanceUiTest.kt",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "78380b2c1049ec79a33f4b4bd77c3e0cfc9255e314ffc1c40613b20e7a0d8b55",
+    "current_sha256": "78380b2c1049ec79a33f4b4bd77c3e0cfc9255e314ffc1c40613b20e7a0d8b55"
+  },
+  {
+    "path": "app/src/test/java/com/example/ui/screens/AdminCatalogEditingTest.kt",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "5618057a96be3ceb40a705de3a91aa3cd9e92f3ded4015014c7d63ae5f48b183",
+    "current_sha256": "5618057a96be3ceb40a705de3a91aa3cd9e92f3ded4015014c7d63ae5f48b183"
+  },
+  {
+    "path": "app/src/test/java/com/example/ui/screens/AdminReportsUiTest.kt",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "5cf44c3b01eae37d65d3259707588100e330d6f56ae2ab070fee83efd27c1fe3",
+    "current_sha256": "5cf44c3b01eae37d65d3259707588100e330d6f56ae2ab070fee83efd27c1fe3"
+  },
+  {
+    "path": "app/src/test/java/com/example/ui/screens/AdminTotpRotationUiTest.kt",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "238fdfb7fe47d2d60a9aaf75604a311f3baa49501a8d6374b2af6bb620d2afd8",
+    "current_sha256": "238fdfb7fe47d2d60a9aaf75604a311f3baa49501a8d6374b2af6bb620d2afd8"
+  },
+  {
+    "path": "app/src/test/java/com/example/ui/screens/PaymentMethodsTest.kt",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "835afba6aeff401132a061c58a920d79a9966dafe8667320dae911fdb264a1f7",
+    "current_sha256": "835afba6aeff401132a061c58a920d79a9966dafe8667320dae911fdb264a1f7"
+  },
+  {
+    "path": "app/src/test/java/com/example/ui/screens/StorefrontPreviewJourneyTest.kt",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "250d6f442a69aa8c658984c17acba6b34ad16a9c11bbcaad0f1af8d214f94ace",
+    "current_sha256": "250d6f442a69aa8c658984c17acba6b34ad16a9c11bbcaad0f1af8d214f94ace"
+  },
+  {
+    "path": "branding/net-plus-approved.png",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "d1944d27cfca0988aa77c54a218bf194d93c6a45eab3a801a2ea5626a23a5c55",
+    "current_sha256": "d1944d27cfca0988aa77c54a218bf194d93c6a45eab3a801a2ea5626a23a5c55"
+  },
+  {
+    "path": "build.gradle.kts",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "25ba46f74fdcf226a09f0681e411982b046dae090c6106090333f8ebb68e19d6",
+    "current_sha256": "25ba46f74fdcf226a09f0681e411982b046dae090c6106090333f8ebb68e19d6"
+  },
+  {
+    "path": "gradle/libs.versions.toml",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "51b1a662620402733d22bb01223817176ea8cdb6e5b21e81e9038271cb2b5bee",
+    "current_sha256": "51b1a662620402733d22bb01223817176ea8cdb6e5b21e81e9038271cb2b5bee"
+  },
+  {
+    "path": "gradle/wrapper/gradle-wrapper.jar",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "b3a875ddc1f044746e1b1a55f645584505f4a10438c1afea9f15e92a7c42ec13",
+    "current_sha256": "b3a875ddc1f044746e1b1a55f645584505f4a10438c1afea9f15e92a7c42ec13"
+  },
+  {
+    "path": "gradle/wrapper/gradle-wrapper.properties",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "137a45811ade89eb5d35fc3df0441aa891a69c55ae65780f23303e5acaf597f7",
+    "current_sha256": "137a45811ade89eb5d35fc3df0441aa891a69c55ae65780f23303e5acaf597f7"
+  },
+  {
+    "path": "gradle.properties",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "f46953b0506c51c9af9d2bba4e41d36a11f6b2e4e76cc064b73a794a61b248a5",
+    "current_sha256": "f46953b0506c51c9af9d2bba4e41d36a11f6b2e4e76cc064b73a794a61b248a5"
+  },
+  {
+    "path": "gradlew",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "fb68debc1b1acf8ec55dc0d5e5495e1dedd0bd6b61f304bee61613eeb2bd9b92",
+    "current_sha256": "fb68debc1b1acf8ec55dc0d5e5495e1dedd0bd6b61f304bee61613eeb2bd9b92"
+  },
+  {
+    "path": "gradlew.bat",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "fedad02c18e266ec094995a5751b7fe1eb6e74f66bf75db64fae2e50eb22c234",
+    "current_sha256": "fedad02c18e266ec094995a5751b7fe1eb6e74f66bf75db64fae2e50eb22c234"
+  },
+  {
+    "path": "settings.gradle.kts",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "2ecda48b5124e59c99aeeff35c397579f1cdf79a624333491974df703e925be7",
+    "current_sha256": "2ecda48b5124e59c99aeeff35c397579f1cdf79a624333491974df703e925be7"
+  },
+  {
+    "path": "supabase/functions/account-assistance/index.ts",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "7068dbf19ec7802d162f17d19d01778aef9ee187b246603e1206aa210cd1faa1",
+    "current_sha256": "7068dbf19ec7802d162f17d19d01778aef9ee187b246603e1206aa210cd1faa1"
+  },
+  {
+    "path": "supabase/migrations/001_initial_schema.sql",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "972d04446a90bbd8749bede38fb22aca1921a1b9711e61370d8178b24601843e",
+    "current_sha256": "972d04446a90bbd8749bede38fb22aca1921a1b9711e61370d8178b24601843e"
+  },
+  {
+    "path": "supabase/migrations/002_rls_policies.sql",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "9c1a45b171a0d768191e245f195bc2034ab3b2ac7f3c5441e70809855d64e670",
+    "current_sha256": "9c1a45b171a0d768191e245f195bc2034ab3b2ac7f3c5441e70809855d64e670"
+  },
+  {
+    "path": "supabase/migrations/003_financial_rpc_functions.sql",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "4a70a0217b14dd9bee21bd00852cccb7a67266fe332303580510ac821aaa0cee",
+    "current_sha256": "4a70a0217b14dd9bee21bd00852cccb7a67266fe332303580510ac821aaa0cee"
+  },
+  {
+    "path": "supabase/migrations/004_storage_and_realtime.sql",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "b83dc0e2f2323ac79603b1783a7d2949cf98ffef33516444fa69de8e055101b1",
+    "current_sha256": "b83dc0e2f2323ac79603b1783a7d2949cf98ffef33516444fa69de8e055101b1"
+  },
+  {
+    "path": "supabase/migrations/005_account_assistance_and_phone_auth.sql",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "72e114164047edd6e7cf4cdf87f16b952ff0574e8e61800fc5a637e512f81db0",
+    "current_sha256": "72e114164047edd6e7cf4cdf87f16b952ff0574e8e61800fc5a637e512f81db0"
+  },
+  {
+    "path": "supabase/migrations/006_live_sessions_and_recovery_fence.sql",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "09f5e8594168ae45f2c30a04f503e45974edb6d18363c8a4506688a98f8e8b4a",
+    "current_sha256": "09f5e8594168ae45f2c30a04f503e45974edb6d18363c8a4506688a98f8e8b4a"
+  },
+  {
+    "path": "supabase/migrations/007_quote_bound_order_checkout.sql",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "ae48b9453f8ccb3ee290d042137a4daf6dc8cf3af0a056d5bbad7011d84d225a",
+    "current_sha256": "ae48b9453f8ccb3ee290d042137a4daf6dc8cf3af0a056d5bbad7011d84d225a"
+  },
+  {
+    "path": "supabase/migrations/008_admin_financial_reporting.sql",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "b79bfc01138f2fd1bb7647f7eb15f986a861d8dbe53b607c932febb05e6a7582",
+    "current_sha256": "b79bfc01138f2fd1bb7647f7eb15f986a861d8dbe53b607c932febb05e6a7582"
+  },
+  {
+    "path": "supabase/migrations/009_customer_access_status.sql",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "840c479601135a712ea7c3837ecdfb01be6666e68ff95286e15bfc18d5358604",
+    "current_sha256": "840c479601135a712ea7c3837ecdfb01be6666e68ff95286e15bfc18d5358604"
+  },
+  {
+    "path": "supabase/migrations/010_verified_manager_invitation.sql",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "ac06050ca46a49fc68f02ef231c04ecbbe952d2847fa530f92dcb3bdd6f62f18",
+    "current_sha256": "ac06050ca46a49fc68f02ef231c04ecbbe952d2847fa530f92dcb3bdd6f62f18"
+  },
+  {
+    "path": "supabase/migrations/011_google_customer_signup_guard.sql",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "11d276035cc1990676569ef9408a60518d1129009c84c7b333d0c9e8bdc9ad09",
+    "current_sha256": "11d276035cc1990676569ef9408a60518d1129009c84c7b333d0c9e8bdc9ad09"
+  },
+  {
+    "path": "supabase/migrations/012_google_first_currency.sql",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "6b4684366f27df09eb63f5874528389ffbf984ac784e52c33cd9ed11d3766fd7",
+    "current_sha256": "6b4684366f27df09eb63f5874528389ffbf984ac784e52c33cd9ed11d3766fd7"
+  },
+  {
+    "path": "supabase/migrations/013_quote_catalog_availability.sql",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "7f64b0703b1825dc9d255ae25c2220156822a11b1e7c344816e49c0fa9780b8e",
+    "current_sha256": "7f64b0703b1825dc9d255ae25c2220156822a11b1e7c344816e49c0fa9780b8e"
+  },
+  {
+    "path": "supabase/migrations/014_catalog_preview_images.sql",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "78a30c2e2d9203ab0bdb2e79a9c26f6ef3ec7e30f5b680090ddfcb00a578491b",
+    "current_sha256": "78a30c2e2d9203ab0bdb2e79a9c26f6ef3ec7e30f5b680090ddfcb00a578491b"
+  },
+  {
+    "path": "supabase/migrations/015_netplus_payment_methods_and_finance.sql",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "ed87892cb7c38b45ba5a41c255856efcf97fc826a05b764ddccfc2288007195c",
+    "current_sha256": "ed87892cb7c38b45ba5a41c255856efcf97fc826a05b764ddccfc2288007195c"
+  },
+  {
+    "path": "supabase/migrations/016_catalog_lifecycle.sql",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "34a5c6f0ee86fe8bc20ebdbe951df3b23d5b590d4125045faeef84395922a427",
+    "current_sha256": "34a5c6f0ee86fe8bc20ebdbe951df3b23d5b590d4125045faeef84395922a427"
+  },
+  {
+    "path": "supabase/tests/assistance.local.test.mjs",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "dc378da1569ffe443b706e9a92d4289b64383858adbdfed24bfc24b744205cef",
+    "current_sha256": "dc378da1569ffe443b706e9a92d4289b64383858adbdfed24bfc24b744205cef"
+  },
+  {
+    "path": "supabase/tests/catalog-initial-draft.local.test.mjs",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "e2edffb6fbcdda92c4210446e386e5e3050665feb7bb17476bc7dbc459dc55af",
+    "current_sha256": "e2edffb6fbcdda92c4210446e386e5e3050665feb7bb17476bc7dbc459dc55af"
+  },
+  {
+    "path": "supabase/tests/catalog-lifecycle.local.test.mjs",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "c19a630d9b47284bf74326b338f3125913bee72ff1cfd3847256ddf04175e8bf",
+    "current_sha256": "c19a630d9b47284bf74326b338f3125913bee72ff1cfd3847256ddf04175e8bf"
+  },
+  {
+    "path": "supabase/tests/catalog-preview-images.local.test.mjs",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "329cceb6e33f2f3f6e54da15fb7cf2b3e4737659febee942ddb1e3ceb428d987",
+    "current_sha256": "329cceb6e33f2f3f6e54da15fb7cf2b3e4737659febee942ddb1e3ceb428d987"
+  },
+  {
+    "path": "supabase/tests/edge.local.test.mjs",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "60b4fdc016ff59667244987f2d58f3eca9685a8c333adbee8a046b4e33990e36",
+    "current_sha256": "60b4fdc016ff59667244987f2d58f3eca9685a8c333adbee8a046b4e33990e36"
+  },
+  {
+    "path": "supabase/tests/financial-reporting.local.test.mjs",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "c8c0a779f4c4b011557fba98d8be7011555338b74a8829eb904fed66eeb1c40c",
+    "current_sha256": "c8c0a779f4c4b011557fba98d8be7011555338b74a8829eb904fed66eeb1c40c"
+  },
+  {
+    "path": "supabase/tests/live-sessions.local.test.mjs",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "1488f4c74d62297904cdf4393b76ed007efff9b98c091ae1dfd3e7caa25a34d4",
+    "current_sha256": "1488f4c74d62297904cdf4393b76ed007efff9b98c091ae1dfd3e7caa25a34d4"
+  },
+  {
+    "path": "supabase/tests/package-lock.json",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "186a951e27c71c877918c27c1f6193da26aaaca2b6751ce27d925276c4b9a044",
+    "current_sha256": "186a951e27c71c877918c27c1f6193da26aaaca2b6751ce27d925276c4b9a044"
+  },
+  {
+    "path": "supabase/tests/package.json",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "acb4ddab24c442c18d9b2e1b881efb630d12c869306b096f22523c7ba2443274",
+    "current_sha256": "acb4ddab24c442c18d9b2e1b881efb630d12c869306b096f22523c7ba2443274"
+  },
+  {
+    "path": "supabase/tests/payment-workflow.local.test.mjs",
+    "exists": true,
+    "changed": false,
+    "original_sha256": "c84ccaae2e75618a0b3e1f502921f0928b3dfd68cdc857639799175d9d59358f",
+    "current_sha256": "c84ccaae2e75618a0b3e1f502921f0928b3dfd68cdc857639799175d9d59358f"
+  }
+]

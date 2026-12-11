@@ -1,0 +1,72 @@
+name: Jahan Net native private signing
+on:
+  push:
+    branches: [jahannet-native-20261210]
+    paths: [.github/workflows/jahannet-native-private.yml, private-input/jahannet-native-v10.apk]
+permissions:
+  actions: read
+  contents: read
+concurrency:
+  group: jahannet-native-private-signing
+  cancel-in-progress: false
+jobs:
+  sign:
+    if: github.repository == 'alijoo00110011/netplus-release' && github.event.repository.private && github.ref == 'refs/heads/jahannet-native-20261210'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    env:
+      APK_BLOB: __APK_BLOB__
+      APK_SHA: __APK_SHA256__
+      APK_BYTES: '__APK_BYTES__'
+      EXPECTED_CERT: 4e04b6a20893d9ed7c2e0cf2ccca4cacd4e4c66ea1f6869dbcfc6104bc792847
+    steps:
+      - name: Retrieve exactly reviewed APK and original encrypted owner key
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          w="$RUNNER_TEMP/jahannet-private-sign"
+          install -d -m 700 "$w" "$w/verified"
+          printf 'WORK=%s\n' "$w" >> "$GITHUB_ENV"
+          cd "$w"
+          gh api "repos/alijoo00110011/netplus-release/git/blobs/$APK_BLOB" --jq .content | base64 -d > unsigned.apk
+          test "$(wc -c < unsigned.apk)" = "$APK_BYTES"
+          printf '%s  unsigned.apk\n' "$APK_SHA" | sha256sum --check --status
+          gh api repos/alijoo00110011/netplus-release/actions/artifacts/16227801966/zip > key.zip
+          printf '%s  key.zip\n' bc379701962107bcd8973004c7283887707250023a9fa647435d91720f5be3f3 | sha256sum --check --status
+          unzip -q key.zip NetPlus-permanent-signing.p12 NetPlus-signing-certificate.der SHA256SUMS
+          sha256sum --check --status SHA256SUMS
+          printf '%s  NetPlus-signing-certificate.der\n' "$EXPECTED_CERT" | sha256sum --check --status
+      - name: Sign private native APK with the permanent certificate
+        shell: bash
+        env:
+          KEY_PASSWORD: ${{ secrets.NETPLUS_RELEASE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          cd "$WORK"
+          bt="${ANDROID_HOME:-${ANDROID_SDK_ROOT:?}}/build-tools/36.0.0"
+          test -x "$bt/apksigner"
+          "$bt/aapt" dump badging unsigned.apk > badging.txt
+          grep -Eq "^package: name='com[.]aistudio[.]arianagame[.]k7m2px' versionCode='10' versionName='2[.]0[.]0-private-prelaunch'" badging.txt
+          ! grep -q '^application-debuggable' badging.txt
+          "$bt/aapt" dump xmltree unsigned.apk AndroidManifest.xml | grep -F 'com.aistudio.arianagame.k7m2px.auth' > /dev/null
+          "$bt/zipalign" -c -P 16 4 unsigned.apk
+          out=verified/JahanNet-2.0.0-private-prelaunch-signed.apk
+          "$bt/apksigner" sign --ks NetPlus-permanent-signing.p12 --ks-type PKCS12 --ks-key-alias upload \
+            --ks-pass env:KEY_PASSWORD --key-pass env:KEY_PASSWORD --v4-signing-enabled false --out "$out" unsigned.apk
+          "$bt/apksigner" verify --print-certs "$out" > verified/certificate.txt
+          test "$(awk '/^Signer #[0-9]+ certificate SHA-256 digest:/ { print $NF }' verified/certificate.txt)" = "$EXPECTED_CERT"
+          "$bt/zipalign" -c -P 16 4 "$out"
+          (cd verified; sha256sum JahanNet-2.0.0-private-prelaunch-signed.apk > SHA256SUMS)
+          echo 'Signed private native candidate only; commercial acceptance has not been asserted.'
+      - name: Keep the APK private without keys or credentials
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: JahanNet-native-private-v10
+          path: ${{ runner.temp }}/jahannet-private-sign/verified/
+          retention-days: 7
+          compression-level: 0
+          if-no-files-found: error

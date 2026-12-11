@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily read-only Net Plus Cloud source backup
+
+[Timer]
+OnCalendar=*-*-* 01:45:00 Asia/Kabul
+RandomizedDelaySec=15min
+Persistent=true
+Unit=netplus-cloud-backup.service
+
+[Install]
+WantedBy=timers.target

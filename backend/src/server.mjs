@@ -1,0 +1,18 @@
+import { serve } from '@hono/node-server';
+import { database } from './db.mjs';
+import { createApp } from './app.mjs';
+
+const db=database(process.env.DATABASE_URL);
+await db.initialize();
+const app=createApp(db,{
+  baseUrl:'https://netplus.novatechsoft.com',
+  recoveryEnabled:process.env.WRITE_AUTHORITY==='jahannet',
+  writeAuthority:process.env.WRITE_AUTHORITY==='jahannet',
+  managerPasskeys:process.env.JAHANNET_MANAGER_PASSKEYS==='enabled',
+  filesRoot:'/var/lib/jahannet/files',
+});
+const server=serve({fetch:app.fetch,hostname:'127.0.0.1',port:Number(process.env.PORT||18185)});
+server.maxConnections=64;server.requestTimeout=15000;server.headersTimeout=10000;server.keepAliveTimeout=5000;
+let closing=false;
+async function stop(){if(closing)return;closing=true;server.close(async()=>{await db.pool.end();process.exit(0);});setTimeout(()=>process.exit(1),10000).unref();}
+process.on('SIGTERM',stop);process.on('SIGINT',stop);

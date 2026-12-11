@@ -1,0 +1,15 @@
+[Unit]
+Description=Read-only encrypted backup of existing Net Plus Cloud source
+ConditionPathExists=/opt/netplus/cloud-source-private/access/cloud.pgpass
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/netplus/tools/backup_cloud.py
+UMask=0077
+Nice=15
+IOSchedulingClass=idle
+TimeoutStartSec=20min
+NoNewPrivileges=true
+PrivateTmp=true

@@ -1,0 +1,187 @@
+package com.example.data.remote
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import io.ktor.client.HttpClient
+import io.ktor.client.call.body
+import io.ktor.client.engine.okhttp.OkHttp
+import io.ktor.client.request.*
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.*
+import java.security.KeyStore
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.concurrent.TimeUnit
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.*
+
+class JahanApiException(val statusCode: Int, val code: String, message: String) : IllegalStateException(message)
+
+@Serializable
+data class JahanUser(val id: String, val email: String? = null, val phone: String? = null,
+    @SerialName("app_metadata") val appMetadata: JsonObject = JsonObject(emptyMap()))
+@Serializable
+data class JahanSession(
+    @SerialName("access_token") val accessToken: String,
+    @SerialName("refresh_token") val refreshToken: String,
+    @SerialName("expires_in") val expiresIn: Int = 900,
+    val user: JahanUser,
+    val aal: String,
+    @SerialName("session_id") val sessionId: String,
+    val expiresAt: Long = 0,
+)
+@Serializable
+data class JahanFactor(val id: String, @SerialName("friendly_name") val friendlyName: String? = null,
+    @SerialName("factor_type") val factorType: String, val status: String) {
+    val isVerified get() = status == "verified"
+}
+@Serializable
+data class JahanEnrollment(val id: String, val secret: String)
+
+class JahanResult(val data: String) {
+    inline fun <reified T> decodeAs(): T = JahanApi.json.decodeFromString(data)
+    inline fun <reified T> decodeList(): List<T> = JahanApi.json.decodeFromString(data)
+    inline fun <reified T> decodeSingle(): T = if (data.trimStart().startsWith("[")) decodeList<T>().single() else decodeAs()
+    inline fun <reified T> decodeSingleOrNull(): T? = if (data.trim() == "null") null else
+        if (data.trimStart().startsWith("[")) decodeList<T>().singleOrNull() else decodeAs()
+}
+
+/** One bounded HTTP client; persisted credentials are encrypted by the Android Keystore. */
+@Serializable
+data class PendingPurchase(val product:String,val custom:Long?,val recipient:String,val notes:String,val key:String,val currency:String,val price:Long,val submitted:Boolean=true)
+
+object JahanApi {
+    fun pendingPurchase(user:String):PendingPurchase? =
+        if(currentUserOrNull()?.id!=user) null else readSecret("purchase-"+user)?.let { json.decodeFromString<PendingPurchase>(it) }
+    fun rememberPurchase(user:String,purchase:PendingPurchase) {
+        check(currentUserOrNull()?.id==user)
+        val old=pendingPurchase(user)
+        check(old==null || !old.submitted || old==purchase) { "ابتدا نتیجهٔ خرید قبلی را پیگیری کنید." }
+        storeSecret("purchase-"+user,json.encodeToString(PendingPurchase.serializer(),purchase))
+    }
+    fun finishPurchase(user:String,key:String) {
+        if(pendingPurchase(user)?.key==key) storeSecret("purchase-"+user,null)
+    }
+    val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    private lateinit var context: Context
+    private val lock = Mutex()
+    private var session: JahanSession? = null
+    val sessionStatus = MutableStateFlow(0)
+    private val http = HttpClient(OkHttp) {
+        followRedirects = false
+        engine { config { connectTimeout(8, TimeUnit.SECONDS); callTimeout(15, TimeUnit.SECONDS) } }
+    }
+    fun initialize(value: Context) {
+        if (::context.isInitialized) return
+        context = value.applicationContext
+        session = runCatching { readSecret("session")?.let { json.decodeFromString<JahanSession>(it) } }.getOrNull()
+    }
+    private fun key(): SecretKey {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val alias = "jahannet-native-session-v1"
+        return (store.getKey(alias, null) as? SecretKey) ?: KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").run {
+            init(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build())
+            generateKey()
+        }
+    }
+    private fun storeSecret(name: String, value: String?) {
+        if (!::context.isInitialized) return
+        val prefs = context.getSharedPreferences("jahannet-private-v1", Context.MODE_PRIVATE)
+        if (value == null) { prefs.edit().remove(name).commit(); return }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()) }
+        val encrypted = cipher.iv + cipher.doFinal(value.toByteArray(Charsets.UTF_8))
+        check(prefs.edit().putString(name, Base64.encodeToString(encrypted, Base64.NO_WRAP)).commit())
+    }
+    private fun readSecret(name: String): String? {
+        if (!::context.isInitialized) return null
+        val text = context.getSharedPreferences("jahannet-private-v1", Context.MODE_PRIVATE).getString(name, null) ?: return null
+        val bytes = Base64.decode(text, Base64.NO_WRAP)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes.copyOfRange(0, 12))) }
+        return cipher.doFinal(bytes.copyOfRange(12, bytes.size)).toString(Charsets.UTF_8)
+    }
+    fun currentSessionOrNull() = session
+    fun currentUserOrNull() = session?.user
+    fun currentAccessTokenOrNull() = session?.accessToken
+    val mfaActive get() = session?.aal == "aal2"
+    suspend fun awaitInitialization() = Unit
+    fun clearSession() { session = null; storeSecret("session", null); sessionStatus.value++ }
+    private fun save(result: JahanResult) {
+        val fresh = result.decodeAs<JahanSession>()
+        val stored = fresh.copy(expiresAt = System.currentTimeMillis() + fresh.expiresIn * 1000L)
+        storeSecret("session", json.encodeToString(JahanSession.serializer(), stored)); session = stored; sessionStatus.value++
+    }
+    private suspend fun validToken(): String = lock.withLock {
+        val old = checkNotNull(session) { "Authentication required" }
+        if (old.expiresAt <= System.currentTimeMillis() + 30_000) {
+            try { save(request(HttpMethod.Post, "/api/auth/refresh", buildJsonObject { put("refresh_token", old.refreshToken) }, false)) }
+            catch (e: JahanApiException) { if (e.statusCode in setOf(401, 403)) clearSession(); throw e }
+        }
+        checkNotNull(session).accessToken
+    }
+    suspend fun request(method: HttpMethod, path: String, payload: JsonObject? = null, authenticated: Boolean = true): JahanResult {
+        require(path.startsWith("/api/") && !path.contains(".."))
+        val bearer = if (authenticated) validToken() else null
+        val response = http.request(JahanConfig.url.trimEnd('/') + path) {
+            this.method = method
+            if (bearer != null) header(HttpHeaders.Authorization, "Bearer $bearer")
+            if (payload != null) { contentType(ContentType.Application.Json); setBody(payload.toString()) }
+        }
+        val text = response.bodyAsText()
+        if (response.status.value !in 200..299) {
+            val error = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull()
+            throw JahanApiException(response.status.value, error?.get("code")?.jsonPrimitive?.content ?: "http_error",
+                error?.get("message")?.jsonPrimitive?.content ?: "Server request failed")
+        }
+        return JahanResult(text)
+    }
+    suspend fun select(table: String, filters: Map<String, String> = emptyMap(), order: String = "id.asc", limit: Int = 500, offset: Int = 0): JahanResult {
+        require(table.matches(Regex("[a-z_]+")))
+        val query = Parameters.build { filters.forEach { (k, v) -> append(k, "eq.$v") }; append("order", order); append("limit", "$limit"); append("offset", "$offset") }.formUrlEncode()
+        return request(HttpMethod.Get, "/api/data/$table?$query")
+    }
+    suspend fun rpc(name: String, payload: JsonObject = buildJsonObject {}): JahanResult = request(HttpMethod.Post, "/api/rpc/$name", payload)
+    suspend fun upsert(table: String, payload: JsonObject) = request(HttpMethod.Post, "/api/data/$table", payload)
+    suspend fun update(table: String, field: String, value: String, payload: JsonObject) =
+        request(HttpMethod.Patch, "/api/data/$table?${field.encodeURLParameter()}=${value.encodeURLParameter()}", payload)
+    suspend fun signIn(login: String, password: String): String {
+        val response=request(HttpMethod.Post, "/api/auth/password", buildJsonObject { put("login", login); put("password", password) }, false)
+        val reply=json.parseToJsonElement(response.data).jsonObject
+        when(reply["registration_status"]?.jsonPrimitive?.content){
+            "pending" -> throw IllegalArgumentException("درخواست ثبت‌نام در انتظار تأیید مدیر است.")
+            "rejected" -> throw IllegalArgumentException("درخواست رد شد. "+reply["reason"]?.jsonPrimitive?.content.orEmpty()+"؛ معلومات را اصلاح و دوباره ثبت‌نام کنید.")
+        }
+        save(response)
+        return checkNotNull(session).user.id
+    }
+    suspend fun signOut() { try { request(HttpMethod.Post, "/api/auth/logout", buildJsonObject {}) } finally { clearSession() } }
+    suspend fun completePasskey(response: JsonObject) {
+        save(request(HttpMethod.Post, "/api/auth/passkey/verify", response))
+    }
+    suspend fun factors(): List<JahanFactor> = request(HttpMethod.Get, "/api/auth/mfa/factors").decodeList()
+    suspend fun enroll(label: String): JahanEnrollment = request(HttpMethod.Post, "/api/auth/mfa/enroll", buildJsonObject { put("label", label) }).decodeAs()
+    suspend fun verifyFactor(id: String, code: String) { save(request(HttpMethod.Post, "/api/auth/mfa/verify", buildJsonObject { put("factor_id", id); put("code", code) })) }
+    suspend fun unenroll(id: String) { request(HttpMethod.Delete, "/api/auth/mfa/factors/$id") }
+    suspend fun upload(bucket: String, path: String, bytes: ByteArray, mime: String) {
+        val response = http.post(JahanConfig.url.trimEnd('/') + "/api/files/$bucket/$path") {
+            header(HttpHeaders.Authorization, "Bearer ${validToken()}"); contentType(ContentType.parse(mime)); setBody(bytes)
+        }
+        check(response.status.value in 200..299) { "File upload failed" }
+    }
+    suspend fun download(bucket: String, path: String): ByteArray {
+        val response = http.get(JahanConfig.url.trimEnd('/') + "/api/files/$bucket/$path") { header(HttpHeaders.Authorization, "Bearer ${validToken()}") }
+        check(response.status.value in 200..299) { "File access denied" }; return response.body()
+    }
+}

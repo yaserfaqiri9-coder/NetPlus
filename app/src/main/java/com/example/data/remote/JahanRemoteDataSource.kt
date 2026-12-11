@@ -1,0 +1,96 @@
+package com.example.data.remote
+
+import io.ktor.http.HttpMethod
+import kotlinx.serialization.json.*
+
+sealed class PhoneSignUpOutcome {
+    data class Authenticated(val userId: String) : PhoneSignUpOutcome()
+    data class OtpRequired(val phoneE164: String) : PhoneSignUpOutcome()
+}
+
+/** Dedicated Jahan Net HTTP API. Financial mutations retain the original audited SQL contracts. */
+class JahanRemoteDataSource(private val client: JahanApi? = JahanConfig.client) {
+    private val json get() = JahanApi.json
+    val isReady get() = client != null
+    suspend fun awaitRestoredSessionUserId(): String? = client?.currentUserOrNull()?.id
+    fun currentHostedSessionUserId(): String? = client?.currentUserOrNull()?.id
+    fun hostedSessionIncludesGoogle(userId: String): Boolean = client?.currentUserOrNull()?.takeIf { it.id == userId }?.appMetadata?.let {
+        it["provider"]?.jsonPrimitive?.content == "google" || (it["providers"] as? JsonArray)?.any { p -> p.jsonPrimitive.content == "google" } == true
+    } == true
+    private fun api() = checkNotNull(client) { "API is not configured" }
+    suspend fun signInWithPhone(phoneE164: String, password: String) = api().signIn(phoneE164, password)
+    suspend fun signInWithEmail(email: String, password: String) = api().signIn(email, password)
+    suspend fun signUpWithPhone(phoneE164: String, password: String, fullName: String, currencyCode: String): PhoneSignUpOutcome =
+        error("ثبت حساب از طریق گوگل یا دعوت تأییدشدهٔ مدیر انجام می‌شود.")
+    suspend fun verifyPhoneOtp(phoneE164: String, otpCode: String): String = error("SMS service is not enabled")
+    suspend fun resendPhoneOtp(phoneE164: String): Unit = error("SMS service is not enabled")
+    suspend fun updatePassword(newPassword: String) { api().request(HttpMethod.Post, "/api/auth/password/change", buildJsonObject { put("password", newPassword) }) }
+    suspend fun signOut() { client?.signOut() }
+    suspend fun fetchProfile(userId: String): SupabaseProfileDto? = client?.select("profiles", mapOf("id" to userId))?.decodeSingleOrNull()
+    suspend fun fetchAllProfiles(): List<SupabaseProfileDto> = client?.select("profiles")?.decodeList() ?: emptyList()
+    suspend fun updateProfile(userId: String, fullName: String, phoneE164: String) {
+        api().update("profiles", "id", userId, buildJsonObject { put("full_name", fullName); put("phone", phoneE164) })
+    }
+    private suspend inline fun <reified T> catalog(table: String): List<T> {
+        val sb = client ?: return emptyList(); val out = ArrayList<T>(); var offset = 0
+        do { val page = sb.select(table, limit = 250, offset = offset).decodeList<T>(); out.addAll(page); offset += 250 } while (page.size == 250)
+        return out
+    }
+    suspend fun fetchCategories(): List<SupabaseCategoryDto> = catalog("categories")
+    suspend fun fetchBanners(): List<SupabaseBannerDto> = catalog("banners")
+    suspend fun fetchGames(): List<SupabaseGameDto> = catalog("games")
+    suspend fun fetchProviders(): List<SupabaseProviderDto> = catalog("telecom_providers")
+    suspend fun fetchProducts(): List<SupabaseProductDto> = catalog("catalog_products")
+    private suspend inline fun <reified T : Any> save(table: String, value: T): T = api().upsert(table, json.encodeToJsonElement(value).jsonObject).decodeSingle()
+    suspend fun saveCatalogCategory(value: SupabaseCategoryDto) = save("categories", value)
+    suspend fun saveCatalogBanner(value: SupabaseBannerDto) = save("banners", value)
+    suspend fun saveCatalogGame(value: SupabaseGameDto) = save("games", value)
+    suspend fun saveCatalogProvider(value: SupabaseProviderDto) = save("telecom_providers", value)
+    suspend fun saveCatalogProduct(value: SupabaseProductDto) = save("products", value)
+    suspend fun deleteCatalogBanner(id: String) { api().request(HttpMethod.Delete, "/api/data/banners/$id") }
+    suspend fun fetchAppSettings(): SupabaseSettingsDto? = api().select("app_settings", mapOf("id" to "global")).decodeSingleOrNull()
+    suspend fun saveAppSettings(value: SupabaseSettingsDto) = save("app_settings", value)
+    private suspend inline fun <reified T> rows(table: String, filter: Map<String, String> = emptyMap(), order: String = "created_at.desc"): List<T> {
+        val api=client ?: return emptyList()
+        val out=mutableListOf<T>()
+        do {
+            val page=api.select(table,filter,"$order,id.asc",250,out.size).decodeList<T>()
+            out.addAll(page)
+        } while(page.size==250)
+        return out
+    }
+    suspend fun fetchUserOrders(userId: String): List<SupabaseOrderDto> = rows("orders", mapOf("user_id" to userId))
+    suspend fun fetchAllOrders(): List<SupabaseOrderDto> = rows("orders")
+    suspend fun fetchOrderHistory(orderId: String): List<SupabaseOrderHistoryDto> = rows("order_status_history", mapOf("order_id" to orderId), "created_at.asc")
+    suspend fun fetchUserWallet(userId: String): SupabaseWalletDto? = client?.select("wallets", mapOf("user_id" to userId))?.decodeSingleOrNull()
+    suspend fun fetchAllWallets(): List<SupabaseWalletDto> = client?.select("wallets")?.decodeList() ?: emptyList()
+    suspend fun fetchUserLedger(userId: String): List<SupabaseLedgerDto> = rows("ledger_transactions", mapOf("user_id" to userId))
+    suspend fun fetchUserDeposits(userId: String): List<SupabaseDepositDto> = rows("deposit_requests", mapOf("user_id" to userId))
+    suspend fun fetchAllDeposits(): List<SupabaseDepositDto> = rows("deposit_requests")
+    suspend fun fetchNotifications(userId: String): List<SupabaseNotificationDto> = rows("notifications", mapOf("user_id" to userId))
+    suspend fun sendAdminNotification(targetUserId: String?, title: String, body: String) {
+        api().request(HttpMethod.Post, "/api/notifications/broadcast", buildJsonObject { put("user_id", targetUserId); put("title", title); put("body", body) })
+    }
+    suspend fun markNotificationRead(notificationId: String) { client?.update("notifications", "id", notificationId, buildJsonObject { put("is_read", true) }) }
+    suspend fun markAllNotificationsRead(userId: String) { client?.update("notifications", "user_id", userId, buildJsonObject { put("is_read", true) }) }
+    suspend fun submitDepositRequest(requestId: String, paymentMethodId: String, methodRevision: Int, amountMinor: Long, paymentReference: String, notes: String, receiptPath: String?): SupabaseDepositDto =
+        api().rpc("submit_deposit_request_v2", depositRequestV2Payload(requestId, paymentMethodId, methodRevision, amountMinor, paymentReference, notes, receiptPath)).decodeSingle()
+    suspend fun fetchDepositRequest(userId: String, requestId: String): SupabaseDepositDto? = api().select("deposit_requests", mapOf("id" to requestId, "user_id" to userId)).decodeSingleOrNull()
+    suspend fun selectGoogleCurrencyRpc(currencyCode: String): String = api().rpc("select_google_currency", buildJsonObject { put("p_currency", currencyCode) }).decodeAs()
+    private suspend fun assistance(payload: JsonObject) { api().request(HttpMethod.Post, "/api/assistance", payload, authenticated = false) }
+    suspend fun submitAccountAssistanceRequestRpc(params: SubmitAccountAssistanceRpcParams) = assistance(buildJsonObject {
+        put("action", "submit"); put("phone", params.phoneE164); put("name", params.fullName); put("currency", params.requestedCurrency); put("kind", params.requestType)
+    })
+    suspend fun redeemAdminCode(code: String, password: String) = assistance(buildJsonObject { put("action", "redeem"); put("code", code); put("password", password) })
+    suspend fun placeOrderRpc(params: PlaceOrderRpcParams): SupabaseOrderDto = api().rpc("place_order_quoted_v2", json.encodeToJsonElement(params).jsonObject).decodeSingle()
+    suspend fun adminSetCustomerActive(customerId: String, isActive: Boolean, requestId: String): Boolean = api().rpc("admin_set_customer_active", buildJsonObject {
+        put("p_customer_id", customerId); put("p_is_active", isActive); put("p_request_id", requestId)
+    }).decodeAs()
+    suspend fun adminAdjustBalanceRpc(params: AdminAdjustBalanceRpcParams) { api().rpc("admin_adjust_wallet_balance_v2", json.encodeToJsonElement(params).jsonObject) }
+    suspend fun adminUpdateOrderStatusRpc(params: AdminUpdateOrderRpcParams) { api().rpc("admin_update_order_status", json.encodeToJsonElement(params).jsonObject) }
+    suspend fun adminReviewDepositRpc(params: AdminReviewDepositRpcParams) { api().rpc("admin_review_deposit_request", json.encodeToJsonElement(params).jsonObject) }
+    suspend fun uploadReceipt(userId: String, fileName: String, bytes: ByteArray, mimeType: String): String {
+        val path = "$userId/$fileName"; api().upload("receipts", path, bytes, mimeType); return path
+    }
+    suspend fun downloadPrivateReceipt(path: String): ByteArray = api().download("receipts", path)
+}

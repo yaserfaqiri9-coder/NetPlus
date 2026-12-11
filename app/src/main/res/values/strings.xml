@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_name">جهان نت</string>
+    <string name="app_tagline">خدمات دیجیتال و شارژ بازی‌ها</string>
+    <string name="nav_home">خانه</string>
+    <string name="nav_services">خدمات</string>
+    <string name="nav_wallet">کیف پول</string>
+    <string name="nav_orders">سفارش‌ها</string>
+    <string name="nav_profile">پروفایل</string>
+    <string name="offline_banner">اتصال اینترنت برقرار نیست</string>
+    <string name="offline_action_blocked">در حالت آفلاین انجام عملیات مالی یا مدیریتی ممکن نیست.</string>
+    <string name="sandbox_notice">حالت آزمایشی محلی فعال است (برای اتصال واقعی، تنظیمات Supabase را تکمیل کنید).</string>
+</resources>
