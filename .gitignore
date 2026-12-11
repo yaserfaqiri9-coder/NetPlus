@@ -35,3 +35,4 @@ google-services.json
 *service-account*.json
 # Operational evidence may contain infrastructure/customer/backup inventories.
 **/evidence/
+/app/src/debug/res/raw/jahan_lab.der

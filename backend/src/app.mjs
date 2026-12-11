@@ -6,9 +6,8 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { open, mkdir, readFile, unlink } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import bcrypt from 'bcryptjs';
-import { managerPasskeys } from './passkeys.mjs';
 import { registerRequests, reviewRequests } from './registration.mjs';
-import { ApiError, assert, token, digest, base32, verifyTotp, boundedInteger, mediaPath, uuidPattern } from './security.mjs';
+import { ApiError, assert, token, digest, mobile, validPassword, boundedInteger, mediaPath, uuidPattern } from './security.mjs';
 import { exactJson, json } from './json.mjs';
 import { publicAssistance, managerAssistance } from './assistance.mjs';
 
@@ -43,52 +42,74 @@ export function createApp(db, config) {
   function writes() { assert(config.writeAuthority===true,503,'migration_read_only'); }
   const withUser = (c,fn) => db.transaction(c.get('claims'),fn);
   const actor = c => c.get('claims').sub;
-  async function manager(client) { assert((await client.query('SELECT public.is_admin() ok')).rows[0].ok,403,'manager_mfa_required'); }
-  async function sessionResponse(client,userId,method,aal='aal1',factor=null,secondMethod='totp') {
+  async function manager(client) { assert((await client.query('SELECT public.is_admin() ok')).rows[0].ok,403,'manager_required'); }
+  async function sessionResponse(client,user) {
     const access=token(),refresh=token(),id=randomUUID();
-    const amr=[{method,timestamp:Math.floor(Date.now()/1000)}]; if(aal==='aal2')amr.push({method:secondMethod,timestamp:Math.floor(Date.now()/1000)});
-    await client.query(`INSERT INTO auth.sessions(id,user_id,created_at,updated_at,aal,factor_id,not_after)
-      VALUES($1,$2,now(),now(),$3,$4,now()+interval '30 days')`,[id,userId,aal,factor]);
-    await client.query(`INSERT INTO jahannet_native.sessions(id,user_id,access_hash,refresh_hash,access_expires,refresh_expires,aal,amr)
-      VALUES($1,$2,$3,$4,now()+interval '15 minutes',now()+interval '30 days',$5,$6)`,[id,userId,digest(access),digest(refresh),aal,JSON.stringify(amr)]);
-    const u=(await client.query('SELECT id,email,phone,raw_app_meta_data FROM auth.users WHERE id=$1',[userId])).rows[0];
-    return {access_token:access,refresh_token:refresh,expires_in:900,user:{id:u.id,email:u.email,phone:u.phone,app_metadata:u.raw_app_meta_data},aal,session_id:id};
+    const managerAccess=user.role==='admin' && !user.raw_app_meta_data?.owner_bootstrap;
+    const lifetime=user.role==='admin' ? (managerAccess?'8 hours':'30 minutes') : '30 days';
+    const amr=[{method:'password',timestamp:Math.floor(Date.now()/1000)}];
+    await client.query(`INSERT INTO auth.sessions(id,user_id,created_at,updated_at,aal,not_after)
+      VALUES($1,$2,now(),now(),'aal1',now()+$3::interval)`,[id,user.id,lifetime]);
+    await client.query(`INSERT INTO jahannet_native.sessions(id,user_id,access_hash,refresh_hash,access_expires,refresh_expires,aal,amr,manager_access)
+      VALUES($1,$2,$3,$4,now()+interval '15 minutes',now()+$5::interval,'aal1',$6,$7)`,
+      [id,user.id,digest(access),digest(refresh),lifetime,JSON.stringify(amr),managerAccess]);
+    return {access_token:access,refresh_token:refresh,expires_in:900,manager_access:managerAccess,
+      user:{id:user.id,email:user.email,phone:user.phone,app_metadata:user.raw_app_meta_data||{}},aal:'aal1',session_id:id};
   }
   app.get('/health', async c => {
     await db.pool.query('SELECT 1'); return json(c,{status:'ok',architecture:'postgresql-node-hono',write_authority:config.writeAuthority===true});
   });
   app.post('/api/auth/password',async c => {
     const b=await body(c); assert(typeof b.login==='string' && b.login.length<=254 && typeof b.password==='string' && b.password.length<=128);
-    const login=b.login.trim().toLowerCase();
-    assert(/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(login)||/^\+?937[0-9]{8}$/.test(login)||/^[a-z][a-z0-9_]{2,31}$/.test(login),400,'invalid_login');
-    authBudget('password:'+digest(login));
+    const phone=mobile(b.login);
+    const login=phone || b.login.trim().toLowerCase();
+    assert(phone || /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(login) || /^[a-z][a-z0-9_]{2,31}$/.test(login),400,'invalid_login');
+    assert(b.kind===undefined || b.kind===(phone?'customer':'admin'),400,'invalid_login');
+    const loginKey=digest(login);
+    authBudget('password:'+loginKey);
+    // Commit the attempt separately so rejected password transactions cannot undo it.
+    const attempt=await db.pool.query(`INSERT INTO jahannet_native.login_windows AS w(key_hash,expires,attempts)
+      VALUES($1,now()+interval '5 minutes',1)
+      ON CONFLICT(key_hash) DO UPDATE SET
+        attempts=CASE WHEN w.expires<=now() THEN 1 ELSE w.attempts+1 END,
+        expires=CASE WHEN w.expires<=now() THEN excluded.expires ELSE w.expires END
+      WHERE w.attempts<10 OR w.expires<=now() RETURNING attempts`,[loginKey]);
+    assert(attempt.rowCount===1,429,'authentication_rate_limit');
     return json(c,await db.transaction(null,async client => {
-      const u=(await client.query(`SELECT u.id,u.encrypted_password,u.banned_until,p.is_active,u.raw_app_meta_data,
-        (u.email_confirmed_at IS NOT NULL OR u.phone_confirmed_at IS NOT NULL) confirmed FROM auth.users u JOIN public.profiles p ON p.id=u.id
-        WHERE CASE WHEN position('@' in $1)>0 THEN (p.role='admin' AND lower(u.email)=$1) WHEN $1 ~ '^[a-z][a-z0-9_]{2,31}$' THEN (p.role='admin' AND u.id='df3f392f-36e7-4fe7-bd4b-a92eb399e035' AND u.raw_app_meta_data->>'login_username'=$1) ELSE (u.phone_confirmed_at IS NOT NULL AND ltrim(u.phone,'+')=ltrim($1,'+')) END LIMIT 1 FOR SHARE OF u`,[login])).rows[0];
-      if(!u && /^\+?937[0-9]{8}$/.test(login)){
-        const request=(await client.query("SELECT password_hash,status,rejection_reason FROM jahannet_native.registrations WHERE phone=$1 ORDER BY created_at DESC LIMIT 1",['+'+login.replace(/^\+/, '')])).rows[0];
-        if(request?.password_hash && await bcrypt.compare(b.password,request.password_hash)){
-          if(request.status==='pending')return {registration_status:'pending'};
-          if(request.status==='rejected')return {registration_status:'rejected',reason:request.rejection_reason};
-        }
-      }
-      const valid=await bcrypt.compare(b.password,u?.encrypted_password||'$2b$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWyK');
-      assert(u && valid && u.confirmed && u.is_active && (!u.banned_until || new Date(u.banned_until)<new Date()),401,'invalid_credentials');
+      const users=(await client.query(`SELECT u.id,u.email,u.phone,u.encrypted_password,u.banned_until,
+        p.role,p.is_active,u.raw_app_meta_data FROM auth.users u JOIN public.profiles p ON p.id=u.id
+        WHERE CASE WHEN left($1,1)='+' THEN p.role='customer' AND u.phone_confirmed_at IS NOT NULL
+            AND jahannet_native.mobile(u.phone)=$1
+          WHEN position('@' in $1)>0 THEN p.role='admin' AND lower(u.email)=$1
+          ELSE p.role='admin' AND lower(btrim(u.raw_app_meta_data->>'login_username'))=$1 END
+        LIMIT 2 FOR SHARE OF u`,[login])).rows;
+      const u=users.length===1 ? users[0] : null;
+      if(u) authBudget('account:'+digest(u.id),10);
+      const request=!users.length && phone ? (await client.query(
+        "SELECT password_hash,status,rejection_reason FROM jahannet_native.registrations WHERE phone=$1 ORDER BY created_at DESC LIMIT 1",[phone])).rows[0] : null;
+      const hash=u?.encrypted_password || request?.password_hash;
+      const valid=await bcrypt.compare(b.password,hash||'$2b$12$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWyK');
+      if(valid && request?.password_hash && ['pending','rejected'].includes(request.status))
+        return {registration_status:request.status,reason:request.rejection_reason};
+      assert(u?.encrypted_password && valid && u.is_active && (!u.banned_until || new Date(u.banned_until)<new Date()),401,'invalid_credentials');
       assert(!u.raw_app_meta_data?.owner_bootstrap_until || Date.now()<Number(u.raw_app_meta_data.owner_bootstrap_until),401,'initial_password_expired');
-      return sessionResponse(client,u.id,'password');
+      await client.query('DELETE FROM jahannet_native.login_windows WHERE key_hash=$1 OR expires<=now()',[loginKey]);
+      authBudgets.delete('password:'+loginKey);
+      authBudgets.delete('account:'+digest(u.id));
+      return sessionResponse(client,u);
     }));
   });
   app.post('/api/auth/refresh',async c => {
     const b=await body(c); assert(typeof b.refresh_token==='string' && b.refresh_token.length<=128);
     return json(c,await db.transaction(null,async client => {
       const s=(await client.query(`SELECT n.*,p.is_active FROM jahannet_native.sessions n JOIN public.profiles p ON p.id=n.user_id
-        JOIN auth.sessions s ON s.id=n.id WHERE n.refresh_hash=$1 AND n.refresh_expires>now() AND s.not_after>now() FOR UPDATE OF n`,[digest(b.refresh_token)])).rows[0];
+        JOIN auth.sessions s ON s.id=n.id AND s.user_id=n.user_id JOIN auth.users u ON u.id=n.user_id
+        WHERE (u.banned_until IS NULL OR u.banned_until<=now()) AND n.refresh_hash=$1 AND n.refresh_expires>now() AND s.not_after>now() FOR UPDATE OF n`,[digest(b.refresh_token)])).rows[0];
       assert(s && s.is_active,401,'session_expired');
       const access=token(),refresh=token();
       await client.query(`UPDATE jahannet_native.sessions SET access_hash=$1,refresh_hash=$2,access_expires=now()+interval '15 minutes' WHERE id=$3`,[digest(access),digest(refresh),s.id]);
       const u=(await client.query('SELECT id,email,phone,raw_app_meta_data FROM auth.users WHERE id=$1',[s.user_id])).rows[0];
-      return {access_token:access,refresh_token:refresh,expires_in:900,user:{id:u.id,email:u.email,phone:u.phone,app_metadata:u.raw_app_meta_data},aal:s.aal,session_id:s.id};
+      return {access_token:access,refresh_token:refresh,expires_in:900,user:{id:u.id,email:u.email,phone:u.phone,app_metadata:u.raw_app_meta_data},aal:s.aal,manager_access:s.manager_access,session_id:s.id};
     }));
   });
   // Private handset update. Only a fixed, operator-installed APK can be streamed.
@@ -108,27 +129,21 @@ export function createApp(db, config) {
   publicAssistance(app,db,{body,writes,config});
   app.use('/api/*',async(c,next) => {
     const auth=c.req.header('authorization')||''; assert(/^Bearer [A-Za-z0-9_-]{43}$/.test(auth),401,'authentication_required');
-    const s=(await db.pool.query(`SELECT n.*,p.is_active,u.banned_until,u.email,u.raw_app_meta_data FROM jahannet_native.sessions n JOIN auth.sessions a ON a.id=n.id
+    const s=(await db.pool.query(`SELECT n.*,p.is_active,u.banned_until,u.email,u.raw_app_meta_data FROM jahannet_native.sessions n JOIN auth.sessions a ON a.id=n.id AND a.user_id=n.user_id
       JOIN public.profiles p ON p.id=n.user_id JOIN auth.users u ON u.id=n.user_id
       WHERE n.access_hash=$1 AND n.access_expires>now() AND a.not_after>now()`,[digest(auth.slice(7))])).rows[0];
     assert(s && s.is_active && (!s.banned_until || new Date(s.banned_until)<new Date()),401,'session_expired');
-    if(config.managerPasskeys && (c.req.path.startsWith('/api/auth/mfa/') ||
-      c.req.path==='/api/manager/owner-bootstrap' || (c.req.path==='/api/auth/password/change' && s.raw_app_meta_data?.owner_bootstrap))) {
-      throw new ApiError(403,'passkey_required');
-    }
     if(s.raw_app_meta_data?.owner_bootstrap===true){
       const path=c.req.path, method=c.req.method;
       if(path!=='/api/auth/logout' && s.raw_app_meta_data.owner_bootstrap_until) assert(Date.now()<Number(s.raw_app_meta_data.owner_bootstrap_until),401,'initial_password_expired');
       const own=method==='GET' && path==='/api/data/profiles' && c.req.query('id')==='eq.'+s.user_id;
-      const setup=(method==='POST' && ['/api/auth/logout','/api/auth/mfa/enroll','/api/auth/password/change'].includes(path)) ||
-        (method==='GET' && path==='/api/auth/mfa/factors');
-      assert(own||setup||(config.managerPasskeys && method==='POST' && ['/api/auth/passkey/begin','/api/auth/passkey/register','/api/auth/passkey/verify'].includes(path)),403,'personal_password_required');
+      const setup=method==='POST' && ['/api/auth/logout','/api/auth/password/change'].includes(path);
+      assert(own||setup,403,'personal_password_required');
     }
     const claims={sub:s.user_id,email:s.email||'',role:'authenticated',session_id:s.id,aal:s.aal,amr:s.amr};
     const live=await db.transaction(claims,async client => (await client.query('SELECT public.arianagame_has_live_session() ok')).rows[0].ok);
     assert(live,401,'session_revoked'); c.set('claims',claims); await next();
   });
-  if(config.managerPasskeys) managerPasskeys(app,db,{body,writes,sessionResponse});
   reviewRequests(app,db,{body,writes,manager,withUser});
   managerAssistance(app,db,{body,writes,config,withUser,manager});
   app.post('/api/auth/logout',async c => {
@@ -136,27 +151,17 @@ export function createApp(db, config) {
   });
   app.post('/api/auth/password/change',async c => {
     writes();
-    const b=await body(c); assert(typeof b.password==='string' && b.password.length>=12 && Buffer.byteLength(b.password)<=72);
+    const b=await body(c); assert(validPassword(b.password));
     authBudget('password-change:'+actor(c));
     await db.transaction(null,async client => {
       const u=(await client.query(`SELECT p.role,u.phone_confirmed_at,u.encrypted_password,u.raw_app_meta_data FROM auth.users u JOIN public.profiles p ON p.id=u.id WHERE u.id=$1 AND p.is_active FOR UPDATE OF u`,[actor(c)])).rows[0];
       assert(u && c.get('claims').amr.some(x=>x.method==='password'),403,'verified_authentication_required');
       const pending=u.raw_app_meta_data?.owner_bootstrap===true;
-      if(u.role==='admin'){
-        const s=(await client.query('SELECT aal,factor_id FROM auth.sessions WHERE id=$1 AND user_id=$2 AND not_after>now() FOR UPDATE',[c.get('claims').session_id,actor(c)])).rows[0];
-        assert(s && (pending||s.aal==='aal2'),403,'manager_mfa_required');
-        assert(typeof b.current_password==='string' && b.current_password.length<=128 && typeof b.code==='string' && /^[0-9]{6}$/.test(b.code),400,'credentials_required');
-        assert(await bcrypt.compare(b.current_password,u.encrypted_password),403,'credentials_rejected');
-        assert(!(await bcrypt.compare(b.password,u.encrypted_password)),400,'personal_password_required');
-        const id=pending?b.factor_id:s.factor_id;assert(typeof id==='string'&&uuidPattern.test(id),403,'credentials_rejected');
-        const f=(await client.query("SELECT id,secret,status FROM auth.mfa_factors WHERE id=$1 AND user_id=$2 AND factor_type='totp' FOR UPDATE",[id,actor(c)])).rows[0];
-        assert(f && (f.status==='verified'||(pending && !(await client.query("SELECT 1 FROM auth.mfa_factors WHERE user_id=$1 AND status='verified'",[actor(c)])).rowCount)),403,'credentials_rejected');
-        const step=verifyTotp(f.secret,b.code);assert(step!==null,403,'credentials_rejected');
-        const used=await client.query(`INSERT INTO jahannet_native.totp_counters(factor_id,last_step) VALUES($1,$2)
-          ON CONFLICT(factor_id) DO UPDATE SET last_step=excluded.last_step WHERE jahannet_native.totp_counters.last_step<excluded.last_step RETURNING factor_id`,[id,step]);
-        assert(used.rowCount===1,403,'fresh_code_required');
-        if(pending)await client.query("UPDATE auth.mfa_factors SET status='verified',updated_at=now() WHERE id=$1",[id]);
-      }else assert(u.role==='customer'&&u.phone_confirmed_at,403,'verified_authentication_required');
+      const current=(await client.query('SELECT id FROM auth.sessions WHERE id=$1 AND user_id=$2 AND not_after>now() FOR UPDATE',[c.get('claims').session_id,actor(c)])).rows[0];
+      assert(current && (u.role==='admin'||(u.role==='customer'&&u.phone_confirmed_at)),403,'verified_authentication_required');
+      assert(typeof b.current_password==='string' && b.current_password.length<=128,400,'credentials_required');
+      assert(await bcrypt.compare(b.current_password,u.encrypted_password),403,'credentials_rejected');
+      assert(!(await bcrypt.compare(b.password,u.encrypted_password)),400,'personal_password_required');
       const hash=await bcrypt.hash(b.password,12);
       if(pending)await client.query("UPDATE auth.users SET encrypted_password=$1,raw_app_meta_data=raw_app_meta_data-'owner_bootstrap'-'owner_bootstrap_until',updated_at=now() WHERE id=$2",[hash,actor(c)]);
       else await client.query('UPDATE auth.users SET encrypted_password=$1,updated_at=now() WHERE id=$2',[hash,actor(c)]);
@@ -176,50 +181,6 @@ export function createApp(db, config) {
       await q.query("DELETE FROM auth.mfa_factors WHERE user_id=$1 AND status='unverified'",[id]);
     }); return json(c,{initial});
   });
-  app.get('/api/auth/mfa/factors',async c => json(c,(await db.pool.query(`SELECT id,friendly_name,factor_type,status FROM auth.mfa_factors WHERE user_id=$1 AND factor_type='totp'`,[actor(c)])).rows));
-  app.post('/api/auth/mfa/enroll',async c => {
-    writes();
-    const b=await body(c),id=randomUUID(),secret=base32(randomBytes(20));
-    assert(c.get('claims').amr.some(x=>x.method==='password'),403,'manager_password_required');
-    await db.transaction(null,async client => {
-      const p=(await client.query('SELECT role FROM public.profiles WHERE id=$1',[actor(c)])).rows[0]; assert(p?.role==='admin',403,'manager_required');
-      const owner=(await client.query('SELECT raw_app_meta_data FROM auth.users WHERE id=$1 FOR UPDATE',[actor(c)])).rows[0];
-      if(owner?.raw_app_meta_data?.owner_bootstrap===true){
-        assert((await client.query('SELECT 1 FROM auth.sessions WHERE id=$1 AND user_id=$2',[c.get('claims').session_id,actor(c)])).rowCount,401,'session_revoked');
-        await client.query("DELETE FROM auth.mfa_factors WHERE user_id=$1 AND status='unverified'",[actor(c)]);
-      }
-      const count=(await client.query('SELECT count(*)::int n FROM auth.mfa_factors WHERE user_id=$1',[actor(c)])).rows[0].n; assert(count<10,409,'too_many_factors');
-      const existing=(await client.query("SELECT 1 FROM auth.mfa_factors WHERE user_id=$1 AND status='verified'",[actor(c)])).rowCount;
-      assert(!existing || c.get('claims').aal==='aal2',403,'existing_mfa_required');
-      await client.query(`INSERT INTO auth.mfa_factors(id,user_id,friendly_name,factor_type,status,secret,created_at,updated_at)
-        VALUES($1,$2,$3,'totp','unverified',$4,now(),now())`,[id,actor(c),String(b.label||'Jahan Net Manager').slice(0,100),secret]);
-    }); return json(c,{id,secret});
-  });
-  app.post('/api/auth/mfa/verify',async c => {
-    const b=await body(c); assert(uuidPattern.test(b.factor_id) && typeof b.code==='string');
-    authBudget('mfa:'+actor(c));
-    assert(c.get('claims').amr.some(x=>x.method==='password'),403,'manager_password_required');
-    return json(c,await db.transaction(null,async client => {
-      const f=(await client.query("SELECT * FROM auth.mfa_factors WHERE id=$1 AND user_id=$2 AND factor_type='totp' FOR UPDATE",[b.factor_id,actor(c)])).rows[0];
-      assert(f,403,'mfa_rejected'); const step=verifyTotp(f.secret,b.code); assert(step!==null,403,'mfa_rejected');
-      const used=await client.query(`INSERT INTO jahannet_native.totp_counters(factor_id,last_step) VALUES($1,$2)
-        ON CONFLICT(factor_id) DO UPDATE SET last_step=excluded.last_step WHERE jahannet_native.totp_counters.last_step<excluded.last_step RETURNING factor_id`,[f.id,step]);
-      assert(used.rowCount===1,403,'mfa_code_already_used');
-      await client.query("UPDATE auth.mfa_factors SET status='verified',updated_at=now() WHERE id=$1",[f.id]);
-      await client.query('DELETE FROM auth.sessions WHERE id=$1',[c.get('claims').session_id]);
-      return sessionResponse(client,actor(c),'password','aal2',f.id);
-    }));
-  });
-  app.delete('/api/auth/mfa/factors/:id',async c => {
-    writes();
-    const id=c.req.param('id'); assert(uuidPattern.test(id)); assert(c.get('claims').aal==='aal2',403,'manager_mfa_required');
-    await db.transaction(null,async client => {
-      const fs=(await client.query("SELECT id,status FROM auth.mfa_factors WHERE user_id=$1 AND factor_type='totp' FOR UPDATE",[actor(c)])).rows;
-      const f=fs.find(x=>x.id===id); assert(f,404,'factor_not_found');
-      assert(f.status!=='verified'||fs.some(x=>x.id!==id&&x.status==='verified'),409,'cannot_remove_last_factor');
-      await client.query('DELETE FROM auth.mfa_factors WHERE id=$1',[id]);
-    }); return json(c,{ok:true});
-  });
   app.get('/api/data/:table',async c => {
     const table=c.req.param('table'); assert(db.dataTables.has(table),404,'unknown_resource');
     const params=new URL(c.req.url).searchParams; const filters=[]; const values=[];
@@ -238,7 +199,7 @@ export function createApp(db, config) {
   });
   app.post('/api/rpc/:name',async c => {
     const name=c.req.param('name'),payload=await body(c);
-    if(!['jahan_treasury_report','admin_dashboard_counts','admin_financial_summary','admin_report_ledger','admin_report_audit','admin_fulfillment_cost'].includes(name) && !(name==='jahan_order_execution' && payload.p_action==='read'))writes();
+    if(!(name==='jahan_cost' && payload.p_amount===null) && !['jahan_treasury_report','admin_dashboard_counts','admin_financial_summary','admin_report_ledger','admin_report_audit','admin_fulfillment_cost'].includes(name) && !(name==='jahan_order_execution' && payload.p_action==='read'))writes();
     const out=await withUser(c,client=>db.rpc(client,name,payload)); return json(c,out);
   });
   app.post('/api/data/:table',async c => {
@@ -303,6 +264,7 @@ export function createApp(db, config) {
     if(e instanceof ApiError)return json(c,{code:e.code,message:e.code},e.status);
     if(e.code==='ENOENT')return json(c,{code:'not_found'},404);
     if(e.code==='EEXIST'||e.code==='23505')return json(c,{code:e.code==='23505'?'23505':'conflict'},409);
+    if(e.code==='40001'||e.code==='40P01')return json(c,{code:'concurrent_change',message:'concurrent_change'},409);
     if(e.code==='42501')return json(c,{code:'access_denied'},403);
     if(/^PT4\d\d$/.test(e.code||''))return json(c,{code:e.code,message:String(e.message).slice(0,160)},Number(e.code.slice(2)));
     if(/^(22|23|P0)/.test(e.code||''))return json(c,{code:e.code,message:String(e.message).slice(0,200)},400);

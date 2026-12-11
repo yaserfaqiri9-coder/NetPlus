@@ -77,6 +77,7 @@ fun LoginScreen(
     privateManagerOnboarding: Boolean = false,
     onGoogleSignIn: (() -> Unit)? = null,
 ) {
+    var manager by rememberSaveable { mutableStateOf(false) }
     var identifier by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var showRecoveryDialog by remember { mutableStateOf(false) }
@@ -116,7 +117,7 @@ fun LoginScreen(
         Text(text = "ورود به حساب", style = ArianaTypography.ScreenTitle)
         Spacer(Modifier.height(4.dp))
         Text(
-            text = "برای مدیریت کیف پول، خرید UC و پیگیری سفارش‌ها وارد شوید",
+            text = if (manager) "نام کاربری یا ایمیل و رمز شخصی مدیر را وارد کنید." else "شماره موبایل و رمز شخصی خود را وارد کنید.",
             style = ArianaTypography.Secondary,
             textAlign = TextAlign.Center
         )
@@ -145,16 +146,25 @@ fun LoginScreen(
             border = BorderStroke(1.dp, ArianaColors.Border)
         ) {
             Column(modifier = Modifier.padding(18.dp)) {
+                SegmentedControl(listOf("مشتری", "مدیر"), if (manager) 1 else 0, { index ->
+                    if (!isLoading && manager != (index == 1)) {
+                        manager = index == 1
+                        identifier = ""
+                        password = ""
+                        onClearMessages()
+                    }
+                })
+                Spacer(Modifier.height(16.dp))
                 AppTextField(
                     value = identifier,
                     onValueChange = {
                         identifier = it
                         onClearMessages()
                     },
-                    label = "شماره موبایل یا ایمیل",
-                    placeholder = "شماره موبایل یا ایمیل",
-                    leadingIcon = Icons.Outlined.PhoneAndroid,
-                    keyboardType = KeyboardType.Email,
+                    label = if (manager) "نام کاربری یا ایمیل مدیر" else "شماره موبایل",
+                    placeholder = if (manager) "نام کاربری یا ایمیل" else "0791234567",
+                    leadingIcon = if (manager) Icons.Outlined.Person else Icons.Outlined.PhoneAndroid,
+                    keyboardType = if (manager) KeyboardType.Email else KeyboardType.Phone,
                     testTag = "login_identifier_input"
                 )
                 Spacer(Modifier.height(14.dp))
@@ -211,6 +221,9 @@ fun LoginScreen(
                 PrimaryButton(
                     text = "ورود به حساب",
                     isLoading = isLoading,
+                    enabled = isOnline && password.isNotEmpty() && if (manager)
+                        (identifier.trim().matches(Regex("[a-zA-Z][a-zA-Z0-9_]{2,31}")) || identifier.contains("@"))
+                        else com.example.domain.model.AfghanPhoneUtils.tryNormalizeToE164(identifier) != null,
                     onClick = { onLogin(identifier, password) },
                     testTag = "login_submit_button"
                 )
@@ -218,7 +231,7 @@ fun LoginScreen(
         }
 
         Spacer(Modifier.height(16.dp))
-        if (onGoogleSignIn == null) Row(
+        if (!manager && onGoogleSignIn == null) Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
@@ -341,12 +354,12 @@ private fun ManagerCodeDialog(isLoading: Boolean, onRedeem: (String, String) -> 
                     AppTextField(value = code, onValueChange = { code = it.filterNot(Char::isWhitespace).take(64) },
                         label = "کد یک‌بارمصرف مدیر", placeholder = "", isPassword = true, testTag = "manager_activation_code")
                     AppTextField(value = newPassword, onValueChange = { newPassword = it },
-                        label = "رمز جدید", placeholder = "حداقل ۱۲ کاراکتر", isPassword = true, testTag = "manager_activation_password")
+                        label = "رمز جدید", placeholder = "حداقل ۶ کاراکتر", isPassword = true, testTag = "manager_activation_password")
                 }
             },
             confirmButton = {
                 Button(
-                    enabled = !isLoading && code.matches(Regex("[0-9a-fA-F]{64}")) && newPassword.length >= 12,
+                    enabled = !isLoading && code.matches(Regex("[0-9a-fA-F]{64}")) && com.example.domain.model.validPersonalPassword(newPassword),
                     onClick = { onRedeem(code, newPassword); onDismiss() },
                     colors = ButtonDefaults.buttonColors(containerColor = ArianaColors.PrimaryBlue)
                 ) { Text("ثبت رمز", color = Color.White) }

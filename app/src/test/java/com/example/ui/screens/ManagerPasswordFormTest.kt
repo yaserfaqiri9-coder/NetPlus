@@ -13,23 +13,24 @@ class ManagerPasswordFormTest {
  @get:Rule val compose=createComposeRule()
  @Test fun initialSetupNeedsMatchingPersonalPassword(){
  compose.setContent{MaterialTheme{OwnerFirstLogin{}}}
- val button=compose.onNodeWithText("راه‌اندازی رمزساز روی گوشی")
+ val button=compose.onNodeWithText("ثبت رمز شخصی")
  button.assertIsNotEnabled()
- compose.onNodeWithText("رمز اولیه").performTextInput("initial-fixture-password")
- compose.onNodeWithText("رمز شخصی جدید (حداقل ۱۲ نویسه)").performTextInput("new-personal-fixture")
- compose.onNodeWithText("تأیید رمز جدید").performTextInput("new-personal-fixture")
+ compose.onNodeWithTag("current_secret").performTextInput("initial-fixture-password")
+ compose.onNodeWithTag("new_secret").performTextInput("new-personal-fixture")
+ compose.onNodeWithTag("repeat_secret").performTextInput("new-personal-fixture")
  button.assertIsEnabled()
  }
- @Test fun settingsNeedsPasswordAndSixDigits(){
+ @Test fun settingsNeedsCurrentAndMatchingSixCharacterPassword(){
  compose.setContent{MaterialTheme{androidx.compose.foundation.layout.Column{ManagerPasswordSettings()}}}
  compose.onNodeWithText("تغییر رمز عبور مدیریت").performClick()
  val save=compose.onNodeWithText("ثبت رمز شخصی")
  save.assertIsNotEnabled()
- compose.onNodeWithText("رمز فعلی").performTextInput("old-password-fixture")
- compose.onNodeWithText("رمز شخصی جدید (حداقل ۱۲ نویسه)").performTextInput("new-personal-fixture")
- compose.onNodeWithText("تأیید رمز جدید").performTextInput("new-personal-fixture")
+ compose.onNodeWithTag("current_secret").performTextInput("old-password-fixture")
+ compose.onNodeWithTag("new_secret").performTextInput("new-personal-fixture")
+ compose.onNodeWithTag("new_secret").performTextReplacement("abcdef")
+ compose.onNodeWithTag("repeat_secret").performTextInput("abcde")
  save.assertIsNotEnabled()
- compose.onNodeWithText("کد تازهٔ شش‌رقمی رمزساز").performTextInput("123456")
+ compose.onNodeWithTag("repeat_secret").performTextReplacement("abcdef")
  save.assertIsEnabled()
  }
 }

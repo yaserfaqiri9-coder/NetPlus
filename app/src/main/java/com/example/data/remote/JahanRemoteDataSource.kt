@@ -24,7 +24,7 @@ class JahanRemoteDataSource(private val client: JahanApi? = JahanConfig.client) 
         error("ثبت حساب از طریق گوگل یا دعوت تأییدشدهٔ مدیر انجام می‌شود.")
     suspend fun verifyPhoneOtp(phoneE164: String, otpCode: String): String = error("SMS service is not enabled")
     suspend fun resendPhoneOtp(phoneE164: String): Unit = error("SMS service is not enabled")
-    suspend fun updatePassword(newPassword: String) { api().request(HttpMethod.Post, "/api/auth/password/change", buildJsonObject { put("password", newPassword) }) }
+    suspend fun updatePassword(currentPassword: String, newPassword: String) { api().request(HttpMethod.Post, "/api/auth/password/change", buildJsonObject { put("current_password", currentPassword); put("password", newPassword) }) }
     suspend fun signOut() { client?.signOut() }
     suspend fun fetchProfile(userId: String): SupabaseProfileDto? = client?.select("profiles", mapOf("id" to userId))?.decodeSingleOrNull()
     suspend fun fetchAllProfiles(): List<SupabaseProfileDto> = client?.select("profiles")?.decodeList() ?: emptyList()

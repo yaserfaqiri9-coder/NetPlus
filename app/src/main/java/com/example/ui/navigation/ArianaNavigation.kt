@@ -156,10 +156,16 @@ fun ArianaAppRoot(viewModel: ArianaViewModel) {
                     }
                     AuthenticatedNavShell(viewModel = viewModel, currentUser = auth.user)
                 } else {
-                    ManagerPasskeyScreen(
-                        firstLogin = com.example.data.remote.JahanApi.currentUserOrNull()?.appMetadata?.get("owner_bootstrap")?.toString() == "true",
-                        onExit = viewModel::logout
-                    )
+                    if (com.example.data.remote.JahanApi.currentUserOrNull()?.appMetadata?.get("owner_bootstrap")?.toString() == "true") {
+                        OwnerFirstLogin(viewModel::logout)
+                    } else if (com.example.data.remote.JahanApi.managerAccess && auth.user.isActive) {
+                        SplashScreen()
+                    } else {
+                        Column(Modifier.safeDrawingPadding().padding(20.dp)) {
+                            Text("برای ادامه با رمز شخصی مدیر دوباره وارد شوید.")
+                            TextButton(onClick = viewModel::logout) { Text("بازگشت به ورود") }
+                        }
+                    }
                 }
             } else {
                 AuthenticatedNavShell(viewModel = viewModel, currentUser = auth.user, pendingProduct=pendingProduct, consumed={pendingProduct=null})
@@ -230,7 +236,7 @@ private fun AuthenticatedNavShell(
             }
             if(currentUser.role == UserRole.ADMIN){
                 NavigationBar(containerColor=com.example.ui.theme.ArianaColors.Surface) {
-                    listOf("داشبورد" to RouteAdminDashboard, "سفارش‌ها" to RouteAdminOrders(),"پرداخت‌ها" to RouteAdminDeposits,"مشتریان" to RouteAdminUsers,"بیشتر" to RouteAdminBroadcastSettings).forEachIndexed { index,(label,route) ->
+                    listOf("داشبورد" to RouteAdminDashboard, "سفارش‌ها" to RouteAdminOrders(),"شارژ" to RouteAdminDeposits,"مشتریان" to RouteAdminUsers,"تنظیمات" to RouteAdminBroadcastSettings).forEachIndexed { index,(label,route) ->
                         NavigationBarItem(selected=destination?.route?.substringBefore("/")?.substringAfterLast(".")==route::class.simpleName,onClick={navController.navigate(route as Any){launchSingleTop=true;popUpTo<RouteAdminDashboard>()}},icon={Icon(listOf(Icons.Outlined.Dashboard,Icons.Outlined.ReceiptLong,Icons.Outlined.AccountBalanceWallet,Icons.Outlined.People,Icons.Outlined.Settings)[index],null)},label={Text(label,maxLines=1)})
                     }
                 }

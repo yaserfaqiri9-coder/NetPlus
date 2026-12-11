@@ -37,7 +37,7 @@ object AfghanPhoneUtils {
 
     fun tryNormalizeToE164(rawInput: String): String? {
         val ascii = toAsciiDigits(rawInput).trim()
-        val stripped = ascii.replace(Regex("[\\s\\-().]"), "")
+        val stripped = ascii.filterNot { it.isWhitespace() || it in "-().‎‏‐‑‒–—―" }
         if (stripped.isEmpty()) return null
 
         val national = when {
@@ -110,6 +110,16 @@ object AuthErrorTranslator {
         }
         val raw = collectMessages(throwable).lowercase()
         return when {
+            raw.contains("migration_read_only") -> "ثبت مالی موقتاً بسته است. با مدیر سیستم تماس بگیرید."
+            raw.contains("documented opening required") -> "ابتدا افتتاحیهٔ صندوق این ارز را ثبت کنید."
+            raw.contains("insufficient treasury balance") -> "موجودی قابل تخصیص صندوق کافی نیست."
+            raw.contains("موجودی مشتری برای کسر کافی نیست") -> "موجودی کیف پول مشتری برای کسر کافی نیست."
+            raw.contains("payment_reference_required") -> "مرجع پرداخت معتبر با حداقل سه نویسه وارد کنید."
+            raw.contains("deposit_already_reviewed") -> "این درخواست قبلاً بررسی شده است."
+            raw.contains("duplicate document") || raw.contains("23505") -> "این سند قبلاً ثبت شده است."
+            raw.contains("request conflict") -> "مشخصات با سند قبلی مطابقت ندارد."
+            raw == "authentication_rate_limit" || raw == "rate_limit" -> "تلاش بیش از حد است. چند دقیقه بعد دوباره امتحان کنید."
+            raw.contains("credentials_rejected") -> "رمز فعلی درست نیست."
             raw.contains("order_network_mismatch") -> "شماره و شبکهٔ انتخاب‌شده مطابقت ندارند."
             raw.contains("payment_method_changed") ->
                 "روش پرداخت تغییر کرده است. فهرست روش‌ها را تازه کنید. اگر قبلاً پول فرستاده‌اید، دوباره پرداخت نکنید و با پشتیبانی تماس بگیرید."
@@ -121,7 +131,7 @@ object AuthErrorTranslator {
                 "این مرجع پرداخت قبلاً ثبت شده است؛ تاریخچهٔ شارژ را بررسی کنید."
             raw.contains("deposit_currency_changed") || raw.contains("currency_selection_required") ->
                 "واحد پول حساب نیاز به تازه‌سازی دارد. از کیف پول دوباره وارد درخواست شارژ شوید."
-            raw.contains("deposit_input_invalid") || raw.contains("payment_reference_required") ->
+            raw.contains("deposit_input_invalid") ->
                 "مبلغ و شمارهٔ پیگیری پرداخت را بررسی کنید."
             isSmsUnavailableError(throwable) ->
                 "تایید پیامکی در سرور فعال نیست. از گزینه «ثبت درخواست فعال‌سازی توسط مدیر» استفاده کنید."
@@ -177,3 +187,6 @@ object AuthErrorTranslator {
         return sb.toString()
     }
 }
+
+fun validPersonalPassword(value: String): Boolean =
+    value.codePointCount(0, value.length) >= 6 && value.toByteArray(Charsets.UTF_8).size <= 72

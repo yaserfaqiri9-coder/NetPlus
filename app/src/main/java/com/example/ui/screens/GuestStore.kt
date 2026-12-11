@@ -159,13 +159,13 @@ fun GuestStore(load:suspend ()->String={guestRequest("storefront")},back:(()->Un
             ReferenceTop("ثبت نام", back, null)
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.ru),verticalArrangement=Arrangement.spacedBy(16.ru)) {
                 labels.forEachIndexed { i, label ->
-                    Entry(fields[i], { fields[i]=it }, label, secret=i>=4)
+                    Entry(fields[i], { fields[i]=it }, label, secret=i>=4, ltr=i==1, keyboard=if(i==1) androidx.compose.ui.text.input.KeyboardType.Phone else androidx.compose.ui.text.input.KeyboardType.Text)
                 }
-                Label("رمز عبور حداقل ۱۲ نویسه باشد.",size=14)
+                Label("رمز عبور حداقل ۶ نویسه باشد.",size=14)
                 if(notice.isNotBlank()) Label(notice)
                 Action("ارسال درخواست",if(busy)null else ({
                     if(fields[4]!=fields[5]) notice="رمزها یکسان نیستند."
-                    else if(fields[0].trim().length<3 || com.example.domain.model.AfghanPhoneUtils.tryNormalizeToE164(fields[1])==null || fields[2].count(Char::isDigit)<5 || fields[4].length<12) notice="نام، شمارهٔ معتبر افغانستان، شمارهٔ تذکره و رمز حداقل ۱۲ نویسه را بررسی کنید."
+                    else if(fields[0].trim().length<3 || com.example.domain.model.AfghanPhoneUtils.tryNormalizeToE164(fields[1])==null || fields[2].count(Char::isDigit)<5 || !com.example.domain.model.validPersonalPassword(fields[4])) notice="نام، شمارهٔ معتبر افغانستان، شمارهٔ تذکره و رمز حداقل ۶ نویسه را بررسی کنید."
                     else {
                         fields[1]=com.example.domain.model.AfghanPhoneUtils.normalizeToE164(fields[1]);busy=true
                         scope.launch {

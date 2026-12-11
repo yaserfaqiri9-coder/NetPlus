@@ -199,7 +199,7 @@ class ArianaRepository(
     suspend fun login(identifier: String, password: String): Result<UserProfile> = runCatching {
         requireOnlineForFinancialAction()
         val cleanId = identifier.trim()
-        require(cleanId.isNotBlank() && password.isNotBlank()) { "شماره موبایل یا ایمیل و رمز عبور را وارد کنید." }
+        require(cleanId.isNotBlank() && password.isNotEmpty()) { "شماره موبایل یا ایمیل و رمز عبور را وارد کنید." }
 
         if (remote.isReady) {
             val uid = try {
@@ -213,6 +213,10 @@ class ArianaRepository(
                     remote.signInWithPhone(e164Phone, password)
                 }
             } catch (e: Throwable) {
+                if (e is JahanApiException && e.code == "invalid_credentials" && !cleanId.startsWith("+") &&
+                    AfghanPhoneUtils.tryNormalizeToE164(cleanId) == null) {
+                    throw IllegalStateException("نام کاربری، ایمیل یا رمز مدیر درست نیست.")
+                }
                 throw IllegalStateException(AuthErrorTranslator.toDariMessage(e, "ورود ناموفق بود. مشخصات را بررسی کنید."))
             }
 
@@ -256,7 +260,7 @@ class ArianaRepository(
         val cleanName = fullName.trim()
         val e164Phone = AfghanPhoneUtils.normalizeToE164(phone)
         require(cleanName.length >= 2) { "نام کامل را وارد کنید." }
-        require(password.length >= 6) { "رمز عبور باید حداقل ۶ کاراکتر باشد." }
+        require(com.example.domain.model.validPersonalPassword(password)) { "رمز عبور باید حداقل ۶ کاراکتر باشد." }
 
         val now = System.currentTimeMillis()
         if (remote.isReady) {
@@ -382,8 +386,8 @@ class ArianaRepository(
         requireOnlineForFinancialAction()
         val normalized = code.filterNot(Char::isWhitespace).lowercase()
         require(normalized.matches(Regex("[0-9a-f]{64}"))) { "کد مدیر معتبر نیست." }
-        require(password.length >= 12 && password.toByteArray(Charsets.UTF_8).size <= 72) {
-            "رمزی با دست‌کم ۱۲ کاراکتر و حداکثر ۷۲ بایت وارد کنید."
+        require(com.example.domain.model.validPersonalPassword(password)) {
+            "رمزی با دست‌کم ۶ کاراکتر و حداکثر ۷۲ بایت وارد کنید."
         }
         try { remote.redeemAdminCode(normalized, password) }
         catch (e: kotlinx.coroutines.CancellationException) { throw e }
@@ -718,10 +722,10 @@ class ArianaRepository(
 
     suspend fun changePassword(userId: String, currentPass: String, newPass: String): Result<Unit> = runCatching {
         requireOnlineForFinancialAction()
-        require(newPass.length >= 6) { "رمز جدید باید حداقل ۶ کاراکتر باشد." }
+        require(com.example.domain.model.validPersonalPassword(newPass)) { "رمز جدید باید حداقل ۶ کاراکتر باشد." }
         if (remote.isReady) {
             try {
-                remote.updatePassword(newPass)
+                remote.updatePassword(currentPass, newPass)
                 return@runCatching
             } catch (e: Throwable) {
                 throw IllegalStateException(AuthErrorTranslator.toDariMessage(e, "تغییر رمز عبور ناموفق بود."))
@@ -790,7 +794,7 @@ class ArianaRepository(
         val manager = dao.getUserById(managerId)
         require(remote.isReady && manager?.role == UserRole.ADMIN.dbValue && manager.isActive &&
             AccountAssistanceOperator(managerId).hasVerifiedSession()) {
-            "برای دیدن رسید، ورود دومرحله‌ای مدیر را تأیید کنید."
+            "برای دیدن رسید، دوباره با رمز شخصی مدیر وارد شوید."
         }
         val path = request.receiptUri.orEmpty()
         val prefix = "${request.userId}/"
@@ -846,7 +850,7 @@ class ArianaRepository(
         require(adminId != userId) { "مدیر نمی‌تواند حساب خود را غیرفعال کند." }
         if (remote.isReady) {
             require(admin?.isActive == true && AccountAssistanceOperator(adminId).hasVerifiedSession()) {
-                "برای تغییر وضعیت مشتری، ورود دومرحله‌ای مدیر را تأیید کنید."
+                "برای تغییر وضعیت مشتری، دوباره با رمز شخصی مدیر وارد شوید."
             }
             val saved = commerceWrite("تغییر وضعیت حساب در سرور انجام نشد.") {
                 remote.adminSetCustomerActive(userId, active, requestId)

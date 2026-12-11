@@ -3,7 +3,9 @@ BEGIN;
 SET LOCAL statement_timeout='10s';
 DO $$ BEGIN IF current_database()<>'jahannet' THEN RAISE EXCEPTION 'wrong target'; END IF; END $$;
 CREATE TEMP TABLE flow AS SELECT id aid,gen_random_uuid() sid,gen_random_uuid() cid,replace(gen_random_uuid()::text,'-','')||replace(gen_random_uuid()::text,'-','') proof FROM public.profiles WHERE role='admin' AND is_active LIMIT 1;
-INSERT INTO auth.sessions(id,user_id,created_at,updated_at,aal,not_after) SELECT sid,aid,now(),now(),'aal2',now()+interval '1 minute' FROM flow;
+INSERT INTO auth.sessions(id,user_id,created_at,updated_at,aal,not_after) SELECT sid,aid,now(),now(),'aal1',now()+interval '1 minute' FROM flow;
+INSERT INTO jahannet_native.sessions(id,user_id,access_hash,refresh_hash,access_expires,refresh_expires,aal,amr,manager_access)
+ SELECT sid,aid,gen_random_uuid()::text,gen_random_uuid()::text,now()+interval '1 minute',now()+interval '1 minute','aal1','[{"method":"password"}]',true FROM flow;
 GRANT SELECT ON flow TO jahannet_api;
 SET LOCAL ROLE jahannet_api;
 DO $$ DECLARE f record;r record;BEGIN

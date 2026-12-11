@@ -388,7 +388,9 @@ fun AddBalanceRequestScreen(
 ) {
     val user = (state.authState as? AuthUiState.Authenticated)?.user ?: return
     val currency = state.wallet?.currency ?: user.currency
-    val paymentMethods = remember { PaymentMethodsRemote() }
+    val paymentMethods = remember(state.backendMode) {
+        if (state.backendMode == BackendMode.LiveSupabase) PaymentMethodsRemote() else PaymentMethodsRemote(null)
+    }
     val canLoadMethods = state.isOnline && state.backendMode == BackendMode.LiveSupabase
     var methodsRefresh by remember { mutableIntStateOf(0) }
     val methods = rememberPaymentMethods(user.id, currency.code, canLoadMethods, methodsRefresh, paymentMethods)

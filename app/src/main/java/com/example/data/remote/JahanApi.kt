@@ -39,6 +39,7 @@ data class JahanSession(
     @SerialName("expires_in") val expiresIn: Int = 900,
     val user: JahanUser,
     val aal: String,
+    @SerialName("manager_access") val managerAccess: Boolean = false,
     @SerialName("session_id") val sessionId: String,
     val expiresAt: Long = 0,
 )
@@ -115,6 +116,7 @@ object JahanApi {
     fun currentSessionOrNull() = session
     fun currentUserOrNull() = session?.user
     fun currentAccessTokenOrNull() = session?.accessToken
+    val managerAccess get() = session?.managerAccess == true
     val mfaActive get() = session?.aal == "aal2"
     suspend fun awaitInitialization() = Unit
     fun clearSession() { session = null; storeSecret("session", null); sessionStatus.value++ }
@@ -141,9 +143,10 @@ object JahanApi {
         }
         val text = response.bodyAsText()
         if (response.status.value !in 200..299) {
+            if (authenticated && response.status.value == 401 && bearer == session?.accessToken) clearSession()
             val error = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull()
             throw JahanApiException(response.status.value, error?.get("code")?.jsonPrimitive?.content ?: "http_error",
-                error?.get("message")?.jsonPrimitive?.content ?: "Server request failed")
+                error?.get("message")?.jsonPrimitive?.content ?: error?.get("code")?.jsonPrimitive?.content ?: "Server request failed")
         }
         return JahanResult(text)
     }
@@ -157,7 +160,7 @@ object JahanApi {
     suspend fun update(table: String, field: String, value: String, payload: JsonObject) =
         request(HttpMethod.Patch, "/api/data/$table?${field.encodeURLParameter()}=${value.encodeURLParameter()}", payload)
     suspend fun signIn(login: String, password: String): String {
-        val response=request(HttpMethod.Post, "/api/auth/password", buildJsonObject { put("login", login); put("password", password) }, false)
+        val response=request(HttpMethod.Post, "/api/auth/password", buildJsonObject { put("login", login); put("password", password); put("kind", if (login.startsWith("+")) "customer" else "admin") }, false)
         val reply=json.parseToJsonElement(response.data).jsonObject
         when(reply["registration_status"]?.jsonPrimitive?.content){
             "pending" -> throw IllegalArgumentException("درخواست ثبت‌نام در انتظار تأیید مدیر است.")

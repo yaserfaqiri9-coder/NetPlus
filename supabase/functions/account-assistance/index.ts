@@ -123,7 +123,7 @@ Deno.serve(async req => {
     if (body.action==="redeem") {
       const {code,password}=body;
       if(typeof code!=="string" || !/^[a-f0-9]{64}$/.test(code) ||
-         typeof password!=="string" || password.length<12 || encoder.encode(password).length>72)
+         typeof password!=="string" || Array.from(password).length<6 || encoder.encode(password).length>72)
          return result(400,{ok:false});
       const permit=randomCode();
       const allowRecovery=recoveryEnabled();

@@ -58,7 +58,7 @@ export function database(connectionString) {
   function column(table, name) { assert(dataTables.has(table) && columns.get(table)?.has(name)); return identifier(name); }
   async function rpc(client, name, payload) {
     const fn = functions.get(name); assert(fn && payload && !Array.isArray(payload), 400, 'unknown_operation');
-    const args = fn.proargnames.slice(0, fn.argtypes.length); const keys = Object.keys(payload);
+    const args = (fn.proargnames ?? []).slice(0, fn.argtypes.length); const keys = Object.keys(payload);
     assert(keys.every(key => args.includes(key)), 400, 'unknown_argument');
     const required = args.slice(0, args.length - fn.pronargdefaults);
     assert(required.every(key => Object.hasOwn(payload, key)), 400, 'missing_argument');

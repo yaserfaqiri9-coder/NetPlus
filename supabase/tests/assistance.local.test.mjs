@@ -2,7 +2,7 @@ process.on("uncaughtException", e => { console.error(e.message, e.code, e.positi
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
-const db = new PGlite(); const base = process.argv[2];
+const db = new PGlite(); const base = process.argv[2] ?? new URL('../..',import.meta.url).pathname;
 const sql = f => fs.readFileSync(base+'/supabase/migrations/'+f,'utf8');
 const a='00000000-0000-1000-8000-000000000001', u='00000000-0000-1000-8000-000000000002', v='00000000-0000-1000-8000-000000000003';
 const permit='e'.repeat(64);

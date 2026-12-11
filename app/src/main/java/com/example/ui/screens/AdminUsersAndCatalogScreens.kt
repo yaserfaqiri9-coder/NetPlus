@@ -216,7 +216,10 @@ fun AdminUserDetailScreen(
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("ثبت سند مالی و شارژ دستی موجودی", style = ArianaTypography.SectionHeading)
-                    Text("تخصیص از صندوق همین ارز. برای برگشت، سند اصلی را در صندوق انتخاب کنید.")
+                    SegmentedControl(listOf("افزایش اعتبار", "کسر اعتبار"), if (isCredit) 0 else 1, {
+                        if (submittedIntentHash == null) isCredit = it == 0
+                    })
+                    Text(if (isCredit) "تخصیص از صندوق همین ارز" else "اعتبار کسرشده به صندوق همین ارز برمی‌گردد.")
                     AmountInput(
                         modifier = Modifier.focusRequester(amountFocus),
                         value = amountText,
@@ -227,20 +230,20 @@ fun AdminUserDetailScreen(
                     AppTextField(
                         value = reference,
                         onValueChange = { reference = it; localErr = null },
-                        label = "مرجع پرداخت (Payment Reference)",
+                        label = "مرجع سند (حداقل سه نویسه)",
                         placeholder = "مثال: CASH-KABUL-104", testTag="admin_credit_reference"
                     )
                     AppTextField(
                         value = notes,
                         onValueChange = { notes = it },
                         label = "توضیحات سند مالی",
-                        placeholder = "دریافت نقدی یا حواله بانکی...", testTag="admin_credit_note"
+                        placeholder = "دلیل افزایش یا کسر اعتبار", testTag="admin_credit_note"
                     )
                     var confirming by remember { mutableStateOf(false) }
-                    PrimaryButton(text="بررسی شارژ از صندوق",enabled=state.isOnline && amountText.isNotBlank() && reference.isNotBlank() && notes.isNotBlank(),onClick={confirming=true})
-                    if(confirming) AlertDialog(onDismissRequest={confirming=false},title={Text("تأیید انتقال از صندوق")},text={Text("مشتری: "+user.fullName+"\nمبلغ: "+amountText+" "+wallet.currency.symbolLabel+"\nمرجع: "+reference)},dismissButton={TextButton(onClick={confirming=false}){Text("انصراف")}},confirmButton={
+                    PrimaryButton(text=if(isCredit) "بررسی شارژ از صندوق" else "بررسی کسر اعتبار",enabled=state.isOnline && amountText.isNotBlank() && reference.isNotBlank() && notes.isNotBlank(),onClick={confirming=true})
+                    if(confirming) AlertDialog(onDismissRequest={confirming=false},title={Text(if(isCredit) "تأیید انتقال از صندوق" else "تأیید کسر از کیف پول")},text={Text("مشتری: "+user.fullName+"\nمبلغ: "+amountText+" "+wallet.currency.symbolLabel+"\nمرجع: "+reference)},dismissButton={TextButton(onClick={confirming=false}){Text("انصراف")}},confirmButton={
                     PrimaryButton(
-                        text = if (isCredit) "وصول پرداخت را تأیید می‌کنم" else "ثبت معامله اصلاحی",
+                        text = if (isCredit) "ثبت تخصیص اعتبار" else "ثبت معامله اصلاحی",
                         enabled = state.isOnline,
                         isLoading = state.actionInProgress,
                         onClick = {
@@ -248,7 +251,7 @@ fun AdminUserDetailScreen(
                             val parsed = parseCurrencyInputToMinor(amountText, wallet.currency)
                             if (parsed == null) {
                                 localErr = "مبلغ معتبر وارد کنید."
-                            } else if (reference.trim().length < 2) {
+                            } else if (reference.trim().length < 3) {
                                 localErr = "مرجع پرداخت را وارد کنید."
                             } else {
                                 val cleanRef = reference.trim()

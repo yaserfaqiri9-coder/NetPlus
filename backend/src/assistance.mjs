@@ -1,3 +1,4 @@
+import {digits,mobile,validPassword} from './security.mjs';
 import { randomBytes, randomUUID } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { assert, digest, uuidPattern } from './security.mjs';
@@ -9,7 +10,7 @@ export function publicAssistance(app,db,{body,writes,config}) {
     const b=await body(c);c.set('assistanceBody',b);
     if(b.action!=='redeem'&&b.action!=='submit')return next();
     writes();assert(b.action==='redeem',503,'manager_invitation_required');
-    assert(typeof b.code==='string'&&/^[a-f0-9]{64}$/.test(b.code)&&typeof b.password==='string'&&b.password.length>=12&&Buffer.byteLength(b.password)<=72);
+    assert(typeof b.code==='string'&&/^[a-f0-9]{64}$/.test(b.code)&&typeof b.password==='string'&&validPassword(b.password));
     const proof=hexToken(),hash=await bcrypt.hash(b.password,12);
     await db.transaction(null,async client=>{
       const r=(await client.query('SELECT * FROM public.consume_account_assistance_token($1,$2,$3)',[digest(b.code),digest(proof),config.recoveryEnabled===true])).rows;
@@ -46,12 +47,13 @@ export function managerAssistance(app,db,{body,writes,config,withUser,manager}) 
         await client.query('SELECT public.admin_review_assistance_request($1,$2,$3,$4,$5)',[b.id,claims.sub,b.approve,b.approve?digest(code):null,config.recoveryEnabled===true]);
       } else {
         const recovery=b.action==='initiate_verified_recovery'||b.action==='recover_legacy_customer';
+        b.phone=mobile(b.phone);
         assert(b.identityVerified===true&&typeof b.phone==='string'&&/^\+937[0-9]{8}$/.test(b.phone));
         assert(!recovery||config.recoveryEnabled===true,403,'recovery_unavailable');
         if(b.action==='recover_legacy_customer'){
           assert(uuidPattern.test(b.targetUserId)&&b.phoneOwnershipVerified===true);
           const target=(await client.query("SELECT u.phone,u.phone_confirmed_at,p.phone profile_phone FROM auth.users u JOIN public.profiles p ON p.id=u.id WHERE u.id=$1 AND p.role='customer' AND p.is_active FOR UPDATE OF u",[b.targetUserId])).rows[0];
-          const same=v=>!v||String(v).replace(/^\+/,'')===b.phone.slice(1);
+          const same=v=>!v||mobile(v)===b.phone;
           assert(target && same(target.phone) && same(target.profile_phone),409,'identity_mismatch');
           await client.query("UPDATE auth.users SET phone=$1,phone_confirmed_at=now(),updated_at=now() WHERE id=$2",[b.phone,b.targetUserId]);
         }

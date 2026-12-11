@@ -46,3 +46,14 @@ export function mediaPath(bucket, name) {
   assert(patterns[bucket].test(name), 400, 'invalid_object_path');
   return `${bucket}/${name}`;
 }
+
+export const digits = value => value.replace(/[۰-۹٠-٩]/g, c => String(c.charCodeAt(0) & 15));
+export function mobile(value) {
+  if (typeof value !== 'string' || value.length > 64) return null;
+  const match = /^(?:(?:\+|00)?93)?0?(7[0-9]{8})$/.exec(
+    digits(value).replace(/[\s().\u200e\u200f\u2010-\u2015-]/gu, ''));
+  return match ? '+93' + match[1] : null;
+}
+export function validPassword(value) {
+  return typeof value === 'string' && [...value].length >= 6 && Buffer.byteLength(value) <= 72;
+}

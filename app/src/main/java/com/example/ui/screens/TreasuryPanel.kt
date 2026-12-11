@@ -41,6 +41,9 @@ import java.util.UUID
  Row{Currency.entries.forEach{TextButton(enabled=!busy,onClick={if(unit!=it.code){unit=it.code;offset=0;amount="";doc="";note="";confirm="";key=UUID.randomUUID().toString()}}){Text(it.code)}}}
  Row{listOf("روزانه","ماهانه","مجموع").forEach{TextButton(onClick={period=it;offset=0}){Text(if(it==period)"✓ "+it else it)}}}
  Text("موجودی قابل تخصیص: "+money(rep?.get("balance")),style=MaterialTheme.typography.titleLarge)
+ Text("خالص نقد ثبت‌شده: "+money(rep?.get("cash_net")))
+ Text("خالص اعتبار تخصیص‌یافته: "+money(rep?.get("allocated_net")))
+ Text("مصارف مستند: "+money(rep?.get("expenses")))
  Text("مجموع کیف پول مشتریان: "+money(rep?.get("wallet_total")))
  rep?.get("totals")?.jsonObject?.forEach{(k,v)->Text((kindLabel[k]?:k)+" · "+money(v))}
  if(rep!=null&&!opened)Text("تا ثبت افتتاحیه با سند معتبر، تخصیص اعتبار این ارز بسته است.")
@@ -58,7 +61,9 @@ import java.util.UUID
  Text("درخواست‌های پرداخت در انتظار: "+(rep?.get("pending_payments")?.jsonPrimitive?.contentOrNull?:"—"))
  val entries=rep?.get("entries")?.jsonArray?:JsonArray(emptyList())
  entries.forEach{e->val x=e.jsonObject;val k=x.getValue("kind").jsonPrimitive.content;Card(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){
- Text((kindLabel[k]?:k)+" · "+money(x["delta"]));Text(x.getValue("reference").jsonPrimitive.content);Text("قبل "+money(x["before_minor"])+"   بعد "+money(x["after_minor"]))
+ Text((kindLabel[k]?:k)+" · "+money(x["delta"]));Text(x.getValue("reference").jsonPrimitive.content)
+ Text(listOf("actor_name","created_at","reason").mapNotNull{x[it]?.jsonPrimitive?.contentOrNull}.joinToString(" · "),style=MaterialTheme.typography.bodySmall)
+ Text("قبل "+money(x["before_minor"])+"   بعد "+money(x["after_minor"]))
  if(k in listOf("opening","funding","allocation"))TextButton(enabled=note.isNotBlank()&&!busy,onClick={confirm=x.getValue("id").jsonPrimitive.content}){Text("ثبت سند معکوس")}
  }}}
  Row{if(offset>0)TextButton(onClick={offset-=50}){Text("قبلی")};if(entries.size==50)TextButton(onClick={offset+=50}){Text("بعدی")}}
@@ -69,7 +74,7 @@ import java.util.UUID
  if(confirm=="fund")JahanApi.rpc("jahan_treasury_fund",buildJsonObject{put("p_currency",unit);put("p_kind",kind);put("p_amount",requireNotNull(minor));put("p_document",doc);put("p_reason",note);put("p_key",key)})
  else JahanApi.rpc("jahan_treasury_reverse",buildJsonObject{put("p_entry",confirm);put("p_reason",note);put("p_key",key)})
  key=UUID.randomUUID().toString();amount="";doc="";note="";confirm="";seq++
- }catch(e:Exception){confirm="";err="ثبت تأیید نشد. پیش از تلاش دوباره، اسناد صندوق را بررسی کنید."}finally{busy=false}}}){Text("تأیید ثبت")}},dismissButton={TextButton(enabled=!busy,onClick={confirm=""}){Text("انصراف")}})
+ }catch(e:Exception){confirm="";err=AuthErrorTranslator.toDariMessage(e,"ثبت تأیید نشد. پیش از تلاش دوباره، اسناد صندوق را بررسی کنید.")}finally{busy=false}}}){Text("تأیید ثبت")}},dismissButton={TextButton(enabled=!busy,onClick={confirm=""}){Text("انصراف")}})
  }
 }
 

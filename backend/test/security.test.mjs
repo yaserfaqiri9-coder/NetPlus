@@ -22,7 +22,7 @@ test('private files reject traversal, alternate buckets and active content names
 });
 function fixture(){
   const password=bcrypt.hashSync('synthetic-password-only',4);
-  const db={pool:{query:async()=>({rows:[]})},transaction:async(_claims,fn)=>fn({query:async(sql)=>{
+  const db={pool:{query:async sql=>({rows:[],rowCount:sql.includes('login_windows')?1:0})},transaction:async(_claims,fn)=>fn({query:async(sql)=>{
     if(sql.includes('u.encrypted_password'))return {rows:[{id:'11111111-1111-4111-8111-111111111111',encrypted_password:password,is_active:true,confirmed:true}]};
     if(sql.includes('raw_app_meta_data'))return {rows:[{id:'11111111-1111-4111-8111-111111111111',email:'fixture@example.test',raw_app_meta_data:{provider:'email'}}]};
     return {rows:[]};

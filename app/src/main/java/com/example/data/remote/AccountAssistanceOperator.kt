@@ -88,9 +88,9 @@ internal class AccountAssistanceOperator(private val expectedUserId: String) : A
 
     private fun auth() = checkNotNull(JahanConfig.client).also { check(it.currentUserOrNull()?.id == expectedUserId) }
     fun observeVerifiedSession(): Flow<Boolean> = JahanApi.sessionStatus.map { hasVerifiedSession() }
-    fun hasVerifiedSession(): Boolean = runCatching { auth().mfaActive }.getOrDefault(false)
+    fun hasVerifiedSession(): Boolean = runCatching { auth().managerAccess }.getOrDefault(false)
     override suspend fun mfaStatus(): AssistanceMfaStatus {
-        if (auth().mfaActive) return AssistanceMfaStatus(true, emptyList())
+        if (auth().managerAccess) return AssistanceMfaStatus(true, emptyList())
         return AssistanceMfaStatus(false, auth().factors().filter { it.factorType == "totp" && it.isVerified }
             .map { AssistanceFactor(it.id, it.friendlyName ?: "رمزساز جهان نت") })
     }
@@ -102,7 +102,7 @@ internal class AccountAssistanceOperator(private val expectedUserId: String) : A
         val f = auth().enroll(FACTOR_LABEL)
         return AssistanceMfaEnrollment(AssistanceFactor(f.id, "رمزساز جهان نت"), f.secret)
     }
-    override suspend fun verify(factorId: String, code: String) { require(code.matches(Regex("[0-9]{6}"))); auth().verifyFactor(factorId, code); check(auth().mfaActive) }
+    override suspend fun verify(factorId: String, code: String) { require(code.matches(Regex("[0-9]{6}"))); auth().verifyFactor(factorId, code); check(auth().managerAccess) }
 
     override suspend fun list(): AssistanceQueue {
         val reply = call(buildJsonObject { put("action", "list") })
@@ -162,7 +162,7 @@ internal class AccountAssistanceOperator(private val expectedUserId: String) : A
     }
 
     private suspend fun call(payload: JsonObject): Reply {
-        check(auth().mfaActive)
+        check(auth().managerAccess)
         return auth().request(io.ktor.http.HttpMethod.Post, "/api/assistance", payload).decodeAs<Reply>().also { check(it.ok) }
     }
 }

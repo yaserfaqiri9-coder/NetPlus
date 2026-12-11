@@ -75,7 +75,7 @@ fun AdminDashboardScreen(
     ) {
         Row(Modifier.fillMaxWidth().background(ArianaColors.SurfaceMuted).padding(16.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            com.example.ui.components.ArianaLogoMark(size = 52.dp)
+            com.example.ui.components.ArianaLogoMark(size = 40.dp)
             Column { Text("داشبورد مدیریت", style = ArianaTypography.ScreenTitle); Text(user.fullName,style = ArianaTypography.Secondary) }
         }
 
@@ -130,8 +130,10 @@ fun AdminDashboardScreen(
                 )
             }
 
-            PrimaryButton("مدیریت خدمات و بسته‌ها", onOpenCatalog)
-            if (liveAdminId != null) RegistrationReview()
+            if (liveAdminId != null) {
+                RegistrationReview()
+                TreasuryPanel()
+            }
             // Admin Navigation Modules
             Text("بخش‌های مدیریتی", style = ArianaTypography.SectionHeading)
             Surface(
@@ -146,17 +148,15 @@ fun AdminDashboardScreen(
                     HorizontalDivider(color = ArianaColors.Divider)
                     AdminMenuItem("مشتریان و شارژ دستی حساب", Icons.Outlined.People, onOpenUsers)
                     HorizontalDivider(color = ArianaColors.Divider)
-                    AdminMenuItem("بازی‌ها، بسته‌ها، قیمت‌ها، اپراتورها و بنرها", Icons.Outlined.Inventory2, onOpenCatalog)
+                    AdminMenuItem("خدمات، بسته‌ها و بنرها", Icons.Outlined.Inventory2, onOpenCatalog)
                     HorizontalDivider(color = ArianaColors.Divider)
-                    AdminMenuItem("گزارش فروش، دفتر مالی و تاریخچه فعالیت‌ها", Icons.Outlined.Assessment, onOpenReports)
+                    AdminMenuItem("گزارش‌ها و دفتر مالی", Icons.Outlined.Assessment, onOpenReports)
                     HorizontalDivider(color = ArianaColors.Divider)
                     AdminMenuItem("ارسال اعلان و تنظیمات عمومی سیستم", Icons.Outlined.Settings, onOpenBroadcastAndSettings)
                     HorizontalDivider(color = ArianaColors.Divider)
                     AdminMenuItem("روش‌های پرداخت شارژ", Icons.Outlined.Payments, onOpenPaymentMethods)
                 }
             }
-            TreasuryPanel()
-            // The device credential provider manages the manager's passkey.
             if(onLogout!=null) TextButton(onClick=onLogout){Text("خروج از حساب مدیر")}
         }
     }
@@ -419,6 +419,7 @@ fun AdminDepositsScreen(
     onLoadReceipt: suspend (DepositRequest) -> Result<ByteArray>,
     onReviewDeposit: (depositId: String, approve: Boolean, note: String) -> Unit
 ) {
+    if ((state.authState as? AuthUiState.Authenticated)?.user?.role != UserRole.ADMIN) return
     var noteById by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var selectedReceipt by remember { mutableStateOf<DepositRequest?>(null) }
     var selectedPaymentSnapshot by remember { mutableStateOf<String?>(null) }
@@ -473,7 +474,7 @@ fun AdminDepositsScreen(
                     ) {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(dep.userName, style = ArianaTypography.SectionHeading)
+                                Text(dep.userName, modifier = Modifier.weight(1f), style = ArianaTypography.SectionHeading)
                                 Text(
                                     text = formatCurrencyAmount(dep.amountMinor, dep.currency),
                                     style = ArianaTypography.SectionHeading.copy(color = ArianaColors.PrimaryBlue)
@@ -502,7 +503,7 @@ fun AdminDepositsScreen(
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                     PrimaryButton(
-                                        text = "تأیید و شارژ حساب",
+                                        text = "تأیید شارژ",
                                         enabled = state.isOnline && !state.actionInProgress,
                                         onClick = { onReviewDeposit(dep.id, true, noteById[dep.id] ?: "") },
                                         modifier = Modifier.weight(1f)

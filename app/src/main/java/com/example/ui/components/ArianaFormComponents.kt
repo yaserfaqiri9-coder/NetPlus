@@ -170,7 +170,7 @@ fun AppTextField(value: String, onValueChange: (String) -> Unit, label: String, 
             textStyle = ArianaTypography.Body.copy(
                 textDirection = if(numeric) androidx.compose.ui.text.style.TextDirection.Ltr else androidx.compose.ui.text.style.TextDirection.Content,
                 textAlign = if(numeric) TextAlign.Right else TextAlign.Start),
-            keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+            keyboardOptions = KeyboardOptions(keyboardType = if (isPassword) KeyboardType.Password else keyboardType),
             visualTransformation = if(isPassword && !passwordVisible) PasswordVisualTransformation() else VisualTransformation.None,
             cursorBrush = androidx.compose.ui.graphics.SolidColor(ArianaColors.PrimaryBlue),
             interactionSource = interactionSource,
@@ -388,35 +388,21 @@ fun AdminStatCard(
     onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val shape = RoundedCornerShape(12.dp)
     Surface(
-        modifier = modifier
-            .shadow(4.dp, RoundedCornerShape(18.dp), ambientColor = ArianaColors.ShadowColor.copy(alpha = 0.05f))
-            .clip(RoundedCornerShape(18.dp))
+        modifier = modifier.clip(shape)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
-        shape = RoundedCornerShape(18.dp),
+        shape = shape,
         color = ArianaColors.Surface,
-        border = BorderStroke(1.dp, ArianaColors.Border.copy(alpha = 0.8f))
+        border = BorderStroke(1.dp, ArianaColors.Border)
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(11.dp))
-                    .background(accentColor.copy(alpha = 0.12f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(icon, contentDescription = title, tint = accentColor, modifier = Modifier.size(20.dp))
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween) {
+                Icon(icon, contentDescription = null, tint = accentColor, modifier = Modifier.size(20.dp))
+                Text(value, style = ArianaTypography.ScreenTitle.copy(fontSize = 19.sp))
             }
-            Spacer(Modifier.height(10.dp))
-            Text(
-                text = value,
-                style = ArianaTypography.ScreenTitle.copy(fontSize = 19.sp)
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = title,
-                style = ArianaTypography.Secondary
-            )
+            Text(title, style = ArianaTypography.Secondary)
         }
     }
 }

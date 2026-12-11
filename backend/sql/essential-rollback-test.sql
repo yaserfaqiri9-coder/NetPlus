@@ -32,8 +32,15 @@ DO $$ BEGIN
  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 END $$;
 SELECT set_config('request.jwt.claims',json_build_object('sub',admin_id,'session_id',admin_session,'aal','aal1','amr',json_build_array(json_build_object('method','password')))::text,true) IS NOT NULL FROM validation_actors;
-DO $$ BEGIN IF public.is_admin() THEN RAISE EXCEPTION 'Manager without TOTP promoted'; END IF; END $$;
+DO $$ BEGIN IF public.is_admin() THEN RAISE EXCEPTION 'Unbound manager promoted'; END IF; END $$;
 SELECT set_config('request.jwt.claims',json_build_object('sub',admin_id,'session_id',admin_session,'aal','aal2','amr','[{"method":"password"},{"method":"totp"}]'::json)::text,true) IS NOT NULL FROM validation_actors;
+DO $$ BEGIN IF public.is_admin() THEN RAISE EXCEPTION 'Forged claims promoted'; END IF; END $$;
+RESET ROLE;
+INSERT INTO jahannet_native.sessions(id,user_id,access_hash,refresh_hash,access_expires,refresh_expires,aal,amr,manager_access)
+ SELECT admin_session,admin_id,gen_random_uuid()::text,gen_random_uuid()::text,now()+interval '1 minute',now()+interval '1 minute','aal1','[{"method":"password"}]',true FROM validation_actors;
+SELECT set_config('test.expected_users',(SELECT count(*) FROM auth.users)::text,true);
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claims',json_build_object('sub',admin_id,'session_id',admin_session,'aal','aal1','amr','[{"method":"password"}]'::json)::text,true) IS NOT NULL FROM validation_actors;
 DO $$
 DECLARE a record;before_balance bigint;after_balance bigint;unit text;
 BEGIN
@@ -68,8 +75,8 @@ END $$;
 RESET ROLE;
 SET LOCAL ROLE jahannet_api;
 DO $$ BEGIN
- IF (SELECT count(*) FROM auth.users)<>5 OR (SELECT count(*) FROM public.profiles)<>5 THEN RAISE EXCEPTION 'Native auth gateway cannot read migrated identities'; END IF;
+ IF (SELECT count(*) FROM auth.users)<>current_setting('test.expected_users')::int OR (SELECT count(*) FROM public.profiles)<>current_setting('test.expected_users')::int THEN RAISE EXCEPTION 'Native auth gateway cannot read migrated identities'; END IF;
 END $$;
 RESET ROLE;
 ROLLBACK;
-SELECT 'essential_security_mfa_wallet_order_rollback_pass';
+SELECT 'essential_security_session_wallet_order_rollback_pass';

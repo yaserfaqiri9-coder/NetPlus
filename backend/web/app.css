@@ -23,3 +23,35 @@ button{border:1px solid transparent;border-radius:6px;cursor:pointer;font-weight
 dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 20px;margin-block:16px 22px}dt{color:var(--muted)}dd{margin:0;text-align:start}dd[dir=ltr]{text-align:right}
 .check{display:flex;align-items:center;gap:8px}.check input{width:20px;height:20px;accent-color:var(--blue)}details{border-top:1px solid var(--line);margin-top:18px;padding-top:8px}summary{cursor:pointer;color:#922d2b;padding:8px 0}
 @media(max-width:480px){.top{padding:12px 18px}.pair{grid-template-columns:1fr}.sheet{padding:22px 18px}.bar{align-items:flex-start;flex-wrap:wrap}main{width:calc(100% - 24px)}}
+/* Shared RTL forms and management navigation. */
+*{min-inline-size:0}
+body{overflow-wrap:anywhere;font-family:Tahoma,Arial,sans-serif}
+.top{gap:8px;flex-wrap:wrap}.brand img{width:40px;height:40px}.brand strong{font-size:22px}
+.tabs{display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:4px;background:#e7f0fb;border-radius:12px;padding:5px;margin-bottom:20px}
+.tabs button{padding:6px;background:transparent;color:#234560}
+.tabs [aria-pressed=true]{background:white;color:#0558b3;box-shadow:0 1px 4px #1537521a;border:1px solid #c2d6ec}
+.secret{position:relative;display:flex;align-items:center}
+.secret input:not([type=checkbox]){padding-left:68px}
+.secret button{position:absolute;left:4px;font-size:13px}
+.row{flex-wrap:wrap}.row>div{flex:1 1 160px}.row strong,.metrics strong{font-variant-numeric:tabular-nums;unicode-bidi:isolate}
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,156px),1fr));gap:10px}
+.metrics div{border:1px solid var(--line);border-radius:10px;display:grid;gap:5px;padding:12px}
+.metrics div:first-child{background:var(--pale);color:var(--blue)}
+small{color:var(--muted)}.metrics strong{font-size:18px}
+#fund summary,#clients summary,#methods summary{color:var(--blue);font-weight:bold;min-height:44px}
+#clients details,#methods details{border:0;margin:0;padding:0}
+#clients form,#methods form,#fund form{padding-block:12px 18px}
+#deposits button{margin:0 0 14px 6px}
+#notice{position:sticky;top:6px;z-index:2;border-radius:6px}
+@media(max-width:600px){
+  main{margin-block:16px 36px}.heading{margin-bottom:18px}.sheet{padding:18px 14px}
+  .top{min-height:62px;padding:10px 14px}.brand{gap:6px}.brand strong{font-size:20px}
+  .brand img{width:34px;height:34px}.inverse{font-size:14px;padding:6px 10px}
+  #menu{grid-template-columns:repeat(3,1fr);font-size:14px}
+  h1{font-size:22px}h2{font-size:18px}.row{gap:8px}.balance strong{font-size:21px}
+  .metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.metrics div{padding:8px}.metrics strong{font-size:16px}
+  .tabs:not(#menu){grid-auto-flow:column;grid-template-columns:none;grid-auto-columns:1fr}
+  .footline{justify-content:space-between}.footline button{font-size:14px}
+}
+.row small[dir=ltr]{text-align:right}
+main[aria-busy=true]::before{content:"در حال بررسی…";position:fixed;z-index:5;inset-block-start:6px;inset-inline-start:50%;transform:translateX(50%);background:white;color:var(--blue);border:1px solid var(--line);border-radius:8px;padding:4px 12px;font-size:14px}
