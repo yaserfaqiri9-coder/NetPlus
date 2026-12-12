@@ -17,6 +17,7 @@ from scipy import ndimage
 from reference_landmarks import details, edge_report, masked_comparison, PRIVATE_VALUES
 
 FRAME = (670, 87, 1250, 1040)
+OPTIONAL_IDS = {2063}
 # Guide rectangles are search windows. Pixel runs and connected-component boxes below
 # are measured on the decoded PNG, including the modal background.
 STATES = {}
@@ -70,14 +71,25 @@ def components(mask):
     labels,count=ndimage.label(mask)
     return [[b.start,a.start,b.stop-b.start,a.stop-a.start] for obj in ndimage.find_objects(labels) if obj for a,b in [obj]]
 
+def source_bytes(root, archive, ident):
+    for ext in ("png", "webp"):
+        name=f"Screenshot ({ident}).{ext}"
+        if (root/name).is_file():
+            return (root/name).read_bytes(), name
+        members=[entry for entry in archive.namelist() if Path(entry).name == name]
+        if len(members)>1:
+            raise ValueError(f"Ambiguous archive entries for {name}")
+        if members:
+            return archive.read(members[0]), name
+    raise FileNotFoundError(f"No supplied screenshot for {ident}")
+
 def load_source(root, archive, ident):
-    name=f"Screenshot ({ident}).png"
-    data=archive.read(name) if name in archive.namelist() else (root/name).read_bytes()
+    data,name=source_bytes(root,archive,ident)
     im=Image.open(io.BytesIO(data))
     if im.size!=(1920,1080):raise ValueError(f"Unexpected desktop dimensions for {ident}")
     if profile:=im.info.get("icc_profile"):
         im=ImageCms.profileToProfile(im,ImageCms.ImageCmsProfile(io.BytesIO(profile)),ImageCms.createProfile("sRGB"),outputMode="RGB")
-    return im.convert("RGB").crop(FRAME),hashlib.sha256(data).hexdigest()
+    return im.convert("RGB").crop(FRAME),hashlib.sha256(data).hexdigest(),name
 
 def main():
     p=argparse.ArgumentParser();p.add_argument("source",type=Path);p.add_argument("output",type=Path);p.add_argument("--renders",type=Path)
@@ -85,23 +97,28 @@ def main():
     if a.output.resolve().is_relative_to(Path(__file__).resolve().parents[1]):
         p.error("use a private output outside the project")
     a.output.mkdir(exist_ok=True,parents=True)
-    summary=[];manifest={}
+    summary=[];manifest={};optional_missing=[]
     with zipfile.ZipFile(a.source/"Screenshots.zip") as archive:
         excluded=[]
         for ident,title in [(1586,"money and counterparties"),(1587,"goods and sales"),(1588,"controls and documents"),(1621,"local finance")]:
-            name=f"Screenshot ({ident}).png"
-            raw=archive.read(name)
+            raw,name=source_bytes(a.source,archive,ident)
             excluded.append(dict(id=ident,product="Mashal",state=title,source=name,dimensions=Image.open(io.BytesIO(raw)).size,sha256=hashlib.sha256(raw).hexdigest()))
         (a.output/"excluded-mashal.json").write_text(json.dumps(excluded,indent=2),encoding="utf-8")
         for ident,s in sorted(STATES.items()):
-            im,sha=load_source(a.source,archive,ident)
+            try:
+                im,sha,name=load_source(a.source,archive,ident)
+            except FileNotFoundError:
+                if ident not in OPTIONAL_IDS:
+                    raise
+                optional_missing.append(ident)
+                continue
             folder=a.output/str(ident);folder.mkdir(exist_ok=True);im.save(folder/"reference.png")
             pixels=np.asarray(im);rgb=pixels.astype(int)
             children=details(ident)
             regions=[header,*s["regions"],*[r[:5] for r in children]]
             assets=[dict(name=n,box=[x,y,w,h],resource=res) for n,x,y,w,h,res in children if res]
-            meta=dict(s,sha256=sha,test_id=f"afghan_{ident}",crop=FRAME,regions=regions,artwork=assets,
-                font="IRANSansXFaNum; per-glyph CSS size and weight unavailable in raster",
+            meta=dict(s,sha256=sha,source=name,test_id=f"afghan_{ident}",crop=FRAME,regions=regions,artwork=assets,
+                font="IRANSansXFaNum reported in reference web CSS; the raster does not establish native Android font, size or weight",
                 navy_ink_boxes=components(np.all(rgb==[0,25,107],axis=2)),
                 surfaces={color:components(np.all(rgb==[int(color[i:i+2],16) for i in (0,2,4)],axis=2)) for color in ["F3F5F9","F6F6F6","002CBB","3356C9"]})
             manifest[ident]=meta
@@ -129,6 +146,7 @@ def main():
                 row[3:]=[changed,f"{100*(1-changed/diff.size):.6f}",area(diff),"raw",masked,max(shifts,default=None),sum(not r["render"] for r in measured)]
             summary.append(row)
     (a.output/"inventory.json").write_text(json.dumps(manifest,ensure_ascii=False),encoding="utf-8")
+    (a.output/"optional-missing.json").write_text(json.dumps(optional_missing),encoding="utf-8")
     with (a.output/"acceptance.csv").open("w",newline="",encoding="utf-8-sig") as f:
         w=csv.writer(f);w.writerow(["id","route","state","different_pixels","equal_percent","difference_bbox_xywh","comparison","different_after_private_ink_mask","max_matched_flat_edge_delta_px","unmatched_flat_boxes"]);w.writerows(summary)
 if __name__=="__main__":main()

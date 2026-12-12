@@ -89,7 +89,7 @@ class ReferenceDeviceVisualTest {
                             "loading" -> LoadingState()
                             "offline" -> HomeDashboardScreen(state.copy(isOnline = false), {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
                             "login" -> LoginScreen(backendMode = state.backendMode, isOnline = true, isLoading = false,
-                                errorMessage = null, infoMessage = null, onLogin = { _,_ -> }, onQuickDemoLogin = {},
+                                errorMessage = null, infoMessage = null, onLogin = { _,_,_ -> }, onQuickDemoLogin = {},
                                 onRecoverAccount = {}, onNavigateToRegister = {}, onClearMessages = {})
                             "register" -> RegisterScreen(isLoading = false, errorMessage = null, onRegister = { _,_,_,_ -> }, onBack = {})
                             "currency" -> CurrencySelectionScreen(user,false,null,{})

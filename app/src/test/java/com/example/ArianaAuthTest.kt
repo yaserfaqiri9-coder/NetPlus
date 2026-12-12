@@ -17,6 +17,7 @@ import com.example.domain.model.AuthErrorTranslator
 import com.example.domain.model.Currency
 import com.example.domain.model.SmsVerificationUnavailableException
 import com.example.domain.model.UserRole
+import com.example.domain.model.validPersonalPassword
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -42,6 +43,16 @@ class ArianaAuthTest {
     private lateinit var dao: ArianaDao
     private lateinit var prefs: UserPreferencesStore
     private lateinit var repo: ArianaRepository
+
+    @Test
+    fun historySearchMatchesLocalAndInternationalPhoneFormatsWithoutMixingAccounts() {
+        val phone = "+93700123456"
+        assertTrue(AfghanPhoneUtils.matchesHistoryNumber(phone, "۰۷۰۰ ۱۲۳-۴۵۶"))
+        assertTrue(AfghanPhoneUtils.matchesHistoryNumber(phone, "٠٠٩٣(٠)٧٠٠١٢٣٤٥٦"))
+        assertTrue(AfghanPhoneUtils.matchesHistoryNumber(phone, "۰۷۰۰"))
+        assertFalse(AfghanPhoneUtils.matchesHistoryNumber(phone, "+93700123457"))
+        assertFalse(AfghanPhoneUtils.matchesHistoryNumber("1000001", "0001"))
+    }
 
     @Before
     fun setup() {
@@ -96,6 +107,34 @@ class ArianaAuthTest {
         assertNull(AfghanPhoneUtils.tryNormalizeToE164("+9370012345")) // too short
         assertNull(AfghanPhoneUtils.tryNormalizeToE164("07001234567")) // too long
         assertNull(AfghanPhoneUtils.tryNormalizeToE164("user@example.com"))
+    }
+
+    @Test
+    fun `pasted Afghanistan numbers and carrier hints share one parser`() {
+        for (number in listOf("07 44-123-456", "+93 (0)744‑123‑456",
+            "۰۰۹۳‏۷۴۴۱۲۳۴۵۶", "93744123456", "744123456")) {
+            assertEquals("+93744123456", AfghanPhoneUtils.tryNormalizeToE164(number))
+            assertEquals("SALAAM", AfghanPhoneUtils.operatorCode(number))
+        }
+        assertEquals("ROSHAN", AfghanPhoneUtils.operatorCode("0798"))
+        assertEquals("SALAAM", AfghanPhoneUtils.operatorCode("93 (0) 747"))
+        assertNull(AfghanPhoneUtils.operatorCode("074"))
+        assertNull(AfghanPhoneUtils.operatorCode("0740"))
+        assertNull(AfghanPhoneUtils.operatorCode("1234"))
+        assertNull(AfghanPhoneUtils.tryNormalizeToE164("+" + " ".repeat(65) + "93744123456"))
+    }
+
+    @Test
+    fun `manager identifier and password policy match served constraints`() {
+        assertEquals("manager_1", AfghanPhoneUtils.tryNormalizeManagerLogin("  Manager_1 "))
+        assertEquals("manager@example.com", AfghanPhoneUtils.tryNormalizeManagerLogin("Manager@EXAMPLE.com"))
+        assertNull(AfghanPhoneUtils.tryNormalizeManagerLogin("manager@"))
+        assertNull(AfghanPhoneUtils.tryNormalizeManagerLogin("0799876543"))
+        assertFalse(validPersonalPassword("12345"))
+        assertTrue(validPersonalPassword("الفبا۶"))
+        assertTrue(validPersonalPassword("🔑".repeat(18)))
+        assertFalse(validPersonalPassword("🔑".repeat(19)))
+        assertTrue(AuthErrorTranslator.toDariMessage(IllegalStateException("authentication_rate_limit")).contains("تلاش بیش از حد"))
     }
 
     @Test
@@ -180,6 +219,10 @@ class ArianaAuthTest {
 
         val wrongPass = repo.login("0799887766", "WrongPass")
         assertTrue(wrongPass.isFailure)
+
+        val wrongRole = repo.login("0799887766", "StrongPass123", UserRole.ADMIN)
+        assertTrue(wrongRole.isFailure)
+        assertNull(prefs.preferences.first().currentUserId)
 
         val loginLocal = repo.login("0799887766", "StrongPass123")
         assertTrue(loginLocal.isSuccess)

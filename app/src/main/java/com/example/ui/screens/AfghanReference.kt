@@ -93,7 +93,7 @@ internal fun Action(label: String, onClick: (() -> Unit)?, modifier: Modifier = 
 internal fun Entry(value: String, change: (String)->Unit, hint: String, modifier: Modifier = Modifier,
                    floating: Boolean = false, ltr: Boolean = false, secret: Boolean = false,
                    readOnly: Boolean = false, height: Int = 54, keyboard: KeyboardType = KeyboardType.Text) {
-    var visible by rememberSaveable { mutableStateOf(false) }
+    var visible by remember { mutableStateOf(false) }
     val shape=RoundedCornerShape(8.ru)
     Box(modifier.fillMaxWidth().height(height.ru.coerceAtLeast(52.dp))) {
         val edge=if(floating)Modifier.border(1.ru,if(readOnly)Color(0xFFF0F1F3) else Color(0xFF92A5E0),shape) else Modifier
@@ -119,11 +119,11 @@ internal val railIcons=listOf(R.drawable.af_nav_home,R.drawable.af_nav_categorie
 @Composable
 internal fun CustomerRail(active:Int,onSelect:(Int)->Unit, modifier:Modifier=Modifier) {
     Row(modifier.fillMaxWidth().padding(start=16.ru,end=16.ru,bottom=18.ru).height(64.ru)
-        .clip(CircleShape).background(Color(0xCC002CBB)).padding(8.ru),horizontalArrangement=Arrangement.spacedBy(16.ru)) {
+        .clip(CircleShape).background(com.example.ui.theme.ArianaColors.PrimaryBlueBright).padding(8.ru),horizontalArrangement=Arrangement.spacedBy(16.ru)) {
         railLabels.forEachIndexed { index,name ->
             val selected=active==index
             val size=if(selected)Modifier.weight(1f) else Modifier.width(48.ru)
-            Box(size.fillMaxHeight().clip(CircleShape).background(if(selected)Color.White else Color.White.copy(alpha=.10f))
+            Box(size.fillMaxHeight().clip(CircleShape).background(if(selected)Color.White else Color(0xFF4867CF))
                 .clickable(role=Role.Tab){onSelect(index)}.semantics { this.selected=selected;contentDescription=name }) {
                 if(selected)Label(name,Modifier.align(Alignment.Center),14,ActionBlue)
                 Box(Modifier.align(if(selected)Alignment.CenterStart else Alignment.Center).padding(start=if(selected)4.ru else 0.dp)

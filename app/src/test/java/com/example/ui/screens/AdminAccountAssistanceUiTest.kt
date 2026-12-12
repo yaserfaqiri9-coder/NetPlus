@@ -82,8 +82,9 @@ class AdminAccountAssistanceUiTest {
         compose.onNodeWithTag("register_password_input").assertDoesNotExist()
         compose.onNodeWithTag("register_name_input").performTextInput("Test customer")
         compose.onNodeWithTag("register_phone_input").performTextInput("0700000001")
+        compose.onNodeWithTag("register_terms").performScrollTo().performClick()
         compose.onNodeWithTag("register_submit_button").performScrollTo().performClick()
-        compose.runOnIdle { assertEquals(Triple("0700000001", "Test customer", Currency.AFN), captured) }
+        compose.runOnIdle { assertEquals(Triple("+93700000001", "Test customer", Currency.AFN), captured) }
     }
 
     @Test fun pilot_mode_issues_a_code_only_for_an_explicitly_verified_number_name_and_currency() {

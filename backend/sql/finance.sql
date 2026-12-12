@@ -65,11 +65,29 @@ BEGIN
  RETURN NEW;
 END $$;
 
+
+-- Validate documents before posting, leaving ledger rules and authorization unchanged.
+CREATE OR REPLACE FUNCTION public.jahan_treasury_fund(p_currency text,p_kind text,p_amount bigint,p_document text,p_reason text,p_key uuid)
+RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+BEGIN
+ IF NOT public.is_admin() THEN RAISE insufficient_privilege; END IF;
+ IF p_currency IS NULL OR p_currency NOT IN ('AFN','USD','TOMAN')
+ OR p_kind IS NULL OR p_kind NOT IN ('opening','funding')
+ OR p_amount IS NULL OR p_amount<0 OR (p_amount=0 AND p_kind<>'opening')
+ OR p_key IS NULL OR coalesce(length(btrim(p_document)),0) NOT BETWEEN 1 AND 200
+ OR coalesce(length(btrim(p_reason)),0) NOT BETWEEN 1 AND 500
+ THEN RAISE EXCEPTION 'invalid funding' USING ERRCODE='22023'; END IF;
+ RETURN jahannet_native.post_treasury(p_currency,p_kind,p_amount,NULL,NULL,NULL,'fund:'||p_key,btrim(p_document),btrim(p_reason));
+END $$;
+
 CREATE OR REPLACE FUNCTION public.jahan_treasury_report(p_currency text,p_from timestamptz,p_to timestamptz,p_customer uuid,p_manager uuid,p_kind text,p_amount bigint,p_offset integer)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $$
 DECLARE result jsonb;
 BEGIN IF NOT public.is_admin() THEN RAISE EXCEPTION 'manager required' USING ERRCODE='42501'; END IF;
-IF p_currency NOT IN ('AFN','USD','TOMAN') OR p_offset<0 THEN RAISE EXCEPTION 'invalid filter' USING ERRCODE='22023'; END IF;
+IF p_currency IS NULL OR p_currency NOT IN ('AFN','USD','TOMAN') OR p_offset IS NULL OR p_offset<0
+ OR (p_from IS NOT NULL AND p_to IS NOT NULL AND p_to<=p_from) OR p_amount<0
+ OR (p_kind IS NOT NULL AND p_kind NOT IN ('opening','funding','allocation','return','correction'))
+ THEN RAISE EXCEPTION 'invalid filter' USING ERRCODE='22023'; END IF;
 WITH allrows AS (SELECT e.*,p.full_name actor_name FROM jahannet_native.treasury_entry e JOIN public.profiles p ON p.id=e.actor WHERE e.currency=p_currency),filtered AS
 (SELECT * FROM allrows WHERE (p_from IS NULL OR created_at>=p_from) AND (p_to IS NULL OR created_at<p_to) AND (p_customer IS NULL OR customer=p_customer) AND (p_manager IS NULL OR actor=p_manager) AND (p_kind IS NULL OR kind=p_kind) AND (p_amount IS NULL OR abs(delta)=p_amount)),
 sold AS (SELECT o.id,o.price_minor,fc.cost_minor,ex.amount_minor expense FROM public.orders o LEFT JOIN public.order_fulfillment_costs fc ON fc.order_id=o.id

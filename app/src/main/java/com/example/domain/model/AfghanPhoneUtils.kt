@@ -8,7 +8,26 @@ import android.util.Patterns
  */
 object AfghanPhoneUtils {
 
-    private val AFGHAN_E164_REGEX = Regex("^\\+937[0-9]{8}$")
+    private val fullMobile = Regex("^(?:(?:[+]|00)?93)?0?(7[0-9]{8})$")
+    private val partialMobile = Regex("^(?:(?:[+]|00)?93)?0?(7[0-9]{2,8})$")
+    private val managerUsername = Regex("[A-Za-z][A-Za-z0-9_]{2,31}")
+
+    private fun compactPhone(input: String): String? {
+        if (input.length > 64) return null
+        return toAsciiDigits(input).filterNot {
+            it.isWhitespace() || it in "-().\u200E\u200F\u2010\u2011\u2012\u2013\u2014\u2015"
+        }
+    }
+
+    fun matchesHistoryNumber(recipient: String, query: String): Boolean {
+        val number = tryNormalizeToE164(recipient) ?: return false
+        tryNormalizeToE164(query)?.let { return it == number }
+        val fragment = compactPhone(query) ?: return false
+        if (fragment.isEmpty() || fragment == "+") return false
+        val local = "0" + number.removePrefix("+93")
+        return number.contains(fragment) || local.contains(fragment) ||
+            ("0093" + number.removePrefix("+93")).contains(fragment)
+    }
 
     fun toAsciiDigits(input: String): String {
         val sb = StringBuilder(input.length)
@@ -36,32 +55,15 @@ object AfghanPhoneUtils {
     }
 
     fun tryNormalizeToE164(rawInput: String): String? {
-        val ascii = toAsciiDigits(rawInput).trim()
-        val stripped = ascii.filterNot { it.isWhitespace() || it in "-().‎‏‐‑‒–—―" }
-        if (stripped.isEmpty()) return null
-
-        val national = when {
-            stripped.startsWith("+93") -> stripped.removePrefix("+93").removePrefix("0")
-            stripped.startsWith("0093") -> stripped.removePrefix("0093").removePrefix("0")
-            stripped.startsWith("93") && stripped.length >= 11 -> stripped.removePrefix("93").removePrefix("0")
-            stripped.startsWith("0") -> stripped.removePrefix("0")
-            else -> stripped
-        }
-
-        if (!national.all { it.isDigit() }) return null
-        val candidate = "+93$national"
-        return candidate.takeIf { AFGHAN_E164_REGEX.matches(it) }
+        val compact = compactPhone(rawInput) ?: return null
+        return fullMobile.matchEntire(compact)?.groupValues?.get(1)?.let { "+93$it" }
     }
 
     // ATRA allocations published in the ITU Afghanistan E.164 national numbering plan.
     fun operatorCode(input: String): String? {
-        val digits = toAsciiDigits(input).filterNot { it.isWhitespace() || it in "-()." }
-        val local = when {
-            digits.startsWith("+93") -> "0" + digits.drop(3).removePrefix("0")
-            digits.startsWith("0093") -> "0" + digits.drop(4).removePrefix("0")
-            else -> digits
-        }
-        if (local.length !in 4..10 || !local.all { it in '0'..'9' }) return null
+        val compact = compactPhone(input) ?: return null
+        val national = partialMobile.matchEntire(compact)?.groupValues?.get(1) ?: return null
+        val local = "0$national"
         return when (local.take(4)) {
             "0711" -> "AWCC"
             "0728", "0729" -> "ROSHAN"
@@ -76,6 +78,15 @@ object AfghanPhoneUtils {
                 "079" -> "ROSHAN"
                 else -> null
             }
+        }
+    }
+
+    fun tryNormalizeManagerLogin(rawInput: String): String? {
+        val clean = rawInput.trim()
+        return when {
+            managerUsername.matches(clean) -> clean.lowercase(java.util.Locale.ROOT)
+            isValidEmail(clean) -> clean.lowercase(java.util.Locale.ROOT)
+            else -> null
         }
     }
 
@@ -108,7 +119,7 @@ object AuthErrorTranslator {
         if (throwable is IllegalArgumentException || throwable is SmsVerificationUnavailableException) {
             return sanitizeIfSafe(throwable.message, fallback)
         }
-        val raw = collectMessages(throwable).lowercase()
+        val raw = collectMessages(throwable).trim().lowercase()
         return when {
             raw.contains("migration_read_only") -> "ثبت مالی موقتاً بسته است. با مدیر سیستم تماس بگیرید."
             raw.contains("documented opening required") -> "ابتدا افتتاحیهٔ صندوق این ارز را ثبت کنید."
@@ -143,7 +154,7 @@ object AuthErrorTranslator {
                 "این شماره موبایل قبلاً در سیستم ثبت شده است."
             raw.contains("otp_expired") || raw.contains("token has expired") || raw.contains("invalid otp") ->
                 "کد تایید نادرست یا منقضی شده است."
-            raw.contains("weak_password") || raw.contains("password should be at least") ->
+            raw.contains("weak_password") || raw.contains("password_policy") || raw.contains("password should be at least") ->
                 "رمز عبور ضعیف است. لطفاً رمز عبور قوی‌تری با حداقل ۶ کاراکتر انتخاب کنید."
             raw.contains("over_sms_send_rate_limit") || raw.contains("over_request_rate_limit") || raw.contains("rate limit") || raw.contains("429") ->
                 "تعداد درخواست‌ها زیاد است. لطفاً چند دقیقه بعد دوباره امتحان کنید."

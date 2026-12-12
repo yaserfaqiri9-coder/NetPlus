@@ -77,6 +77,7 @@ class ArianaRepository(
     suspend fun completeHostedSignIn(
         userId: String,
         requireExplicitCurrencyState: Boolean = true,
+        expectedRole: UserRole? = null,
     ): Result<UserProfile> = runCatching {
         require(remote.isReady && remote.currentHostedSessionUserId() == userId) {
             "ورود حساب تأیید نشد. دوباره وارد شوید."
@@ -96,6 +97,10 @@ class ArianaRepository(
         if (dto == null || dto.id != userId || !dto.isActive) {
             logout()
             throw IllegalStateException("دسترسی حساب تأیید نشد.")
+        }
+        if (expectedRole != null && !expectedRole.dbValue.equals(dto.role, ignoreCase = true)) {
+            logout()
+            error("نوع حساب با گزینهٔ ورود انتخاب‌شده مطابقت ندارد.")
         }
         val gate = dto.hostedCurrencyGate(explicit)
         if (gate == HostedCurrencyGate.UNCONFIRMED) {
@@ -196,38 +201,44 @@ class ArianaRepository(
 
     // --- Authentication (Supabase Phone + Password & E.164 +93 Normalization) ---
 
-    suspend fun login(identifier: String, password: String): Result<UserProfile> = runCatching {
+    suspend fun login(identifier: String, password: String, expectedRole: UserRole? = null): Result<UserProfile> = runCatching {
         requireOnlineForFinancialAction()
         val cleanId = identifier.trim()
         require(cleanId.isNotBlank() && password.isNotEmpty()) { "شماره موبایل یا ایمیل و رمز عبور را وارد کنید." }
 
         if (remote.isReady) {
+            val phone = AfghanPhoneUtils.tryNormalizeToE164(cleanId)
+            val loginAsManager = expectedRole == UserRole.ADMIN || expectedRole == null && phone == null
+            val normalized = if (loginAsManager) {
+                AfghanPhoneUtils.tryNormalizeManagerLogin(cleanId)
+                    ?: throw IllegalArgumentException("نام کاربری یا ایمیل معتبر مدیر را وارد کنید.")
+            } else {
+                AfghanPhoneUtils.normalizeToE164(cleanId)
+            }
             val uid = try {
-                if (cleanId.contains("@")) {
-                    require(AfghanPhoneUtils.isValidEmail(cleanId)) { "نشانی ایمیل معتبر نیست." }
-                    remote.signInWithEmail(cleanId, password)
-                } else if (cleanId.matches(Regex("[A-Za-z][A-Za-z0-9_]{2,31}"))) {
-                    remote.signInWithEmail(cleanId.lowercase(java.util.Locale.ROOT), password)
-                } else {
-                    val e164Phone = AfghanPhoneUtils.normalizeToE164(cleanId)
-                    remote.signInWithPhone(e164Phone, password)
-                }
-            } catch (e: Throwable) {
-                if (e is JahanApiException && e.code == "invalid_credentials" && !cleanId.startsWith("+") &&
-                    AfghanPhoneUtils.tryNormalizeToE164(cleanId) == null) {
+                if (loginAsManager) remote.signInWithEmail(normalized, password)
+                else remote.signInWithPhone(normalized, password)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (e is JahanApiException && e.code == "invalid_credentials" && loginAsManager) {
                     throw IllegalStateException("نام کاربری، ایمیل یا رمز مدیر درست نیست.")
                 }
                 throw IllegalStateException(AuthErrorTranslator.toDariMessage(e, "ورود ناموفق بود. مشخصات را بررسی کنید."))
             }
 
-            return@runCatching completeHostedSignIn(uid, requireExplicitCurrencyState = false).getOrThrow()
+            return@runCatching completeHostedSignIn(uid, requireExplicitCurrencyState = false,
+                expectedRole = expectedRole).getOrThrow()
         }
 
-        // Sandbox local auth
+        // Sandbox local auth; no change to the demo credential contract.
         val normalizedCandidate = AfghanPhoneUtils.tryNormalizeToE164(cleanId)
         val user = dao.getUserByIdentifier(cleanId)
             ?: normalizedCandidate?.let { dao.getUserByIdentifier(it) }
             ?: throw IllegalArgumentException("حسابی با این شماره یا ایمیل یافت نشد.")
+        require(expectedRole == null || user.toDomain().role == expectedRole) {
+            "نوع حساب با گزینهٔ ورود انتخاب‌شده مطابقت ندارد."
+        }
         if (!user.isActive) {
             throw IllegalStateException("حساب کاربری شما غیرفعال شده است. با پشتیبانی تماس بگیرید.")
         }

@@ -27,8 +27,9 @@ class StagingJourneyTest {
     private fun write(m:SemanticsMatcher,value:String) {
         val node=find(m);runCatching{node.performScrollTo()};node.performTextReplacement(value)
     }
-    private fun login(id:String,pass:String){
+    private fun login(id:String,pass:String,manager:Boolean=false){
         click(text("ورود") and hasClickAction())
+        if(manager) click(hasTestTag("segment_1"))
         write(hasTestTag("login_identifier_input"),id)
         write(hasTestTag("login_password_input"),pass)
         click(hasTestTag("login_submit_button"))
@@ -193,7 +194,7 @@ class StagingJourneyTest {
                 click(text("ارسال درخواست"));find(hasText("پس از بررسی",substring=true))
             }
             "pending","customer","manager","rejected" -> {
-                login(phone,password)
+                login(phone,password,manager = phase == "manager")
                 when(phase){
                     "pending"->find(hasText("در انتظار تأیید مدیر",substring=true))
                     "rejected"->find(hasText("درخواست رد شد",substring=true))

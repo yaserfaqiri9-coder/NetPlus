@@ -4,33 +4,41 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src data:; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
   <title>جهان‌نت | ورود به حساب</title>
   <link rel="icon" href="/brand.png"><link rel="stylesheet" href="/app.css">
   <script src="/app.js" defer></script>
 </head>
 <body>
-  <header><div class="top"><div class="brand"><img src="/brand.png" width="48" height="48" alt=""><strong>جهان‌نت</strong></div><button id="logout" type="button" class="quiet inverse" hidden>خروج از حساب</button></div></header>
-  <main>
+  <a class="skip-link" href="#main-content">رفتن به محتوای اصلی</a>
+  <header class="site-header">
+    <div class="top">
+      <div class="brand"><img src="/brand.png" width="40" height="40" alt=""><strong>جهان‌نت</strong></div>
+      <button id="logout" type="button" class="quiet" hidden>خروج از حساب</button>
+    </div>
+  </header>
+  <main id="main-content" tabindex="-1">
     <p id="notice" role="status" aria-live="polite" hidden></p>
+    <p id="loading" class="loading" aria-hidden="true" hidden>در حال بررسی…</p>
     <section id="login" class="sheet">
       <div class="heading"><h1 tabindex="-1">ورود به حساب</h1><p>برای دسترسی به حساب جهان‌نت وارد شوید.</p></div>
       <div class="tabs" aria-label="نوع حساب"><button id="customer-tab" aria-pressed="true">مشتری</button><button id="manager-tab" aria-pressed="false">مدیر</button></div>
       <form id="login-form">
-        <label><span id="login-label">شماره موبایل</span><input name="login" type="tel" placeholder="0791234567" autocomplete="username" required maxlength="64" dir="ltr"></label>
+        <label><span id="login-label">شمارهٔ موبایل</span><input name="login" type="tel" placeholder="07xx xxx xxx" autocomplete="username" aria-describedby="login-hint" required maxlength="64" dir="ltr"><small id="login-hint">با ۰۷ یا ‎+۹۳ وارد کنید.</small></label>
         <label>رمز عبور<input name="password" type="password" autocomplete="current-password" maxlength="128" required></label>
         <button class="primary">ورود به حساب</button>
       </form>
       <div class="footline" id="signup"><button class="link" data-page="recover">بازیابی رمز</button><button class="link" data-page="register">ثبت‌نام مشتری</button></div>
+      <button id="guest-entry" class="quiet secondary-wide" type="button" data-page="storefront">مشاهدهٔ خدمات بدون ورود</button>
     </section>
     <section id="register" class="sheet" hidden>
       <div class="heading"><h1 tabindex="-1">ثبت‌نام مشتری</h1><p>پس از بررسی مشخصات و تأیید مدیر، می‌توانید وارد حساب شوید.</p></div>
       <form id="register-form">
         <label>نام و نام خانوادگی<input name="name" autocomplete="name" minlength="3" maxlength="100" required></label>
-        <div class="pair"><label>شمارهٔ موبایل<input name="phone" type="tel" autocomplete="tel" dir="ltr" placeholder="07…" required maxlength="64"></label><label>ولایت (اختیاری)<input name="province" autocomplete="address-level1" maxlength="60"></label></div>
+        <div class="pair"><label>شمارهٔ موبایل<input name="phone" type="tel" autocomplete="tel" dir="ltr" placeholder="07xx xxx xxx" required maxlength="64"></label><label>ولایت (اختیاری)<input name="province" autocomplete="address-level1" maxlength="60"></label></div>
         <label>شمارهٔ تذکره<input name="nationalId" dir="ltr" minlength="5" maxlength="32" required></label>
-        <label>رمز عبور (حداقل ۶ نویسه)<input name="password" type="password" autocomplete="new-password" minlength="6" required></label>
-        <label>تکرار رمز عبور<input name="confirmation" type="password" autocomplete="new-password" minlength="6" required></label>
+        <label>رمز عبور (حداقل ۶ نویسه)<input name="password" type="password" autocomplete="new-password" required></label>
+        <label>تکرار رمز عبور<input name="confirmation" type="password" autocomplete="new-password" required></label>
         <small>رمز طولانی و منحصربه‌فرد انتخاب کنید.</small>
         <button class="primary">ارسال درخواست</button>
       </form>
@@ -40,7 +48,7 @@
       <div class="heading"><h1 tabindex="-1">بازیابی رمز</h1><p>پس از تأیید هویت و مالکیت شماره، کد خصوصی را از مدیر بگیرید.</p></div>
       <form id="recover-form">
         <label>کد بازیابی<input name="code" dir="ltr" required pattern="[0-9a-fA-F]{64}" autocomplete="off"></label>
-        <label>رمز جدید (حداقل ۶ نویسه)<input name="password" type="password" autocomplete="new-password" minlength="6" required></label>
+        <label>رمز جدید (حداقل ۶ نویسه)<input name="password" type="password" autocomplete="new-password" required></label>
         <label>تکرار رمز<input name="confirmation" type="password" autocomplete="new-password" required></label>
         <button class="primary">ثبت رمز جدید</button>
       </form>
@@ -50,7 +58,7 @@
       <div class="heading"><h1 tabindex="-1">تعیین رمز شخصی</h1><p>رمز طولانی و منحصربه‌فرد انتخاب کنید.</p></div>
       <form id="password-form">
         <label>رمز فعلی یا موقت<input name="current_password" type="password" autocomplete="current-password" required></label>
-        <label>رمز جدید (حداقل ۶ نویسه)<input name="password" type="password" autocomplete="new-password" minlength="6" required></label>
+        <label>رمز جدید (حداقل ۶ نویسه)<input name="password" type="password" autocomplete="new-password" required></label>
         <label>تکرار رمز جدید<input name="confirmation" type="password" autocomplete="new-password" required></label>
         <button class="primary">ثبت رمز شخصی</button>
       </form>
@@ -61,17 +69,32 @@
       <button data-target="customers">مشتریان</button><button data-target="treasury">صندوق‌ها</button>
       <button data-target="personal">تغییر رمز</button>
     </nav>
+    <nav id="customer-menu" class="tabs" hidden aria-label="حساب مشتری">
+      <button data-target="wallet">کیف پول</button><button data-target="storefront">خدمات</button>
+      <button data-target="history">سفارش‌ها</button><button data-target="personal">تغییر رمز</button>
+    </nav>
+    <section id="storefront" class="sheet wide" hidden>
+      <div class="heading bar"><h1 tabindex="-1">خدمات جهان‌نت</h1><button id="guest-return" class="quiet" data-page="login">ورود یا ثبت‌نام</button></div>
+      <p class="section-hint">قیمت‌های نمایش‌داده‌شده برای معلومات است. ثبت خرید از طریق اپ جهان‌نت انجام می‌شود.</p>
+      <div id="catalog-services" class="catalog-services" aria-label="فیلتر خدمات"></div>
+      <div id="catalog-records" class="record-list"></div>
+    </section>
+    <section id="history" class="sheet wide" hidden>
+      <div class="heading bar"><h1 tabindex="-1">تاریخچهٔ سفارش‌ها</h1><button class="quiet" data-target="history">به‌روزرسانی</button></div>
+      <div id="history-records" class="record-list"></div>
+    </section>
     <section id="payments" class="sheet wide" hidden>
       <div class="heading bar"><h1 tabindex="-1">درخواست‌های شارژ</h1><button class="quiet" data-target="payments">به‌روزرسانی</button></div>
-      <div id="deposits"></div>
+      <div id="deposits" class="record-list"></div>
     </section>
     <section id="customers" class="sheet wide" hidden>
       <div class="heading bar"><h1 tabindex="-1">اعتبار مشتریان</h1><button class="quiet" data-target="customers">به‌روزرسانی</button></div>
-      <div id="clients"></div>
+      <div id="clients" class="record-list"></div>
     </section>
     <section id="treasury" class="sheet wide" hidden>
       <div class="heading bar"><h1 tabindex="-1">دفتر صندوق</h1><button class="quiet" data-target="treasury">به‌روزرسانی</button></div>
-      <div class="tabs"><button data-currency="AFN">افغانی</button><button data-currency="USD">دالر</button><button data-currency="TOMAN">تومان</button></div>
+      <div class="tabs" aria-label="واحد پول صندوق"><button data-currency="AFN">افغانی</button><button data-currency="USD">دالر</button><button data-currency="TOMAN">تومان</button></div>
+      <div class="tabs period-tabs" aria-label="بازهٔ گزارش به وقت کابل"><button data-period="day">روزانه</button><button data-period="month">ماهانه</button><button data-period="all">مجموع</button></div>
       <div id="totals" class="metrics"></div>
       <details id="fund"><summary>ثبت سند صندوق</summary>
         <form id="fund-form">
@@ -80,19 +103,21 @@
           <button class="primary">بررسی و ثبت</button>
         </form>
       </details>
-      <article><h2>گردش صندوق</h2><div id="entries"></div></article>
+      <article><h2>گردش صندوق</h2><div id="entries" class="record-list"></div></article>
     </section>
     <section id="wallet" class="sheet" hidden>
       <div class="heading"><h1 tabindex="-1">حساب مشتری</h1><p id="customer-name"></p></div>
-      <div class="balance"><span>ماندهٔ کیف پول</span><strong id="amount"></strong></div>
-      <button id="refresh-wallet" class="quiet">به‌روزرسانی مانده</button>
-      <button class="link" data-target="personal">تغییر رمز</button>
-      <article><h2>درخواست شارژ</h2><div id="methods"></div></article>
+      <div class="balance"><span>ماندهٔ کیف پول</span><strong id="amount" aria-live="polite"></strong></div>
+      <div class="wallet-actions">
+        <button id="refresh-wallet" class="quiet">به‌روزرسانی مانده</button>
+        <button class="quiet" data-target="storefront">مشاهدهٔ خدمات</button>
+      </div>
+      <article><h2>درخواست شارژ</h2><div id="methods" class="record-list"></div></article>
     </section>
     <section id="manager" class="sheet wide" hidden>
       <div class="heading bar"><div><h1 tabindex="-1">درخواست‌های ثبت‌نام</h1><p>درخواست‌های در انتظار بررسی مدیر</p></div><button id="reload" class="quiet">به‌روزرسانی</button></div>
-      <div id="queue"></div>
-      <article id="detail" hidden><div class="bar"><h2>بررسی درخواست</h2><button id="close-detail" class="link">بستن</button></div>
+      <div id="queue" class="record-list"></div>
+      <article id="detail" hidden><div class="bar"><h2 id="detail-heading" tabindex="-1">بررسی درخواست</h2><button id="close-detail" class="link">بستن</button></div>
         <dl><dt>نام مشتری</dt><dd id="detail-name"></dd><dt>شمارهٔ موبایل</dt><dd id="detail-phone" dir="ltr"></dd><dt>شمارهٔ تذکره</dt><dd id="detail-id" dir="ltr"></dd></dl>
         <form id="approve-form"><label class="check"><input name="identity" type="checkbox" required>هویت متقاضی را با مدرک او تطبیق دادم.</label>
           <label class="check"><input name="phone" type="checkbox" required>مالکیت شمارهٔ نمایش‌داده‌شده را بررسی کردم.</label>
@@ -103,4 +128,17 @@
     </section>
     <noscript>برای استفاده از پنل جهان‌نت، جاوااسکریپت مرورگر را فعال کنید.</noscript>
   </main>
+  <dialog id="verify-operation" aria-labelledby="verify-title" aria-describedby="verify-information">
+    <div class="dialog-content">
+      <h2 id="verify-title"></h2>
+      <p id="verify-information"></p>
+      <form id="verify-form" method="dialog">
+        <label id="verify-note-label" hidden><span id="verify-note-title"></span><textarea id="verify-note" maxlength="500"></textarea></label>
+        <div class="dialog-actions">
+          <button id="verify-cancel" class="quiet" type="button" autofocus>انصراف</button>
+          <button id="verify-submit" type="submit" class="primary">تأیید و ثبت</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
 </body></html>

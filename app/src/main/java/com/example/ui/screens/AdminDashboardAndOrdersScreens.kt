@@ -73,14 +73,8 @@ fun AdminDashboardScreen(
             .verticalScroll(rememberScrollState())
             .padding(bottom = 24.dp)
     ) {
-        Row(Modifier.fillMaxWidth().background(ArianaColors.SurfaceMuted).padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            com.example.ui.components.ArianaLogoMark(size = 40.dp)
-            Column { Text("داشبورد مدیریت", style = ArianaTypography.ScreenTitle); Text(user.fullName,style = ArianaTypography.Secondary) }
-        }
-
-
-
+        JahanHeader("داشبورد مدیریت", subtitle = user.fullName,
+            start = { ArianaLogoMark(size = 36.dp) }, end = {})
 
         if (!state.isOnline) {
             OfflineIndicator(lastSyncEpochMs = state.localPrefs.lastSyncEpochMs)

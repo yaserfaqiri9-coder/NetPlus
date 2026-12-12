@@ -224,7 +224,7 @@ fun CheckoutScreen(
     GameDetailsScreen(state, game.id, onBack, {}, {})
     ReferencePurchaseSheet("ثبت سفارش", onBack, actions = {
             PrimaryButton(
-                text = "ثبت سفارش",
+                text = "تأیید و ثبت سفارش",
                 isLoading = state.actionInProgress,
                 enabled = state.isOnline && state.wallet != null && visiblePrice > 0 && (isRetry || canPlaceNew && hasEnoughBalance),
                 onClick = onClick@{
@@ -267,7 +267,7 @@ fun CheckoutScreen(
         Text(formatCurrencyAmount(visiblePrice, quoteCurrency), style = ArianaTypography.CardTitle.copy(color = ArianaColors.PrimaryBlue))
         AppTextField(recipientId, { recipientId = it; validationError = null },
             if(needsPlayerId) "شناسه بازیکن (Player ID)" else "شماره موبایل دریافت‌کننده",
-            if(needsPlayerId) "شماره یا آی‌دی" else "شماره موبایل", keyboardType = KeyboardType.Number, testTag = "checkout_recipient_input")
+            if(needsPlayerId) "شماره یا آی‌دی" else "شماره موبایل", keyboardType = if (needsPlayerId) KeyboardType.Text else KeyboardType.Phone, testTag = "checkout_recipient_input")
         var showNotes by remember { mutableStateOf(notes.isNotBlank()) }
         TextButton(onClick = { showNotes = !showNotes }, contentPadding = PaddingValues(0.dp)) { Text("توضیحات و جزئیات سفارش") }
         if(showNotes) {

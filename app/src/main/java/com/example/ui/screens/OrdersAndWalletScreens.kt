@@ -473,7 +473,8 @@ fun AddBalanceRequestScreen(
                     if (state.settings.receiptUploadEnabled) {
                         ReceiptAttachmentPicker(
                             selectedUri = receiptUri,
-                            onUriSelected = { receiptUri = it }
+                            onUriSelected = { receiptUri = it },
+                            sizeHint = "JPEG، PNG یا WebP، حداکثر ۲ مگابایت"
                         )
                     }
                 }

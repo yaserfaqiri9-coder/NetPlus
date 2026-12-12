@@ -119,7 +119,7 @@ fun ArianaAppRoot(viewModel: ArianaViewModel) {
                         isLoading = state.actionInProgress,
                         errorMessage = state.actionError,
                         infoMessage = state.actionMessage,
-                        onLogin = { identifier, pass -> viewModel.login(identifier, pass) },
+                        onLogin = { identifier, pass, role -> viewModel.login(identifier, pass, role) },
                         onQuickDemoLogin = { role -> viewModel.quickDemoLogin(role) },
                         onRecoverAccount = { identifier -> viewModel.recoverAccount(identifier) },
                         onRedeemAdminCode = { code, password -> viewModel.redeemAdminCode(code, password) },
@@ -127,7 +127,8 @@ fun ArianaAppRoot(viewModel: ArianaViewModel) {
                             viewModel.clearFeedback()
                             authNavController.navigate(RouteRegister)
                         },
-                        onClearMessages = { viewModel.clearFeedback() }
+                        onClearMessages = { viewModel.clearFeedback() },
+                        onBack = { viewModel.clearFeedback(); authNavController.popBackStack() }
                     )
                 }
                 composable<RouteRegister> {

@@ -24,14 +24,14 @@ export async function checkWeb(app) {
     const fill=(selector,s)=>page.locator(selector).fill(s);
     const widths=[320,360,375,390,414,768,1024,1440];
     let count=0;
-    async function sweep(name,selector='#'+name){
+    async function sweep(name,selector='#'+name,modal=false){
       await page.locator(selector).waitFor();
-      await page.locator('main:not([aria-busy])').waitFor();
+      if(!modal) await page.locator('main:not([aria-busy])').waitFor();
       for(const width of widths){
         await page.setViewportSize({width,height:844});
         const issues=await page.evaluate(()=>{
           const bad=[];
-          for(const e of document.querySelectorAll('body,button,section,form,header,nav,article,.row,.metrics,.tabs')){
+          for(const e of document.querySelectorAll('body,button,section,form,header,nav,article,dialog,.row,.metrics,.tabs')){
             const box=e.getBoundingClientRect();
             if(box.width && (e.scrollWidth>e.clientWidth+2||box.left< -1||box.right>innerWidth+1))bad.push(e.id||e.className||e.tagName);
           }
@@ -57,14 +57,29 @@ export async function checkWeb(app) {
       await sweep(name);
       await click('#'+name+' [data-page=login]');
     }
+    await click('#guest-entry');
+    await sweep('storefront','#catalog-records .record');
+    await click('#guest-return');
     await login('۰۷۸ ۱۲۳-۴۵۶۷');
     await sweep('wallet','#methods summary');
+    await click('#customer-menu [data-target=history]');
+    await sweep('history','#history-records .record');
+    await click('#customer-menu [data-target=wallet]');
+    await page.locator('#methods summary').waitFor();
     await click('#methods summary');
     await fill('#methods input[name=amount]','۱۲');
     await fill('#methods input[name=doc]','fixture-777');
-    page.on('dialog',dialog=>dialog.accept('تست'));
+    // Cancellation must not send a financial request; submit only after a fresh confirmation.
+    let depositWrites=0;
+    page.on('request',r=>{if(r.url().endsWith('/rpc/submit_deposit_request_v2'))depositWrites++;});
     await click('#methods .primary');
+    await sweep('deposit-confirm','#verify-operation[open]',true);
+    await click('#verify-cancel');
+    assert.equal(depositWrites,0);
+    await click('#methods .primary');
+    await click('#verify-submit');
     await page.getByText('درخواست شارژ برای بررسی مدیر ارسال شد.').waitFor();
+    assert.equal(depositWrites,1);
     await click('#logout');
     await click('#manager-tab');
     await sweep('admin-login','#login');
@@ -78,6 +93,8 @@ export async function checkWeb(app) {
       await sweep(name,({customers:'#clients summary',payments:'#deposits .primary',treasury:'#totals strong',personal:'#personal'})[name]+' >> nth=0');
       if(name==='payments'){
         await click('#deposits .primary >> nth=0');
+        await fill('#verify-note','تست');
+        await click('#verify-submit');
         await page.getByText('نتیجهٔ بررسی ثبت شد.').waitFor();
       }
       if(name==='treasury'){
@@ -94,6 +111,7 @@ export async function checkWeb(app) {
           await route.abort();
         },{times:1});
         await click('#fund-form .primary');
+        await click('#verify-submit');
         await page.locator('#notice.error').waitFor();
         assert(originalKey);
         await page.reload();
@@ -106,6 +124,7 @@ export async function checkWeb(app) {
         await fill('#fund-form [name=note]','تست');
         const retry=page.waitForRequest('**/api/rpc/jahan_treasury_fund');
         await click('#fund-form .primary');
+        await click('#verify-submit');
         assert.equal((await retry).postDataJSON().p_key,originalKey);
         await page.getByText('سند صندوق ثبت شد.').waitFor();
         await click('#fund summary');

@@ -11,6 +11,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import com.example.R
+import com.example.domain.model.AfghanPhoneUtils
+import com.example.domain.model.LedgerType
+import com.example.domain.model.ServiceType
 import com.example.ui.ArianaAppUiState
 import com.example.ui.components.TransactionRow
 import java.util.Calendar
@@ -37,10 +40,21 @@ internal fun HistoryPage(state:ArianaAppUiState,back:()->Unit,home:(()->Unit)?) 
     var start by rememberSaveable{mutableStateOf<Long?>(null)};var end by rememberSaveable{mutableStateOf<Long?>(null)}
     var findNumber by rememberSaveable{mutableStateOf("")};var findText by rememberSaveable{mutableStateOf("")}
     var first by rememberSaveable{mutableStateOf<Long?>(null)};var until by rememberSaveable{mutableStateOf<Long?>(null)}
-    val recipients=state.userOrders.associate{it.orderNumber to com.example.domain.model.AfghanPhoneUtils.toAsciiDigits(it.recipientId)}
+    val recipients = remember(state.userOrders) {
+        buildMap<String, String> {
+            state.userOrders.filter { it.serviceType in setOf(ServiceType.MOBILE_RECHARGE, ServiceType.INTERNET_PACKAGE) }
+                .forEach { order ->
+                    put(order.orderNumber, order.recipientId)
+                    put(order.id, order.recipientId)
+                }
+        }
+    }
     val filtered=state.userLedger.filter{tx->
         (first?.let{tx.createdAtEpochMs>=it}?:true) && (until?.let{tx.createdAtEpochMs<it}?:true) &&
-        (findNumber.isBlank()||recipients[tx.referenceId]?.contains(findNumber)==true) &&
+        (findNumber.isBlank() || (
+            tx.type in setOf(LedgerType.ORDER_DEBIT, LedgerType.ORDER_REFUND) &&
+                recipients[tx.referenceId]?.let { AfghanPhoneUtils.matchesHistoryNumber(it, findNumber) } == true
+        )) &&
         (findText.isBlank()||listOf(tx.referenceId,tx.notes,tx.amountMinor.toString()).any{it.contains(findText,true)})
     }
     Column {
@@ -61,7 +75,7 @@ internal fun HistoryPage(state:ArianaAppUiState,back:()->Unit,home:(()->Unit)?) 
             Spacer(Modifier.height(16.ru));Entry(query,{query=it},"جستجو از آدرس و مقادیر دیگر ...")
             Spacer(Modifier.height(16.ru))
             Action("جستجو",{
-                findNumber=com.example.domain.model.AfghanPhoneUtils.toAsciiDigits(number.trim());findText=query.trim();first=start
+                findNumber=number.trim();findText=query.trim();first=start
                 until=end?.let{Calendar.getInstance().apply{timeInMillis=it;add(Calendar.DAY_OF_MONTH,1)}.timeInMillis}
             },Modifier.fillMaxWidth(),radius=24,icon=R.drawable.af_search)
             Spacer(Modifier.height(16.ru))

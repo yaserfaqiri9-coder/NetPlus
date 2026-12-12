@@ -42,15 +42,19 @@ export function reviewRequests(app,db,{body,writes,manager,withUser}){
  await withUser(c,manager);const b=await body(c),claims=c.get('claims'),id=c.req.param('id');assert(uuidPattern.test(id));
  return json(c,await db.transaction(null,async q=>{
  assert((await q.query('SELECT public.assistance_operator_session_valid($1,$2) ok',[claims.sub,claims.session_id])).rows[0].ok,403,'manager_required');
+ assert(['inspect','approve','reject'].includes(b.action));
  const r=(await q.query("SELECT * FROM jahannet_native.registrations WHERE id=$1 FOR UPDATE",[id])).rows[0];assert(r,404,'request_not_found');
  if(r.status!=='pending'){assert((r.status==='approved'&&b.action==='approve')||(r.status==='rejected'&&b.action==='reject'),409,'already_reviewed');return {ok:true,status:r.status}}
  if(b.action==='inspect')return {nationalId:reveal(r.document)};
- writes();assert(['approve','reject'].includes(b.action));let uid=null;const reason=String(b.reason??'').trim();if(b.action==='reject')assert(reason.length>=1&&reason.length<=300);
- if(b.action==='approve'){assert(b.phoneVerified===true&&b.identityVerified===true&&b.verifiedPhone===r.phone);
+ writes();let uid=null;const reason=typeof b.reason==='string'?b.reason.trim():'';if(b.action==='reject')assert(reason.length>=1&&reason.length<=300,400,'registration_reason_required');
+ if(b.action==='approve'){
+ const verifiedPhone=mobile(b.verifiedPhone),registeredPhone=mobile(r.phone);
+ assert(b.phoneVerified===true&&b.identityVerified===true&&registeredPhone&&verifiedPhone===registeredPhone,400,'registration_verification_required');
+ assert(typeof r.password_hash==='string'&&r.password_hash.length>0,409,'registration_password_unavailable');
  const code=randomBytes(32).toString('hex'),proof=randomBytes(32).toString('hex');
- await q.query('SELECT public.issue_verified_account_invitation($1,$2,$3,$4,$5,$6,$7,false)',[claims.sub,claims.session_id,r.phone,r.name,'AFN',digest(code),'account_provisioning']);
- const consumed=await q.query('SELECT * FROM public.consume_account_assistance_token($1,$2,false)',[digest(code),digest(proof)]);assert(consumed.rows[0]?.phone_e164===r.phone);
- uid=randomUUID();await q.query("INSERT INTO auth.users(id,instance_id,aud,role,phone,phone_confirmed_at,encrypted_password,raw_app_meta_data,raw_user_meta_data,created_at,updated_at) VALUES($1,'00000000-0000-0000-0000-000000000000','authenticated','authenticated',$2,now(),$3,$4,$5,now(),now())",[uid,r.phone,r.password_hash,JSON.stringify({provider:'phone',providers:['phone']}),JSON.stringify({arianagame_server_proof:proof})]);
+ await q.query('SELECT public.issue_verified_account_invitation($1,$2,$3,$4,$5,$6,$7,false)',[claims.sub,claims.session_id,registeredPhone,r.name,'AFN',digest(code),'account_provisioning']);
+ const consumed=await q.query('SELECT * FROM public.consume_account_assistance_token($1,$2,false)',[digest(code),digest(proof)]);assert(consumed.rows[0]?.phone_e164===registeredPhone);
+ uid=randomUUID();await q.query("INSERT INTO auth.users(id,instance_id,aud,role,phone,phone_confirmed_at,encrypted_password,raw_app_meta_data,raw_user_meta_data,created_at,updated_at) VALUES($1,'00000000-0000-0000-0000-000000000000','authenticated','authenticated',$2,now(),$3,$4,$5,now(),now())",[uid,registeredPhone,r.password_hash,JSON.stringify({provider:'phone',providers:['phone']}),JSON.stringify({arianagame_server_proof:proof})]);
  }
  await q.query("UPDATE jahannet_native.registrations SET status=$2,password_hash=CASE WHEN $2='approved' THEN NULL ELSE password_hash END,reviewer=$3,reviewed_at=now(),customer=$4,rejection_reason=$5 WHERE id=$1",[id,b.action==='approve'?'approved':'rejected',claims.sub,uid,b.action==='reject'?reason:null]);return {ok:true}
  }));

@@ -92,7 +92,10 @@ internal fun LiveWallet(state:ArianaAppUiState,user:UserProfile,back:()->Unit,ch
             state.userDeposits.forEach{request ->
                 Label(formatCurrencyAmount(request.amountMinor,request.currency)+" · "+request.status.persianLabel)
                 Label(request.paymentReference,size=14)
-                request.adminNote?.takeIf { it.isNotBlank() }?.let { Label(it,size=14) }
+                request.adminNote?.takeIf { it.isNotBlank() }?.let {
+                    val title = if (request.status == DepositStatus.REJECTED) "دلیل رد" else "یادداشت بررسی"
+                    Label("$title: $it", size=14)
+                }
                 Label(formatPersianDateTime(request.createdAtEpochMs),size=14)
             }
             if(state.userLedger.isEmpty()) BlankResult(R.drawable.af_empty_wallet,208,170)

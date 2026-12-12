@@ -177,7 +177,7 @@ fun AppTextField(value: String, onValueChange: (String) -> Unit, label: String, 
             modifier = Modifier.fillMaxWidth().then(if(testTag.isNotEmpty()) Modifier.testTag(testTag) else Modifier),
             decorationBox = { inner ->
                 Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp))
-                    .background(Color(0xFFF6F9FD))
+                    .background(ArianaColors.SurfaceMuted)
                     .then(Modifier.border(if(focused) 2.dp else 1.dp, if(errorText != null) ArianaColors.Error else if(focused) ArianaColors.PrimaryBlue else Color(0xFFE3EAF3), RoundedCornerShape(12.dp)))
                     .padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     if(leadingIcon != null) { Icon(leadingIcon, null, tint = ArianaColors.TextSecondary, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)) }
@@ -393,7 +393,7 @@ fun AdminStatCard(
         modifier = modifier.clip(shape)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         shape = shape,
-        color = ArianaColors.Surface,
+        color = ArianaColors.SurfaceMuted,
         border = BorderStroke(1.dp, ArianaColors.Border)
     ) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -415,7 +415,8 @@ fun ReceiptAttachmentPicker(
     selectedUri: String?,
     onUriSelected: (String?) -> Unit,
     modifier: Modifier = Modifier,
-    subjectLabel: String = "رسید"
+    subjectLabel: String = "رسید",
+    sizeHint: String? = null
 ) {
     val launcher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -460,7 +461,7 @@ fun ReceiptAttachmentPicker(
                         style = ArianaTypography.BodyMedium.copy(fontWeight = FontWeight.SemiBold)
                     )
                     Text(
-                        text = if (selectedUri != null) "برای تغییر تصویر لمس کنید" else "انتخاب امن بدون نیاز به دسترسی حافظه",
+                        text = if (selectedUri != null) "برای تغییر تصویر لمس کنید" else (sizeHint ?: "انتخاب امن بدون نیاز به دسترسی حافظه"),
                         style = ArianaTypography.Caption
                     )
                 }

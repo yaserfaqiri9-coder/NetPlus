@@ -238,8 +238,8 @@ class ArianaViewModel(
 
     // --- Auth Actions ---
 
-    fun login(identifier: String, password: String) = launchAction {
-        repository.login(identifier, password).getOrThrow()
+    fun login(identifier: String, password: String, role: UserRole) = launchAction {
+        repository.login(identifier, password, role).getOrThrow()
     }
 
 
