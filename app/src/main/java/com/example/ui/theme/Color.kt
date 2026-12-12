@@ -15,7 +15,7 @@ object ArianaColors {
     val PrimaryBlueSoft = Color(0xFFEDF5FF)
 
     // Surfaces & Backgrounds
-    val Background = Color(0xFFFFFFFF)
+    val Background = Color(0xFFF7F9FC)
     val Surface = Color(0xFFFFFFFF)
     val SurfaceSubtle = Color(0xFFF8FAFC)
     val SurfaceMuted = Color(0xFFF3F5F9)
@@ -29,7 +29,7 @@ object ArianaColors {
     val TextOnPrimary = Color(0xFFFFFFFF)
 
     // Status Semantic Colors
-    val Success = Color(0xFF007A59)
+    val Success = Color(0xFF1F9D55)
     val SuccessSoft = Color(0xFFE8F8EE)
     val Pending = Color(0xFFE99A18)
     val PendingSoft = Color(0xFFFFF6E5)

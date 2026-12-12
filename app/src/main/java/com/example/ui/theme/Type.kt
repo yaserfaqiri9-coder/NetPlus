@@ -9,15 +9,15 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 
 val JahanFontFamily = FontFamily(
-    Font(R.font.vazir_regular, FontWeight.Normal),
-    Font(R.font.vazir_medium, FontWeight.Medium),
-    Font(R.font.vazir_bold, FontWeight.Bold)
+    Font(R.font.iransansx_fanum_regular, FontWeight.Normal),
+    Font(R.font.iransansx_fanum_medium, FontWeight.Medium),
+    Font(R.font.iransansx_fanum_bold, FontWeight.Bold)
 )
 
 object ArianaTypography {
     val DisplayHero = TextStyle(
         fontFamily = JahanFontFamily,
-        fontWeight = FontWeight.Bold,
+        fontWeight = FontWeight.ExtraBold,
         fontSize = 26.sp,
         lineHeight = 36.sp,
         color = ArianaColors.TextPrimary
