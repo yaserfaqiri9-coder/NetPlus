@@ -11,6 +11,7 @@ import { registerRequests, reviewRequests } from './registration.mjs';
 import { ApiError, assert, token, digest, base32, verifyTotp, boundedInteger, mediaPath, uuidPattern } from './security.mjs';
 import { exactJson, json } from './json.mjs';
 import { publicAssistance, managerAssistance } from './assistance.mjs';
+import { hawalaRoutes } from './hawala.mjs';
 
 export function createApp(db, config) {
   const app = new Hono(); const rates = new Map(); const authBudgets=new Map();
@@ -131,6 +132,7 @@ export function createApp(db, config) {
   if(config.managerPasskeys) managerPasskeys(app,db,{body,writes,sessionResponse});
   reviewRequests(app,db,{body,writes,manager,withUser});
   managerAssistance(app,db,{body,writes,config,withUser,manager});
+  hawalaRoutes(app,db,{body,writes,config,withUser,manager});
   app.post('/api/auth/logout',async c => {
     await db.pool.query('DELETE FROM auth.sessions WHERE id=$1 AND user_id=$2',[c.get('claims').session_id,actor(c)]); return json(c,{ok:true});
   });
@@ -224,9 +226,31 @@ export function createApp(db, config) {
     const table=c.req.param('table'); assert(db.dataTables.has(table),404,'unknown_resource');
     const params=new URL(c.req.url).searchParams; const filters=[]; const values=[];
     for(const [key,value]of params) {
-      if(['order','limit','offset'].includes(key))continue;
+      if(['order','limit','offset','q','from','until','recipient'].includes(key))continue;
       const col=db.column(table,key); assert(value.startsWith('eq.'),400,'unsupported_filter');
       values.push(value.slice(3)); filters.push(`${col}=$${values.length}`);
+    }
+    if(params.has('q')) {
+      const searchColumns={profiles:['full_name','phone','email'],orders:['order_number','product_title','recipient_id'],ledger_transactions:['reference_id','description','amount_minor']};
+      const term=params.get('q'); assert(Object.hasOwn(searchColumns,table) && term.length<=100,400,'unsupported_search');
+      if(term.trim()) {
+        values.push('%'+term.trim().replace(/[\\%_]/g,x=>'\\'+x)+'%');
+        filters.push('('+searchColumns[table].map(key=>db.column(table,key)+'::text ILIKE $'+values.length).join(' OR ')+')');
+      }
+    }
+    for(const key of ['from','until']) if(params.has(key)) {
+      const value=params.get(key);
+      assert(table==='ledger_transactions' && /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z)?$/.test(value) && Number.isFinite(Date.parse(value)),400,'invalid_date');
+      values.push(value);
+      filters.push(db.column(table,'created_at')+(key==='from'?'>=':'<')+'$'+values.length+'::timestamptz');
+    }
+    if(params.has('recipient')) {
+      const recipient=params.get('recipient');
+      assert(table==='ledger_transactions' && recipient.length<=100,400,'unsupported_search');
+      if(recipient.trim()) {
+        values.push('%'+recipient.trim().replace(/[\\%_]/g,x=>'\\'+x)+'%');
+        filters.push('EXISTS(SELECT 1 FROM public.orders o WHERE o.order_number=public.ledger_transactions.reference_id AND o.recipient_id ILIKE $'+values.length+')');
+      }
     }
     const order=(params.get('order')||'id.asc').split(',').map(part=>{
       const [key,dir]=part.split('.'); assert(['asc','desc'].includes(dir)); return `${db.column(table,key)} ${dir}`;

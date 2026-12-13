@@ -11,25 +11,25 @@ import org.robolectric.annotation.Config
 @Config(sdk=[34],qualifiers="w320dp-h740dp-mdpi")
 class ManagerPasswordFormTest {
  @get:Rule val compose=createComposeRule()
- @Test fun initialSetupNeedsMatchingPersonalPassword(){
- compose.setContent{MaterialTheme{OwnerFirstLogin{}}}
- val button=compose.onNodeWithText("راه‌اندازی رمزساز روی گوشی")
- button.assertIsNotEnabled()
- compose.onNodeWithText("رمز اولیه").performTextInput("initial-fixture-password")
- compose.onNodeWithText("رمز شخصی جدید (حداقل ۱۲ نویسه)").performTextInput("new-personal-fixture")
- compose.onNodeWithText("تأیید رمز جدید").performTextInput("new-personal-fixture")
- button.assertIsEnabled()
+ @Test fun firstPasskeySetupRejectsMissingOrMismatchedPersonalPasswordBeforeNetwork(){
+   compose.setContent{MaterialTheme{ManagerPasskeyScreen(firstLogin=true,onExit={})}}
+   compose.onNodeWithText("تأیید با دستگاه").performClick()
+   compose.onNodeWithText("رمز شخصی باید تازه، حداقل ۱۲ نویسه و با تکرار آن یکسان باشد.").assertExists()
+   compose.onNodeWithText("رمز موقت").performTextInput("initial-fixture-password")
+   compose.onNodeWithText("رمز شخصی جدید").performTextInput("new-personal-fixture")
+   compose.onNodeWithText("تکرار رمز شخصی").performTextInput("different-fixture")
+   compose.onNodeWithText("تأیید با دستگاه").performClick()
+   compose.onNodeWithText("رمز شخصی باید تازه، حداقل ۱۲ نویسه و با تکرار آن یکسان باشد.").assertExists()
  }
- @Test fun settingsNeedsPasswordAndSixDigits(){
- compose.setContent{MaterialTheme{androidx.compose.foundation.layout.Column{ManagerPasswordSettings()}}}
- compose.onNodeWithText("تغییر رمز عبور مدیریت").performClick()
- val save=compose.onNodeWithText("ثبت رمز شخصی")
- save.assertIsNotEnabled()
- compose.onNodeWithText("رمز فعلی").performTextInput("old-password-fixture")
- compose.onNodeWithText("رمز شخصی جدید (حداقل ۱۲ نویسه)").performTextInput("new-personal-fixture")
- compose.onNodeWithText("تأیید رمز جدید").performTextInput("new-personal-fixture")
- save.assertIsNotEnabled()
- compose.onNodeWithText("کد تازهٔ شش‌رقمی رمزساز").performTextInput("123456")
- save.assertIsEnabled()
+ @Test fun passwordChangeRequiresCurrentPasswordAndMatchingNewPasswordBeforePasskey(){
+   compose.setContent{MaterialTheme{androidx.compose.foundation.layout.Column{ManagerPasswordSettings()}}}
+   compose.onNodeWithText("تغییر رمز مدیر").performClick()
+   val save=compose.onNodeWithText("تأیید با دستگاه")
+   save.assertIsNotEnabled()
+   compose.onNodeWithText("رمز فعلی").performTextInput("old-password-fixture")
+   compose.onNodeWithText("رمز جدید").performTextInput("new-personal-fixture")
+   save.assertIsNotEnabled()
+   compose.onNodeWithText("تکرار رمز جدید").performTextInput("new-personal-fixture")
+   save.assertIsEnabled()
  }
 }

@@ -48,6 +48,7 @@ fun AdminDashboardScreen(
     onOpenReports: () -> Unit,
     onOpenBroadcastAndSettings: () -> Unit,
     onOpenPaymentMethods: () -> Unit,
+    onOpenHawala: () -> Unit = {},
     onLogout:(()->Unit)?=null
 ) {
     val user = (state.authState as? AuthUiState.Authenticated)?.user
@@ -153,6 +154,8 @@ fun AdminDashboardScreen(
                     AdminMenuItem("ارسال اعلان و تنظیمات عمومی سیستم", Icons.Outlined.Settings, onOpenBroadcastAndSettings)
                     HorizontalDivider(color = ArianaColors.Divider)
                     AdminMenuItem("روش‌های پرداخت شارژ", Icons.Outlined.Payments, onOpenPaymentMethods)
+                    HorizontalDivider(color = ArianaColors.Divider)
+                    AdminMenuItem("حواله‌ها", Icons.Outlined.Send, onOpenHawala)
                 }
             }
             TreasuryPanel()

@@ -84,6 +84,8 @@ import kotlinx.serialization.Serializable
 @Serializable data object RouteAdminCatalog
 @Serializable data object RouteAdminReports
 @Serializable data object RouteAdminBroadcastSettings
+@Serializable data object RouteHawala
+@Serializable data object RouteAdminHawala
 @Serializable data object RouteAdminPaymentMethods
 
 @Composable
@@ -248,6 +250,12 @@ private fun AuthenticatedNavShell(
                 navController = navController,
                 startDestination = if(currentUser.role==UserRole.ADMIN) RouteAdminDashboard else RouteHome
             ) {
+                composable<RouteHawala> {
+                    if(currentUser.role == UserRole.CUSTOMER) HawalaScreen(currentUser) { navController.popBackStack() }
+                }
+                composable<RouteAdminHawala> {
+                    if(currentUser.role == UserRole.ADMIN) HawalaScreen(currentUser) { navController.popBackStack() }
+                }
                 composable<RouteHome> {
                     LiveHome(state, currentUser, { navController.navigate(it) })
                 }
@@ -535,6 +543,7 @@ private fun AuthenticatedNavShell(
                             viewModel.clearFeedback()
                             navController.navigate(RouteAdminBroadcastSettings)
                         },
+                        onOpenHawala = { navController.navigate(RouteAdminHawala) },
                         onOpenPaymentMethods = {
                             viewModel.clearFeedback()
                             navController.navigate(RouteAdminPaymentMethods)

@@ -16,6 +16,9 @@ plugins {
   alias(libs.plugins.secrets)
 }
 
+// Select a separate public client configuration for local/staging builds without modifying .env.
+val clientConfigPath = providers.environmentVariable("NETPLUS_CLIENT_CONFIG").orElse(".env")
+
 // Release is deliberately impossible with the sandbox/staging configuration or debug key.
 abstract class VerifyArianaRelease : DefaultTask() {
   @get:Internal abstract val backendProperties: RegularFileProperty
@@ -102,6 +105,7 @@ abstract class VerifyArianaRelease : DefaultTask() {
   }
 
   @TaskAction fun verify() {
+    check(System.getenv("NETPLUS_CLIENT_CONFIG").isNullOrBlank()) { "Release must use the reviewed project .env." }
     val config = backendProperties.get().asFile
     check(!config.resolveSibling(".env.release").exists()) {
       "Remove variant configuration overrides before packaging a commercial APK."
@@ -205,11 +209,11 @@ abstract class VerifyNetPlusPrivatePrelaunch : DefaultTask() {
 }
 
 val verifyNetPlusPrivatePrelaunch = tasks.register<VerifyNetPlusPrivatePrelaunch>("verifyNetPlusPrivatePrelaunch") {
-  backendProperties.set(rootProject.layout.projectDirectory.file(".env"))
+  backendProperties.set(rootProject.layout.projectDirectory.file(clientConfigPath.get()))
 }
 
 val verifyArianaRelease = tasks.register<VerifyArianaRelease>("verifyArianaRelease") {
-  backendProperties.set(rootProject.layout.projectDirectory.file(".env"))
+  backendProperties.set(rootProject.layout.projectDirectory.file(clientConfigPath.get()))
 }
 val isolatedStagingApp = providers.environmentVariable("ARIANAGAME_STAGING_BUILD").map { it == "true" }.orElse(false)
 abstract class VerifyNetPlusStaging : DefaultTask() {
@@ -225,7 +229,7 @@ abstract class VerifyNetPlusStaging : DefaultTask() {
   }
 }
 val verifyNetPlusStaging = tasks.register<VerifyNetPlusStaging>("verifyNetPlusStaging") {
-  backendProperties.set(rootProject.layout.projectDirectory.file(".env"))
+  backendProperties.set(rootProject.layout.projectDirectory.file(clientConfigPath.get()))
 }
 tasks.configureEach {
   if (isolatedStagingApp.get() && name == "preDebugBuild") dependsOn(verifyNetPlusStaging)
@@ -246,8 +250,8 @@ android {
     manifestPlaceholders["googleAuthScheme"] = if (isolatedStagingApp.get()) "com.aistudio.arianagame.k7m2px.staging.auth" else "com.aistudio.arianagame.k7m2px.auth"
     minSdk = 24
     targetSdk = 36
-    versionCode = providers.environmentVariable("ARIANAGAME_VERSION_CODE").map(String::toInt).orElse(16).get()
-    versionName = providers.environmentVariable("ARIANAGAME_VERSION_NAME").orElse("2.2.4").get()
+    versionCode = providers.environmentVariable("ARIANAGAME_VERSION_CODE").map(String::toInt).orElse(21).get()
+    versionName = providers.environmentVariable("ARIANAGAME_VERSION_NAME").orElse("2.4.0").get()
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -323,7 +327,7 @@ android {
 // Configure the Secrets Gradle Plugin to use .env and .env.example files
 // to match the convention used in Web projects.
 secrets {
-  propertiesFileName = ".env"
+  propertiesFileName = clientConfigPath.get()
   defaultPropertiesFileName = ".env.example"
 }
 

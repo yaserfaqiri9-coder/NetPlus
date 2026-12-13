@@ -1,11 +1,11 @@
 'use strict';
 const byId = id => document.getElementById(id);
-const sections = ['login','register','device','wallet','manager'];
-let session, profile, selected, nextAssertion, busy = false;
+const sections = ['login','register','device','wallet','manager','portal'];
+let session, profile, selected, nextAssertion, busy = false, refreshPromise;
 
 function tell(message = '', error = false) {
   const box = byId('notice');
-  box.textContent = message;
+  box.textContent = digits(message);
   box.hidden = !message;
   box.classList.toggle('error', error);
 }
@@ -24,7 +24,7 @@ function closeDetail() {
   byId('detail').querySelector('details').open = false;
 }
 function reset() {
-  session = null; profile = null; nextAssertion = null;
+  window.clearPortal?.(); session = null; profile = null; nextAssertion = null; refreshPromise = null;
   closeDetail();
   document.querySelectorAll('form').forEach(form => form.reset());
   byId('queue').replaceChildren(); byId('amount').textContent = ''; byId('customer-name').textContent = '';
@@ -44,24 +44,24 @@ const descriptions = {
   passkey_enrollment_unavailable:'ثبت کلید برای این حساب در دسترس نیست.', session_expired:'نشست پایان یافته است. دوباره وارد شوید.',
   already_reviewed:'این درخواست قبلاً بررسی شده است.', rate_limit:'درخواست‌های زیادی ارسال شد. کمی بعد دوباره تلاش کنید.'
 };
-async function request(path, data, bearer) {
+async function request(path, data, bearer, options = {}) {
   const headers = { Accept:'application/json' };
   if (data !== undefined) headers['Content-Type'] = 'application/json';
   if (bearer) headers.Authorization = 'Bearer ' + bearer;
   const abort = new AbortController(), timer = setTimeout(() => abort.abort(), 20000);
   try {
-    const response = await fetch('/api/' + path, { method:data === undefined ? 'GET' : 'POST',
+    const response = await fetch('/api/' + path, { method:options.method || (data === undefined ? 'GET' : 'POST'),
       headers, body:data === undefined ? undefined : JSON.stringify(data), credentials:'omit', cache:'no-store', redirect:'error', signal:abort.signal });
     const text = await response.text();
     if (!response.ok) {
       let code; try { code = JSON.parse(text).code; } catch {}
       const error = new Error(descriptions[code] || (response.status === 429 ? descriptions.rate_limit : 'درخواست انجام نشد. اتصال و مشخصات واردشده را بررسی کنید.'));
-      error.status = response.status;
+      error.status = response.status; error.code = code;
       if (code === 'passkey_challenge_expired') nextAssertion = null;
       throw error;
     }
     return JSON.parse(text, (key, value, context) => {
-      if (key === 'balance_minor' && typeof value === 'number') {
+      if (typeof value === 'number' && (key.endsWith('_minor') || ['price_afn','price_toman'].includes(key) || !Number.isSafeInteger(value) && Number.isInteger(value))) {
         if (context?.source) return context.source;
         if (!Number.isSafeInteger(value)) throw new Error('خواندن دقیق این موجودی به مرورگر به‌روز نیاز دارد.');
       }
@@ -74,26 +74,31 @@ function remember(result) {
   session = { ...result, until:Date.now() + Number(result.expires_in) * 1000 };
   byId('logout').hidden = false;
 }
-async function auth(path, data) {
+async function accessToken() {
   if (!session) throw new Error(descriptions.session_expired);
   if (Date.now() > session.until - 30000) {
-    try { remember(await request('auth/refresh',{refresh_token:session.refresh_token})); }
-    catch (e) { if ([401,403].includes(e.status)) reset(); throw e; }
+    if (!refreshPromise) refreshPromise = request('auth/refresh',{refresh_token:session.refresh_token}).then(remember).catch(e=>{if([401,403].includes(e.status))reset();throw e;}).finally(()=>{refreshPromise=null;});
+    await refreshPromise;
   }
-  try { return await request(path, data, session.access_token); }
+  if (!session) throw new Error(descriptions.session_expired);
+  return session.access_token;
+}
+async function auth(path, data, options = {}) {
+  try { return await request(path, data, await accessToken(), options); }
   catch (e) { if (e.status === 401) reset(); throw e; }
 }
 async function action(work) {
   if (busy) return;
   busy = true;
-  document.querySelectorAll('button').forEach(b => b.disabled = true);
+  const previousDisabled = new Map(Array.from(document.querySelectorAll('button'),b=>[b,b.disabled]));
+  previousDisabled.forEach((_,b) => b.disabled = true);
   tell();
   try { await work(); }
   catch (e) {
     const message = e.name === 'NotAllowedError' ? 'تأیید دستگاه لغو شد یا مهلت آن پایان یافت.' :
       ['AbortError','TypeError'].includes(e.name) ? 'ارتباط کامل نشد. اتصال و پشتیبانی مرورگر از کلید ورود را بررسی کنید.' : e.message;
     tell(message, true);
-  } finally { busy = false; document.querySelectorAll('button').forEach(b => b.disabled = false); }
+  } finally { busy = false; previousDisabled.forEach((disabled,b)=>{if(b.isConnected)b.disabled=disabled;}); }
 }
 function submit(id, work) {
   byId(id).addEventListener('submit', event => { event.preventDefault(); const f=event.currentTarget; action(()=>work(f,Object.fromEntries(new FormData(f)))); });
@@ -129,7 +134,7 @@ submit('login-form', async (form, data) => {
       byId('setup').querySelectorAll('input').forEach(el => {el.required = first;});
       byId('device-action').textContent=first?'ثبت کلید دستگاه':'تأیید با دستگاه';
       nextAssertion = null; display('device');
-    } else { display('wallet'); await wallet(); }
+    } else { await window.startPortal(); }
   } catch(e) { if (!profile && session) await signedOut().catch(()=>{}); throw e; }
 });
 async function wallet() {
@@ -141,8 +146,8 @@ async function wallet() {
   const unit={AFN:'افغانی',USD:'دالر',TOMAN:'تومان'}[row.currency];
   if (!unit || amount<0n) throw new Error('اطلاعات کیف پول قابل نمایش نیست.');
   const whole=usd?amount/100n:amount;
-  const cents=usd?'٫'+(amount%100n).toString().padStart(2,'0').replace(/[0-9]/g,x=>'۰۱۲۳۴۵۶۷۸۹'[+x]):'';
-  byId('amount').textContent=whole.toLocaleString('fa-AF')+cents+' '+unit;
+  const cents=usd?'.'+(amount%100n).toString().padStart(2,'0'):'';
+  byId('amount').textContent=whole.toLocaleString('en-US')+cents+' '+unit;
 }
 byId('refresh-wallet').onclick=()=>action(wallet);
 
@@ -203,7 +208,7 @@ submit('device-form',async(form,data)=>{
     } else if(e.status)nextAssertion=null;
     throw e;
   }
-  display('manager'); await list();
+  await window.startPortal();
 });
 async function list() {
   closeDetail();const queue=byId('queue');queue.replaceChildren();

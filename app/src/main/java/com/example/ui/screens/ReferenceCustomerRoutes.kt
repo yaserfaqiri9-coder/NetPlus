@@ -40,7 +40,7 @@ internal fun LiveHome(state:ArianaAppUiState,user:UserProfile,navigate:(Any)->Un
         },{navigate(RouteIdentity)},currency.symbolLabel,wallet?.let{formatCurrencyAmount(it.balanceMinor,currency)}?:"—",
             wallet?.balanceMinor==0L,listOf("کیف پول" to {navigate(RouteWallet)}),
             state.banners.filter{it.isActive}.map{b->HomeStory(b.title,null){navigate(RouteGameDetails(b.targetGameId))}},
-            state.games.filter{it.isActive}.take(6).map{it.tile(navigate)},{navigate(RouteServices)}) {
+            (listOf(CatalogTile("حواله",R.drawable.ref_transfer){navigate(RouteHawala)}) + state.games.filter{it.isActive}.take(5).map{it.tile(navigate)}),{navigate(RouteServices)}) {
             if(!state.isOnline) OfflineIndicator(lastSyncEpochMs=state.localPrefs.lastSyncEpochMs)
         }
     }
@@ -54,7 +54,7 @@ internal fun LiveCategories(state:ArianaAppUiState,back:()->Unit,navigate:(Any)-
         services.filter{it.categoryId==category.id}.takeIf{it.isNotEmpty()}?.let{CatalogGroup(category.title,it.map{g->g.tile(navigate)})}
     }
     val remaining=services.filter{game->state.categories.none{it.id==game.categoryId}}
-    val groups=grouped+if(remaining.isEmpty())emptyList() else listOf(CatalogGroup("محصولات دیگر",remaining.map{it.tile(navigate)}))
+    val groups=listOf(CatalogGroup("حواله",listOf(CatalogTile("حواله",R.drawable.ref_transfer){navigate(RouteHawala)}))) + grouped + if(remaining.isEmpty())emptyList() else listOf(CatalogGroup("محصولات دیگر",remaining.map{it.tile(navigate)}))
     ReferenceFrame(Modifier.safeDrawingPadding()) {
         CategoryPage(groups,state.actionInProgress&&groups.isEmpty(),back,LocalCustomerHome.current,
             null, refresh=refresh)
@@ -73,7 +73,7 @@ internal fun LiveMenu(back:()->Unit,navigate:(Any)->Unit,onLogout:(()->Unit)?=nu
             }
         }){
             if(onLogout!=null) TextButton(onClick=onLogout){Label("خروج از حساب مشتری")}
-            listOf("حساب کاربری" to RouteProfile,"کیف پول" to RouteWallet,
+            listOf("حواله" to RouteHawala,"حساب کاربری" to RouteProfile,"کیف پول" to RouteWallet,
                 "اعلان‌ها" to RouteNotifications,"گزارش مالی" to RouteFinance,"همهٔ بسته‌ها" to RouteSearch).forEach{(label,route)->
                 TextButton(onClick={navigate(route)}){Label(label)}
             }

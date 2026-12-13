@@ -12,8 +12,24 @@ import com.example.data.remote.JahanApi
 import com.example.domain.model.*
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.*
-import java.time.*
+import java.util.Calendar
+import java.util.Locale
+import java.util.TimeZone
+import java.text.SimpleDateFormat
 import java.util.UUID
+
+/** Kabul calendar boundaries, including Android API 24/25 without a desugaring dependency. */
+internal fun treasuryPeriodStart(period: String, nowMillis: Long = System.currentTimeMillis()): String? {
+ if(period !in listOf("روزانه","ماهانه")) return null
+ val calendar=Calendar.getInstance(TimeZone.getTimeZone("Asia/Kabul"),Locale.US).apply {
+  timeInMillis=nowMillis
+  if(period=="ماهانه") set(Calendar.DAY_OF_MONTH,1)
+  set(Calendar.HOUR_OF_DAY,0);set(Calendar.MINUTE,0);set(Calendar.SECOND,0);set(Calendar.MILLISECOND,0)
+ }
+ return SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'",Locale.US).apply {
+  timeZone=TimeZone.getTimeZone("UTC")
+ }.format(calendar.time)
+}
 
 @Composable fun TreasuryPanel() {
  var show by rememberSaveable { mutableStateOf(false) }
@@ -33,8 +49,8 @@ import java.util.UUID
  val minor=if(!opened && amount.trim() in listOf("0","۰","٠")) 0L else parseCurrencyInputToMinor(amount,currency)
  LaunchedEffect(unit,period,offset,seq){
   try{
-   val zone=ZoneId.of("Asia/Kabul");val day=LocalDate.now(zone);val start=when(period){"روزانه"->day;"ماهانه"->day.withDayOfMonth(1);else->null}
-   val p=buildJsonObject{put("p_currency",unit);put("p_offset",offset);put("p_from",start?.atStartOfDay(zone)?.toInstant()?.toString());put("p_to",JsonNull);put("p_customer",customer.ifBlank{null});put("p_manager",manager.ifBlank{null});put("p_kind",typ.ifBlank{null});put("p_amount",if(exact.isBlank())null else requireNotNull(parseCurrencyInputToMinor(exact,currency)))}
+   val start=treasuryPeriodStart(period)
+   val p=buildJsonObject{put("p_currency",unit);put("p_offset",offset);put("p_from",start);put("p_to",JsonNull);put("p_customer",customer.ifBlank{null});put("p_manager",manager.ifBlank{null});put("p_kind",typ.ifBlank{null});put("p_amount",if(exact.isBlank())null else requireNotNull(parseCurrencyInputToMinor(exact,currency)))}
    rep=Json.parseToJsonElement(JahanApi.rpc("jahan_treasury_report",p).data).jsonObject;err=""
   }catch(e:Exception){err="دفتر صندوق دریافت نشد."}
  }

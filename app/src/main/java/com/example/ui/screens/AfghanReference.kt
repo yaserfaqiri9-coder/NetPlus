@@ -52,7 +52,7 @@ internal fun ReferenceFrame(modifier: Modifier = Modifier, surface: Color = Colo
 @Composable
 internal fun Label(value: String, modifier: Modifier = Modifier, size: Int = 16, color: Color = Ink,
                    weight: FontWeight = FontWeight.Normal, align: TextAlign = TextAlign.Start) {
-    Text(value,modifier,style=TextStyle(fontFamily=CarrierFont,fontSize=size.typeSize,lineHeight=(size*1.5f*ReferenceScale.current).coerceAtLeast(18f).sp,
+    Text(com.example.ui.components.latinDigitText(value),modifier,style=TextStyle(fontFamily=CarrierFont,fontSize=size.typeSize,lineHeight=(size*1.5f*ReferenceScale.current).coerceAtLeast(18f).sp,
         color=color,fontWeight=weight,textAlign=align,textDirection=TextDirection.ContentOrRtl))
 }
 

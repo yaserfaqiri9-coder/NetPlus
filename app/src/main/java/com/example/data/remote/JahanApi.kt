@@ -180,6 +180,31 @@ object JahanApi {
         }
         check(response.status.value in 200..299) { "File upload failed" }
     }
+    fun pendingHawala(): JsonObject? = currentUserOrNull()?.id?.let { user ->
+        readSecret("hawala-" + user)?.let { json.parseToJsonElement(it).jsonObject }
+    }
+    fun rememberHawala(value: JsonObject?) {
+        val user = checkNotNull(currentUserOrNull()).id
+        storeSecret("hawala-" + user, value?.toString())
+    }
+    suspend fun uploadHawala(bytes: ByteArray, mime: String): JahanResult {
+        require(bytes.size in 1..2_097_152)
+        val response = http.post(JahanConfig.url.trimEnd('/') + "/api/hawala/receipts") {
+            header(HttpHeaders.Authorization, "Bearer ${validToken()}")
+            contentType(ContentType.parse(mime)); setBody(bytes)
+        }
+        val text = response.bodyAsText()
+        if (response.status.value !in 200..299) throw JahanApiException(response.status.value, "receipt_upload_failed", "رسید بارگذاری نشد؛ نوع، حجم فایل و اتصال را بررسی کنید.")
+        return JahanResult(text)
+    }
+    suspend fun downloadHawala(id: String): ByteArray {
+        require(id.matches(Regex("[0-9a-fA-F-]{36}")))
+        val response = http.get(JahanConfig.url.trimEnd('/') + "/api/hawala/receipts/" + id) {
+            header(HttpHeaders.Authorization, "Bearer ${validToken()}")
+        }
+        check(response.status.value in 200..299) { "دسترسی به رسید ممکن نیست." }
+        return response.body()
+    }
     suspend fun download(bucket: String, path: String): ByteArray {
         val response = http.get(JahanConfig.url.trimEnd('/') + "/api/files/$bucket/$path") { header(HttpHeaders.Authorization, "Bearer ${validToken()}") }
         check(response.status.value in 200..299) { "File access denied" }; return response.body()
