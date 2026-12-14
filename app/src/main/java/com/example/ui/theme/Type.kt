@@ -9,9 +9,11 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 
 val JahanFontFamily = FontFamily(
-    Font(R.font.iransansx_fanum_regular, FontWeight.Normal),
-    Font(R.font.iransansx_fanum_medium, FontWeight.Medium),
-    Font(R.font.iransansx_fanum_bold, FontWeight.Bold)
+    // Generated from the existing IranSans assets; only digit mappings use the existing Inter outlines.
+    // This also covers Material fields/dialogs that do not pass through latinDigitText().
+    Font(R.font.iransansx_latin_regular, FontWeight.Normal),
+    Font(R.font.iransansx_latin_medium, FontWeight.Medium),
+    Font(R.font.iransansx_latin_bold, FontWeight.Bold)
 )
 
 object ArianaTypography {
