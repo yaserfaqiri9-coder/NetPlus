@@ -2,11 +2,14 @@
 const byId = id => document.getElementById(id);
 const sections = ['login','register','device','wallet','manager','portal'];
 let session, profile, selected, nextAssertion, busy = false, refreshPromise;
+let operationStage='idle';
+byId('copy-support-code').onclick=()=>{if(navigator.clipboard)navigator.clipboard.writeText(byId('support-code').textContent).catch(()=>{});};
 
 function tell(message = '', error = false) {
   const box = byId('notice');
   box.textContent = digits(message);
   box.hidden = !message;
+  if(!message)byId('support-error').hidden=true;
   box.classList.toggle('error', error);
 }
 function display(id) {
@@ -104,6 +107,11 @@ async function action(work) {
     const message = e.name === 'NotAllowedError' ? 'تأیید دستگاه لغو شد یا مهلت آن پایان یافت.' :
       ['AbortError','TypeError'].includes(e.name) ? 'ارتباط کامل نشد. اتصال و پشتیبانی مرورگر از کلید ورود را بررسی کنید.' : e.message;
     tell(message, true);
+    // Only fixed stage names and script line numbers are exposed; no payload, URL, token or account data.
+    const frame=/(app\\.js|portal\\.js|core\\.mjs|identity(?:-core)?\\.(?:js|mjs)):(\\d+)(?::\\d+)?/.exec(String(e.stack||''));
+    const kind=/^[A-Za-z]{1,30}$/.test(e.name||'')?e.name:'Error';
+    byId('support-code').textContent=[operationStage,kind,frame?frame[1]+':'+frame[2]:'browser'].join(' / ');
+    byId('support-error').hidden=false;
   } finally { busy = false; previousDisabled.forEach((disabled,b)=>{if(b.isConnected)b.disabled=disabled;}); }
 }
 function submit(id, work) {
@@ -125,12 +133,14 @@ submit('register-form', async (form, data) => {
   await window.registrationIdentity.submit(form,data);
 });
 submit('login-form', async (form, data) => {
+  operationStage='password';
   data.login = phone(data.login);
   const result = await request('auth/password',data); form.reset();
   if (result.registration_status === 'pending') { tell('درخواست ثبت‌نام شما در انتظار تأیید مدیر است.'); return; }
   if (result.registration_status === 'rejected') { tell('درخواست رد شده است. ' + (result.reason || ''),true); return; }
   remember(result);
   try {
+    operationStage='profile';
     const rows = await auth('data/profiles?id=eq.' + encodeURIComponent(session.user.id));
     profile = rows.find(row=> row.id===session.user.id);
     if (!profile || !profile.is_active) throw new Error('حساب فعال پیدا نشد.');
@@ -185,6 +195,7 @@ function wire(credential) {
     clientExtensionResults:credential.getClientExtensionResults(),authenticatorAttachment:credential.authenticatorAttachment || undefined};
 }
 submit('device-form',async(form,data)=>{
+  operationStage='credential-options';
   if (!window.isSecureContext || !window.PublicKeyCredential || !navigator.credentials) throw new Error('برای کلید ورود، مرورگر سازگار و اتصال امن لازم است.');
   if(!nextAssertion){
     const first=session.user.app_metadata?.owner_bootstrap===true;
@@ -203,7 +214,9 @@ submit('device-form',async(form,data)=>{
     nextAssertion=reply.options;
   }
   try {
+    operationStage='credential-prompt';
     const result=await navigator.credentials.get({publicKey:publicOptions(nextAssertion,false)});
+    operationStage='credential-verify';
     const verified=await auth('auth/passkey/verify',wire(result));
     if(verified.aal!=='aal2' || verified.user?.id!==session.user.id)throw new Error('تأیید نشست کامل نشد.');
     remember(verified); nextAssertion=null;
@@ -214,6 +227,7 @@ submit('device-form',async(form,data)=>{
     } else if(e.status)nextAssertion=null;
     throw e;
   }
+  operationStage='portal-start';
   await window.startPortal();
 });
 async function list() {
