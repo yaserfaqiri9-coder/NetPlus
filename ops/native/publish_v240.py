@@ -3,8 +3,9 @@ from pathlib import Path
 import subprocess,tarfile,hashlib,json,sys,re
 from remote import SSH,run
 root=Path(__file__).resolve().parents[2]
-assert len(sys.argv)==2 and re.fullmatch(r'/opt/netplus/native-private/before-identity-[0-9TZ]+',sys.argv[1])
+assert len(sys.argv) in (2,3) and (len(sys.argv)==2 or sys.argv[2]=='--resume-reviewed-migrations') and re.fullmatch(r'/opt/netplus/native-private/before-identity-[0-9TZ]+',sys.argv[1])
 backup=sys.argv[1]
+resume=len(sys.argv)==3
 sha=subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip()
 assert re.fullmatch('[0-9a-f]{40}',sha)
 assert not subprocess.check_output(['git','status','--porcelain'],cwd=root,text=True).strip(),'Commit reviewed source first'
@@ -40,7 +41,8 @@ archive=Path(ARCHIVE)
 assert hashlib.sha256(archive.read_bytes()).hexdigest()==DIGEST
 evidence=json.loads((backup/'manifest.json').read_text())
 assert evidence['restore']=='pass' and evidence['production_writes'] is False
-assert (datetime.datetime.now(datetime.timezone.utc)-datetime.datetime.strptime(evidence['utc'],'%Y%m%dT%H%M%SZ').replace(tzinfo=datetime.timezone.utc)).total_seconds()<3600
+age=(datetime.datetime.now(datetime.timezone.utc)-datetime.datetime.strptime(evidence['utc'],'%Y%m%dT%H%M%SZ').replace(tzinfo=datetime.timezone.utc)).total_seconds()
+assert -60<=age<3600
 dump=backup/'database.dump'
 assert hashlib.file_digest(dump.open('rb'),'sha256').hexdigest()==evidence['files']['database.dump']['sha256']
 db='jahannet_initial_20261211_153243'
@@ -50,8 +52,12 @@ def cmd(args,**kw):
  return p.stdout
 def pg(sql):
  return cmd(['sudo','-n','-u','postgres','psql','-XqAt','-v','ON_ERROR_STOP=1','-d',db],input=sql,text=True)
-assert pg("select coalesce(to_regclass('public.hawala_requests')::text,'missing')").strip()=='missing'
-assert pg("select coalesce(to_regclass('jahannet_native.registration_intakes')::text,'missing')").strip()=='missing'
+resume=RESUME
+schema_present=pg("select (to_regclass('public.hawala_requests') IS NOT NULL AND to_regclass('jahannet_native.registration_intakes') IS NOT NULL)").strip()=='t'
+assert schema_present==resume,'Migration state does not match the explicit mode'
+if resume:
+ assert pg("select pg_get_functiondef('arianagame_private.admin_adjust_wallet_balance(uuid,bigint,boolean,text,text,text)'::regprocedure) LIKE '%wallet retry mismatch%'").strip()=='t'
+ assert pg("select pg_get_functiondef('arianagame_private.has_manager_auth_methods(jsonb)'::regprocedure) NOT LIKE '%aal1%'").strip()=='t'
 unit=cmd(['systemctl','cat','jahannet-api.service'],text=True)
 assert '/opt/netplus/production/backend' in unit
 assert db in ''.join(Path(line.partition('=')[2].strip().lstrip('-')).read_text() for line in unit.splitlines() if line.startswith('EnvironmentFile='))
@@ -76,17 +82,18 @@ oldroot='/opt/netplus/production/jahan-portal-7d258d770b63e3af'
 assert old.count(oldroot)==1
 dropin=Path('/etc/systemd/system/jahannet-api.service.d/zz-v240-source.conf')
 assert not dropin.exists()
-(backup/'nginx-before-v240.conf').write_text(old)
-(backup/'service-before-v240.txt').write_text(unit)
+if not resume:
+ (backup/'nginx-before-v240.conf').write_text(old)
+ (backup/'service-before-v240.txt').write_text(unit)
 functions=pg("SELECT pg_get_functiondef(p.oid)||';' FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE (n.nspname='arianagame_private' AND p.proname IN ('admin_adjust_wallet_balance','has_manager_auth_methods')) ORDER BY p.proname;")
-(backup/'functions-before-v240.sql').write_text(functions)
+if not resume:(backup/'functions-before-v240.sql').write_text(functions)
 before=pg("SELECT json_build_object('wallets',(SELECT md5(coalesce(string_agg(row_to_json(w)::text,E'\\n' ORDER BY id),'')) FROM public.wallets w),'ledger',(SELECT count(*) FROM public.ledger_transactions),'orders',(SELECT count(*) FROM public.orders));").strip()
 # Additive DDL, strict MFA and retry checks. No balance/account statements.
 sql="BEGIN; SET jahannet.hawala_migration='reviewed'; SET jahannet.financial_migration='reviewed';\\n"
 for name in MIGRATIONS:
  text=(release/'backend/sql'/name).read_text()
  sql+=re.sub(r'(?m)^(?:BEGIN|COMMIT);[ \\t]*$', '', text)+'\\n'
-pg(sql+'COMMIT;')
+if not resume:pg(sql+'COMMIT;')
 after=pg("SELECT json_build_object('wallets',(SELECT md5(coalesce(string_agg(row_to_json(w)::text,E'\\n' ORDER BY id),'')) FROM public.wallets w),'ledger',(SELECT count(*) FROM public.ledger_transactions),'orders',(SELECT count(*) FROM public.orders));").strip()
 assert before==after,'Unexpected financial change; activation stopped'
 activated=False
@@ -107,8 +114,15 @@ try:
  assert public==version
  for name in ('app.js','portal.js','identity.js','app.css','index.html'):
   url='https://netplus.novatechsoft.com/'+('' if name=='index.html' else name)
-  with urllib.request.urlopen(url,timeout=15) as r:live=r.read()
-  assert live==(release/'backend/web'/name).read_bytes(),'Public source mismatch'
+  expected=(release/'backend/web'/name).read_bytes()
+  for attempt in range(20):
+   try:
+    request=urllib.request.Request(url+'?release='+sha,headers={'Cache-Control':'no-cache','Connection':'close'})
+    with urllib.request.urlopen(request,timeout=15) as r:live=r.read()
+    if live==expected:break
+   except Exception:pass
+   time.sleep(.5)
+  else:raise RuntimeError('Public source mismatch: '+name)
  assert pg('select enabled from public.hawala_settings').strip()=='f'
  activated=True
  (backup/'activation-v240.json').write_text(json.dumps({'revision':sha,'release':str(release),'financial_before_after_equal':True,'public_source_verified':True,'hawala_enabled':False,'rollback':'remove zz-v240-source.conf and restore nginx-before-v240.conf; retain additive schema, private evidence and financial retry fix'},indent=2))
@@ -124,5 +138,6 @@ for token,value in [('sha=SHA',sha),('backup=Path(BACKUP)',backup),('archive=Pat
  if token.startswith('sha='):script=script.replace(token,'sha='+repr(value))
  elif token.startswith('backup='):script=script.replace(token,'backup=Path('+repr(value)+')')
  else:script=script.replace(token,'archive=Path('+repr(value)+')')
-script=script.replace('==DIGEST','=='+repr(digest)).replace('in MIGRATIONS:','in '+repr(migrations)+':').replace('expected_baseline=BASELINE','expected_baseline='+repr(baseline))
-run(script,timeout=240)
+script=script.replace('==DIGEST','=='+repr(digest)).replace('in MIGRATIONS:','in '+repr(migrations)+':').replace('expected_baseline=BASELINE','expected_baseline='+repr(baseline)).replace('resume=RESUME','resume='+repr(resume))
+try:run(script,timeout=240)
+except subprocess.CalledProcessError as error:raise SystemExit(error.returncode) from None
