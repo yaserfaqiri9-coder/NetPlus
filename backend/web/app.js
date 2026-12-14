@@ -108,7 +108,7 @@ async function action(work) {
       ['AbortError','TypeError'].includes(e.name) ? 'ارتباط کامل نشد. اتصال و پشتیبانی مرورگر از کلید ورود را بررسی کنید.' : e.message;
     tell(message, true);
     // Only fixed stage names and script line numbers are exposed; no payload, URL, token or account data.
-    const frame=/(app\\.js|portal\\.js|core\\.mjs|identity(?:-core)?\\.(?:js|mjs)):(\\d+)(?::\\d+)?/.exec(String(e.stack||''));
+    const frame=/(app[.]js|portal[.]js|core[.]mjs|identity(?:-core)?[.](?:js|mjs)):([0-9]+)(?::[0-9]+)?/.exec(String(e.stack||''));
     const kind=/^[A-Za-z]{1,30}$/.test(e.name||'')?e.name:'Error';
     byId('support-code').textContent=[operationStage,kind,frame?frame[1]+':'+frame[2]:'browser'].join(' / ');
     byId('support-error').hidden=false;
