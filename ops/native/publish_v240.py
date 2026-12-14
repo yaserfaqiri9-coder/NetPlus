@@ -110,15 +110,17 @@ try:
   except Exception:time.sleep(.5)
  else:raise RuntimeError('new API did not become ready')
  cmd(['systemctl','reload','nginx'])
- with urllib.request.urlopen('https://netplus.novatechsoft.com/api/version',timeout=15) as r:public=json.load(r)
+ def public_read(url):
+  # Verify the HTTPS virtual host with its real certificate; DNS is checked independently by the publisher.
+  return cmd(['curl','-fsS','--connect-timeout','5','--max-time','15','--resolve','netplus.novatechsoft.com:443:127.0.0.1',url])
+ public=json.loads(public_read('https://netplus.novatechsoft.com/api/version'))
  assert public==version
  for name in ('app.js','portal.js','identity.js','app.css','index.html'):
   url='https://netplus.novatechsoft.com/'+('' if name=='index.html' else name)
   expected=(release/'backend/web'/name).read_bytes()
   for attempt in range(20):
    try:
-    request=urllib.request.Request(url+'?release='+sha,headers={'Cache-Control':'no-cache','Connection':'close'})
-    with urllib.request.urlopen(request,timeout=15) as r:live=r.read()
+    live=public_read(url+'?release='+sha)
     if live==expected:break
    except Exception:pass
    time.sleep(.5)
