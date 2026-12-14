@@ -31,7 +31,7 @@ export function database(connectionString) {
   const dataTables = new Set(['profiles','wallets','categories','banners','games','telecom_providers','products','catalog_products',
     'orders','order_status_history','ledger_transactions','deposit_requests','notifications','app_settings','payment_methods']);
   const catalog = new Set(['categories','banners','games','telecom_providers','products','app_settings']);
-  const rpcNames = new Set(['jahan_order_execution','jahan_cost','jahan_treasury_fund','jahan_treasury_reverse','jahan_treasury_report','select_initial_currency','select_google_currency','place_order_quoted_v2',
+  const rpcNames = new Set(['jahan_completed_order_change','jahan_completed_order_history','jahan_order_execution','jahan_cost','jahan_treasury_fund','jahan_treasury_reverse','jahan_treasury_report','select_initial_currency','select_google_currency','place_order_quoted_v2',
     'admin_adjust_wallet_balance_v2','admin_review_deposit_request','admin_update_order_status',
     'admin_set_customer_active','admin_dashboard_counts','admin_financial_summary','admin_report_ledger',
     'admin_report_audit','admin_fulfillment_cost','admin_set_fulfillment_cost','admin_save_payment_method',

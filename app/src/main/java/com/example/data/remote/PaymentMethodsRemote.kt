@@ -60,7 +60,7 @@ internal class PaymentMethodsRemote(private val client: JahanApi? = JahanConfig.
         val auth = sb
         auth.awaitInitialization()
         val session = checkNotNull(auth.currentSessionOrNull())
-        check((auth.currentUserOrNull() ?: session.user)?.id == userId)
+        check((auth.currentUserOrNull() ?: session.user).id == userId)
         return sb
     }
 

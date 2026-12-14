@@ -45,6 +45,7 @@ internal fun ManagerPasswordSettings() {
                         JahanApi.json.parseToJsonElement(proof.authenticationResponseJson).jsonObject)
                     old = ""; next = ""; confirmation = ""; open = false; message = "رمز شخصی تغییر کرد."
                 } catch (e: CancellationException) { throw e }
+                catch (_: androidx.credentials.exceptions.NoCredentialException) { message = "کلید جهان‌نت در این دستگاه موجود نیست؛ از دستگاه دارای کلید استفاده کنید." }
                 catch (_: Exception) { message = "تغییر رمز تأیید نشد." }
                 finally { busy = false }
             }

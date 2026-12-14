@@ -94,3 +94,15 @@ dialog::backdrop{background:#00123260}#dialog-content{display:grid;gap:18px;padd
 @media(max-width:800px){body[data-role=admin] .nav-item[data-route=dashboard]{order:1}body[data-role=admin] .nav-item[data-route=adminOrders]{order:2}body[data-role=admin] .nav-item[data-route=adminDeposits]{order:3}body[data-role=admin] .nav-item[data-route=customers]{order:4}body[data-role=admin] .nav-item[data-route=settings]{order:5}}
 
 .customer-identity img.user-avatar{object-fit:cover}
+.identity-picker{display:grid;gap:10px;padding:14px;border:1px dashed #cbd6ed;border-radius:12px;background:#fafbfe}
+.identity-picker>label{font-weight:600}.identity-picker:focus-within .file-select{outline:2px solid #4479ee;outline-offset:2px}.identity-picker:has(input:disabled) .file-select{opacity:.55;cursor:not-allowed}
+.identity-preview img{display:block;width:100%;height:auto;max-height:250px;object-fit:contain;border:1px solid var(--line);border-radius:8px;background:white}
+.identity-help{font-size:12px;line-height:1.9}
+#registration-progress{padding:10px 12px;border-radius:8px;background:var(--pale);font-size:13px}
+.identity-review{display:grid;gap:14px}.identity-comparison{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.identity-comparison figure{margin:0;display:grid;align-content:start;gap:10px;min-width:0;padding:12px;border:1px solid var(--line);border-radius:12px;background:#fafbfe}
+.identity-comparison figcaption{font-size:14px;font-weight:700}
+.identity-comparison img{display:block;width:100%;height:300px;object-fit:contain;background:white;border-radius:8px}
+.identity-comparison .check{font-size:12px;line-height:1.9}
+dialog:has(.identity-comparison){width:min(880px,calc(100% - 28px))}
+@media(max-width:600px){.identity-comparison{grid-template-columns:1fr}.identity-comparison img{height:260px}.identity-comparison figure{padding:10px}}

@@ -12,7 +12,10 @@ sealed class PhoneSignUpOutcome {
 class JahanRemoteDataSource(private val client: JahanApi? = JahanConfig.client) {
     private val json get() = JahanApi.json
     val isReady get() = client != null
-    suspend fun awaitRestoredSessionUserId(): String? = client?.currentUserOrNull()?.id
+    suspend fun awaitRestoredSessionUserId(): String? {
+        client?.awaitInitialization()
+        return client?.currentUserOrNull()?.id
+    }
     fun currentHostedSessionUserId(): String? = client?.currentUserOrNull()?.id
     fun hostedSessionIncludesGoogle(userId: String): Boolean = client?.currentUserOrNull()?.takeIf { it.id == userId }?.appMetadata?.let {
         it["provider"]?.jsonPrimitive?.content == "google" || (it["providers"] as? JsonArray)?.any { p -> p.jsonPrimitive.content == "google" } == true
@@ -27,7 +30,7 @@ class JahanRemoteDataSource(private val client: JahanApi? = JahanConfig.client) 
     suspend fun updatePassword(newPassword: String) { api().request(HttpMethod.Post, "/api/auth/password/change", buildJsonObject { put("password", newPassword) }) }
     suspend fun signOut() { client?.signOut() }
     suspend fun fetchProfile(userId: String): SupabaseProfileDto? = client?.select("profiles", mapOf("id" to userId))?.decodeSingleOrNull()
-    suspend fun fetchAllProfiles(): List<SupabaseProfileDto> = client?.select("profiles")?.decodeList() ?: emptyList()
+    suspend fun fetchAllProfiles(): List<SupabaseProfileDto> = rows("profiles", order = "id.asc")
     suspend fun updateProfile(userId: String, fullName: String, phoneE164: String) {
         api().update("profiles", "id", userId, buildJsonObject { put("full_name", fullName); put("phone", phoneE164) })
     }
@@ -52,9 +55,12 @@ class JahanRemoteDataSource(private val client: JahanApi? = JahanConfig.client) 
     suspend fun saveAppSettings(value: SupabaseSettingsDto) = save("app_settings", value)
     private suspend inline fun <reified T> rows(table: String, filter: Map<String, String> = emptyMap(), order: String = "created_at.desc"): List<T> {
         val api=client ?: return emptyList()
+        val owner=api.currentUserOrNull()?.id
         val out=mutableListOf<T>()
         do {
+            check(api.currentUserOrNull()?.id == owner) { "Account changed during synchronization" }
             val page=api.select(table,filter,"$order,id.asc",250,out.size).decodeList<T>()
+            check(api.currentUserOrNull()?.id == owner) { "Account changed during synchronization" }
             out.addAll(page)
         } while(page.size==250)
         return out
@@ -63,7 +69,7 @@ class JahanRemoteDataSource(private val client: JahanApi? = JahanConfig.client) 
     suspend fun fetchAllOrders(): List<SupabaseOrderDto> = rows("orders")
     suspend fun fetchOrderHistory(orderId: String): List<SupabaseOrderHistoryDto> = rows("order_status_history", mapOf("order_id" to orderId), "created_at.asc")
     suspend fun fetchUserWallet(userId: String): SupabaseWalletDto? = client?.select("wallets", mapOf("user_id" to userId))?.decodeSingleOrNull()
-    suspend fun fetchAllWallets(): List<SupabaseWalletDto> = client?.select("wallets")?.decodeList() ?: emptyList()
+    suspend fun fetchAllWallets(): List<SupabaseWalletDto> = rows("wallets", order = "id.asc")
     suspend fun fetchUserLedger(userId: String): List<SupabaseLedgerDto> = rows("ledger_transactions", mapOf("user_id" to userId))
     suspend fun fetchUserDeposits(userId: String): List<SupabaseDepositDto> = rows("deposit_requests", mapOf("user_id" to userId))
     suspend fun fetchAllDeposits(): List<SupabaseDepositDto> = rows("deposit_requests")

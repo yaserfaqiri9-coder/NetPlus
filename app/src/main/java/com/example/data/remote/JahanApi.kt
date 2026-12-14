@@ -20,6 +20,12 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -77,16 +83,22 @@ object JahanApi {
     val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private lateinit var context: Context
     private val lock = Mutex()
-    private var session: JahanSession? = null
+    @Volatile private var session: JahanSession? = null
+    private val persistenceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var initialization: Deferred<Unit>? = null
     val sessionStatus = MutableStateFlow(0)
     private val http = HttpClient(OkHttp) {
         followRedirects = false
         engine { config { connectTimeout(8, TimeUnit.SECONDS); callTimeout(15, TimeUnit.SECONDS) } }
     }
-    fun initialize(value: Context) {
+    @Synchronized fun initialize(value: Context) {
         if (::context.isInitialized) return
         context = value.applicationContext
-        session = runCatching { readSecret("session")?.let { json.decodeFromString<JahanSession>(it) } }.getOrNull()
+        // Keystore access and disk reads must not block Activity.onCreate.
+        initialization = persistenceScope.async {
+            session = runCatching { readSecret("session")?.let { json.decodeFromString<JahanSession>(it) } }.getOrNull()
+            sessionStatus.value++
+        }
     }
     private fun key(): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -116,9 +128,12 @@ object JahanApi {
     fun currentUserOrNull() = session?.user
     fun currentAccessTokenOrNull() = session?.accessToken
     val mfaActive get() = session?.aal == "aal2"
-    suspend fun awaitInitialization() = Unit
-    fun clearSession() { session = null; storeSecret("session", null); sessionStatus.value++ }
-    private fun save(result: JahanResult) {
+    suspend fun awaitInitialization() { initialization?.await() }
+    suspend fun clearSession() = withContext(Dispatchers.IO) {
+        awaitInitialization()
+        session = null; storeSecret("session", null); sessionStatus.value++
+    }
+    private suspend fun save(result: JahanResult) = withContext(Dispatchers.IO) {
         val fresh = result.decodeAs<JahanSession>()
         val stored = fresh.copy(expiresAt = System.currentTimeMillis() + fresh.expiresIn * 1000L)
         storeSecret("session", json.encodeToString(JahanSession.serializer(), stored)); session = stored; sessionStatus.value++
@@ -133,6 +148,7 @@ object JahanApi {
     }
     suspend fun request(method: HttpMethod, path: String, payload: JsonObject? = null, authenticated: Boolean = true): JahanResult {
         require(path.startsWith("/api/") && !path.contains(".."))
+        awaitInitialization()
         val bearer = if (authenticated) validToken() else null
         val response = http.request(JahanConfig.url.trimEnd('/') + path) {
             this.method = method
@@ -179,6 +195,23 @@ object JahanApi {
             header(HttpHeaders.Authorization, "Bearer ${validToken()}"); contentType(ContentType.parse(mime)); setBody(bytes)
         }
         check(response.status.value in 200..299) { "File upload failed" }
+    }
+    suspend fun uploadRegistrationImage(intake: RegistrationIntake,kind: String,bytes: ByteArray,mime: String): RegistrationImage {
+        require(kind in setOf("document","selfie") && bytes.size in 1..1_572_864 && JahanConfig.isConfigured)
+        val response=http.post(JahanConfig.url.trimEnd('/')+"/api/auth/registration-intake/"+intake.id+"/"+kind) {
+            header(HttpHeaders.Authorization,"Bearer "+intake.token)
+            contentType(ContentType.parse(mime));setBody(bytes)
+        }
+        check(response.status.value in 200..299) { "بارگذاری تصویر تأیید نشد؛ اتصال و حجم فایل را بررسی کنید." }
+        return JahanResult(response.bodyAsText()).decodeAs()
+    }
+    suspend fun downloadRegistrationImage(id: String,kind: String): ByteArray {
+        require(id.matches(Regex("[0-9a-fA-F-]{36}")) && kind in setOf("document","selfie"))
+        val response=http.get(JahanConfig.url.trimEnd('/')+"/api/manager/registrations/"+id+"/documents/"+kind) {
+            header(HttpHeaders.Authorization,"Bearer "+validToken())
+        }
+        check(response.status.value in 200..299) { "تصویر خصوصی دریافت نشد." }
+        return response.body()
     }
     fun pendingHawala(): JsonObject? = currentUserOrNull()?.id?.let { user ->
         readSecret("hawala-" + user)?.let { json.parseToJsonElement(it).jsonObject }

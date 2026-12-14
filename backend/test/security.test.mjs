@@ -49,15 +49,18 @@ test('removed OAuth callback is unavailable; read-only target rejects invitation
   const result=await app.request('/api/assistance',{method:'POST',body:'{"action":"redeem","code":"x","password":"x"}',headers:{'content-type':'application/json'}});
   assert.equal(result.status,503);
 });
-test('registration queues encrypted ID and bcrypt without creating an account; managers require authentication',async()=>{
+test('registration rejects obsolete number-only clients and incomplete photo requests; managers require authentication',async()=>{
   const data=[];const db={pool:{query:async(sql,args)=>{assert.match(sql,/^INSERT INTO jahannet_native.registrations/);data.push(args);return {rows:[]}}}};
   const key=process.env.JAHANNET_ID_KEY;process.env.JAHANNET_ID_KEY='ab'.repeat(32);
   try {
     const app=createApp(db,{writeAuthority:true});
     const input={name:'Test Applicant',phone:'0701234567',nationalId:'123456789',province:'',password:'synthetic-only-12',confirmation:'synthetic-only-12'};
     const send=b=>app.request('/api/auth/register',{method:'POST',body:JSON.stringify(b)});
-    assert.equal((await send({...input,confirmation:'different'})).status,400);
-    assert.equal((await send(input)).status,202);assert.equal(data.length,1);assert.equal(data[0][2],'+93701234567');assert(!data[0][3].includes(Buffer.from(input.nationalId)));assert(await bcrypt.compare(input.password,data[0][5]));
+    assert.equal((await send(input)).status,426);
+    const {nationalId,...photos}=input;
+    assert.equal((await send({...photos,confirmation:'different'})).status,400);
+    assert.equal((await send(photos)).status,400);
+    assert.equal(data.length,0,'incomplete or obsolete requests must not create registrations or accounts');
     assert.equal((await app.request('/api/manager/registrations')).status,401);
     assert.equal((await createApp(db,{writeAuthority:false}).request('/api/auth/register',{method:'POST',body:JSON.stringify(input)})).status,503);
   } finally {if(key===undefined)delete process.env.JAHANNET_ID_KEY;else process.env.JAHANNET_ID_KEY=key}

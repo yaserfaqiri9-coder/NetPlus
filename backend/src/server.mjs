@@ -10,6 +10,7 @@ const app=createApp(db,{
   writeAuthority:process.env.WRITE_AUTHORITY==='jahannet',
   managerPasskeys:process.env.JAHANNET_MANAGER_PASSKEYS==='enabled',
   filesRoot:'/var/lib/jahannet/files',
+  revision:process.env.JAHANNET_RELEASE_SHA,
 });
 const server=serve({fetch:app.fetch,hostname:'127.0.0.1',port:Number(process.env.PORT||18185)});
 server.maxConnections=64;server.requestTimeout=15000;server.headersTimeout=10000;server.keepAliveTimeout=5000;

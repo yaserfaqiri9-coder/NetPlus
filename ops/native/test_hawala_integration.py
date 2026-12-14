@@ -6,7 +6,7 @@ root=Path(__file__).resolve().parents[2]
 browser_mode='--serve-api' in sys.argv
 archive=root/'build/safety/hawala-integration.tar.gz'
 with tarfile.open(archive,'w:gz') as tar:
- for p in [*sorted((root/'backend/src').glob('*.mjs')),root/'backend/test/hawala.integration.mjs',root/'backend/sql/20261213-hawala.sql']:
+ for p in [*sorted((root/'backend/src').glob('*.mjs')),*sorted((root/'backend/test').glob('*.integration.mjs')),root/'backend/sql/20261213-hawala.sql',root/'backend/sql/20261213-registration-photos.sql',root/'backend/sql/manager-passkeys.sql',root/'backend/sql/20261214-wallet-retry.sql',root/'backend/sql/recovery-existing-rollback.sql']:
   tar.add(p,arcname=p.relative_to(root/'backend').as_posix(),recursive=False)
 remote_archive='/home/codexdeploy/hawala-integration.tar.gz'
 with archive.open('rb') as f:
@@ -30,9 +30,10 @@ try:
  created=True
  with backup.open('rb') as f:
   subprocess.run(['sudo','-n','-u','postgres','pg_restore','--schema-only','--exit-on-error','-d',db],stdin=f,check=True)
- sql="SET jahannet.hawala_migration='reviewed';\\n"+(stage/'sql/20261213-hawala.sql').read_text()
+ sql=(stage/'sql/manager-passkeys.sql').read_text()+"\\nSET jahannet.hawala_migration='reviewed';\\n"+(stage/'sql/20261213-hawala.sql').read_text()+"\\n"+(stage/'sql/20261213-registration-photos.sql').read_text()+"\\nSET jahannet.financial_migration='reviewed';\\n"+(stage/'sql/20261214-wallet-retry.sql').read_text()
  subprocess.run(['sudo','-n','-u','postgres','psql','-Xq','-v','ON_ERROR_STOP=1','-d',db],input=sql,text=True,check=True)
  subprocess.run(['sudo','-n','-u','postgres','env','JAHAN_HAWALA_SYNTHETIC_LAB='+db,'node',str(stage/'test/hawala.integration.mjs')],check=True,timeout=210)
+ subprocess.run(['sudo','-n','-u','postgres','psql','-Xq','-v','ON_ERROR_STOP=1','-d',db,'-f',str(stage/'sql/recovery-existing-rollback.sql')],check=True)
 finally:
  if created: subprocess.run(['sudo','-n','-u','postgres','dropdb','--if-exists',db],check=True)
  shutil.rmtree(stage)

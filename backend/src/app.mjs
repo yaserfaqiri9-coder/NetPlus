@@ -55,6 +55,7 @@ export function createApp(db, config) {
     const u=(await client.query('SELECT id,email,phone,raw_app_meta_data FROM auth.users WHERE id=$1',[userId])).rows[0];
     return {access_token:access,refresh_token:refresh,expires_in:900,user:{id:u.id,email:u.email,phone:u.phone,app_metadata:u.raw_app_meta_data},aal,session_id:id};
   }
+  app.get('/api/version', c => json(c,{version:'2.4.0',revision:/^[0-9a-f]{40}$/.test(config.revision??'')?config.revision:null}));
   app.get('/health', async c => {
     await db.pool.query('SELECT 1'); return json(c,{status:'ok',architecture:'postgresql-node-hono',write_authority:config.writeAuthority===true});
   });
@@ -105,7 +106,7 @@ export function createApp(db, config) {
     return c.body(Readable.toWeb(fd.createReadStream()));
   });
   app.get('/api/storefront',async c=>json(c,(await db.pool.query('SELECT * FROM jahannet_native.guest_catalog ORDER BY kind,sort_order,id')).rows));
-  registerRequests(app,db,{body,writes});
+  registerRequests(app,db,{body,writes,config});
   publicAssistance(app,db,{body,writes,config});
   app.use('/api/*',async(c,next) => {
     const auth=c.req.header('authorization')||''; assert(/^Bearer [A-Za-z0-9_-]{43}$/.test(auth),401,'authentication_required');
@@ -130,7 +131,7 @@ export function createApp(db, config) {
     assert(live,401,'session_revoked'); c.set('claims',claims); await next();
   });
   if(config.managerPasskeys) managerPasskeys(app,db,{body,writes,sessionResponse});
-  reviewRequests(app,db,{body,writes,manager,withUser});
+  reviewRequests(app,db,{body,writes,manager,withUser,config});
   managerAssistance(app,db,{body,writes,config,withUser,manager});
   hawalaRoutes(app,db,{body,writes,config,withUser,manager});
   app.post('/api/auth/logout',async c => {

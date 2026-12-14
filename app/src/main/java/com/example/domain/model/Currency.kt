@@ -39,7 +39,7 @@ enum class Currency(
  * Never uses Float/Double and never displays cents or abstract tokens.
  */
 fun formatCurrencyAmount(amountMinor: Long, currency: Currency, includePlusSign: Boolean = false): String {
-    val absValue = kotlin.math.abs(amountMinor)
+    val absValue = java.math.BigInteger.valueOf(amountMinor).abs()
     val signPrefix = when {
         amountMinor < 0 -> "-"
         includePlusSign && amountMinor > 0 -> "+"
@@ -49,9 +49,10 @@ fun formatCurrencyAmount(amountMinor: Long, currency: Currency, includePlusSign:
     val numericPart = when (currency) {
         Currency.AFN, Currency.TOMAN -> nf.format(absValue)
         Currency.USD -> {
-            val whole = absValue / 100L
-            val remainder = absValue % 100L
-            if (remainder == 0L) {
+            val parts = absValue.divideAndRemainder(java.math.BigInteger.valueOf(100L))
+            val whole = parts[0]
+            val remainder = parts[1]
+            if (remainder.signum() == 0) {
                 nf.format(whole)
             } else {
                 val remStr = remainder.toString().padStart(2, '0')

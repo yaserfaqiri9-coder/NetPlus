@@ -150,102 +150,8 @@ fun GuestStore(load:suspend ()->String={guestRequest("storefront")},back:(()->Un
         pending?.let { id -> NativeReferenceModal({pending=null}) { LoginPrompt({pending=null}) {pending=null;login(id)} } }
     }
 }
-@Composable fun CustomerApplication(back:()->Unit){
-    val labels=listOf("نام و تخلص","شماره موبایل","شماره تذکره","ولایت (اختیاری)","رمز عبور","تأیید رمز عبور")
-    val fields= remember { mutableStateListOf("","","","","","") }
-    val scope= rememberCoroutineScope();var busy by remember { mutableStateOf(false) };var notice by remember { mutableStateOf("") }
-    ReferenceFrame(Modifier.safeDrawingPadding()) {
-        Column {
-            ReferenceTop("ثبت نام", back, null)
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.ru),verticalArrangement=Arrangement.spacedBy(16.ru)) {
-                labels.forEachIndexed { i, label ->
-                    Entry(fields[i], { fields[i]=it }, label, secret=i>=4)
-                }
-                Label("رمز عبور حداقل ۱۲ نویسه باشد.",size=14)
-                if(notice.isNotBlank()) Label(notice)
-                Action("ارسال درخواست",if(busy)null else ({
-                    if(fields[4]!=fields[5]) notice="رمزها یکسان نیستند."
-                    else if(fields[0].trim().length<3 || com.example.domain.model.AfghanPhoneUtils.tryNormalizeToE164(fields[1])==null || fields[2].count(Char::isDigit)<5 || fields[4].length<12) notice="نام، شمارهٔ معتبر افغانستان، شمارهٔ تذکره و رمز حداقل ۱۲ نویسه را بررسی کنید."
-                    else {
-                        fields[1]=com.example.domain.model.AfghanPhoneUtils.normalizeToE164(fields[1]);busy=true
-                        scope.launch {
-                            try {
-                                val body=JSONObject()
-                                listOf("name","phone","nationalId","province","password","confirmation").forEachIndexed { i,key -> body.put(key,fields[i]) }
-                                notice=JSONObject(guestRequest("auth/register",body)).getString("message")
-                                fields.indices.forEach { fields[it]="" }
-                            } catch(e:Exception){notice="درخواست ارسال نشد. مشخصات و اتصال اینترنت را بررسی کنید."}
-                            finally{busy=false}
-                        }
-                    }
-                }),Modifier.fillMaxWidth())
-            }
-        }
-    }
-}
-
-@Composable fun RegistrationReview() {
-    val scope = rememberCoroutineScope()
-    var requests by remember { mutableStateOf(emptyList<JSONObject>()) }
-    var selected by remember { mutableStateOf<JSONObject?>(null) }
-    var document by remember { mutableStateOf("") }
-    var verified by remember { mutableStateOf(false) }
-    var reason by remember { mutableStateOf("") }
-    var message by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    var refresh by remember { mutableIntStateOf(0) }
-    LaunchedEffect(refresh) {
-        try {
-            val rows = JSONArray(JahanApi.request(HttpMethod.Get,"/api/manager/registrations").data)
-            requests = (0 until rows.length()).map(rows::getJSONObject)
-        } catch (e: Exception) { message = "دریافت فهرست ممکن نشد؛ تازه‌سازی کنید." }
-    }
-    Column(Modifier.fillMaxWidth().padding(12.dp)) {
-        Text("درخواست‌های ثبت‌نام")
-        TextButton(onClick={refresh++}) { Text("تازه‌سازی درخواست‌ها") }
-        if(requests.isEmpty()) Text("درخواستی برای بررسی در فهرست نیست.")
-        Text(message)
-        requests.forEach { row ->
-            TextButton(enabled=!busy,onClick={
-                busy=true
-                scope.launch {
-                    try {
-                        val response=JahanApi.request(HttpMethod.Post,"/api/manager/registrations/"+row.getString("id"),buildJsonObject{put("action","inspect")})
-                        document=JSONObject(response.data).getString("nationalId")
-                        verified=false;reason="";message="";selected=row
-                    } catch(e:Exception){ message="بازکردن درخواست ممکن نشد.";refresh++ }
-                    finally {busy=false}
-                }
-            }) {Text(row.getString("name")+" · "+row.getString("phone"))}
-        }
-        DirectCustomerCreation()
-    }
-    selected?.let { row ->
-        fun decide(action:String) {
-            if(busy)return
-            busy=true
-            scope.launch {
-                try {
-                    val response=JahanApi.request(HttpMethod.Post,"/api/manager/registrations/"+row.getString("id"),buildJsonObject{
-                        put("action",action);put("phoneVerified",verified);put("identityVerified",verified)
-                        put("verifiedPhone",row.getString("phone"));put("reason",reason.trim())
-                    })
-                    check(JSONObject(response.data).getBoolean("ok"))
-                    message="تصمیم ثبت شد.";selected=null;document="";refresh++
-                } catch(e:Exception){message="نتیجه تأیید نشد. درخواست را تازه کنید یا همان تصمیم را دوباره بفرستید."}
-                finally {busy=false}
-            }
-        }
-        AlertDialog(onDismissRequest={if(!busy){selected=null;document=""}},title={Text(row.getString("name"))},
-            text={Column(Modifier.verticalScroll(rememberScrollState())){
-                Text("شماره: "+row.getString("phone"));Text("تذکره: "+document)
-                Row{Checkbox(verified,{verified=it});Text("هویت و مالکیت این شماره را بررسی کردم.")}
-                OutlinedTextField(reason,{reason=it.take(300)},label={Text("دلیل رد، در صورت رد درخواست")})
-                Text(message)
-            }},confirmButton={TextButton(enabled=verified&&!busy,onClick={decide("approve")}){Text("تأیید حساب")}},
-            dismissButton={TextButton(enabled=reason.isNotBlank()&&!busy,onClick={decide("reject")}){Text("رد درخواست")}})
-    }
-}
+@Composable fun CustomerApplication(back:()->Unit) { PhotoCustomerApplication(back) }
+@Composable fun RegistrationReview() { PhotoRegistrationReview() }
 
 @Composable fun LegacyPhoneRecovery(customerId:String){
  var open by remember(customerId){mutableStateOf(false)};var phone by remember(customerId){mutableStateOf("")};var confirmed by remember(customerId){mutableStateOf(false)};var result by remember(customerId){mutableStateOf("")};val scope=rememberCoroutineScope()
@@ -253,7 +159,7 @@ fun GuestStore(load:suspend ()->String={guestRequest("storefront")},back:(()->Un
  if(open)AlertDialog(onDismissRequest={open=false;result=""},title={Text("بازیابی همین حساب")},text={Column(Modifier.verticalScroll(rememberScrollState())){OutlinedTextField(phone,{phone=it},label={Text("شماره به شکل +937…")});Row{Checkbox(confirmed,{confirmed=it});Text("هویت این مشتری و مالکیت شماره را بررسی کردم.")};Text(result)}},confirmButton={TextButton(enabled=confirmed&&result.isEmpty(),onClick={scope.launch{runCatching{JahanApi.request(HttpMethod.Post,"/api/assistance",buildJsonObject{put("action","recover_legacy_customer");put("targetUserId",customerId);put("phone",phone);put("identityVerified",true);put("phoneOwnershipVerified",true)})}.onSuccess{result="کد خصوصی تعیین رمز، معتبر تا ۱۵ دقیقه: "+JSONObject(it.data).getString("code")}.onFailure{result="صدور کد ممکن نشد."}}}){Text("صدور کد بازیابی")}},dismissButton={TextButton(onClick={open=false;result=""}){Text("بستن")}})
 }
 
-@Composable private fun DirectCustomerCreation(){
+@Composable internal fun DirectCustomerCreation(){
  var visible by remember{mutableStateOf(false)};val scope=rememberCoroutineScope()
  TextButton(onClick={visible=true}){Text("ایجاد مستقیم حساب مشتری")}
  if(!visible)return

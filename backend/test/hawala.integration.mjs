@@ -11,6 +11,8 @@ import {randomUUID,randomBytes} from 'node:crypto';
 import {database} from '../src/db.mjs';
 import {createApp} from '../src/app.mjs';
 import {digest} from '../src/security.mjs';
+import {identityChecks} from './identity.integration.mjs';
+import {financeChecks} from './finance.integration.mjs';
 const target='jahan_hawala_api_20261213';
 assert.equal(process.env.JAHAN_HAWALA_SYNTHETIC_LAB,target);
 const admin=new pg.Pool({host:'/var/run/postgresql',database:target,user:'postgres',max:2});
@@ -18,6 +20,7 @@ assert.equal((await admin.query('select current_database() name')).rows[0].name,
 assert.equal(Number((await admin.query('select count(*) n from auth.users')).rows[0].n),0,'lab must start empty');
 const db=database('postgresql://postgres@localhost/'+target+'?host=%2Fvar%2Frun%2Fpostgresql&options=-c%20role%3Djahannet_api');
 const filesRoot=await mkdtemp(join(tmpdir(),'jahan-hawala-integration-'));
+if(process.env.JAHAN_HAWALA_BROWSER_LAB==='synthetic-only')process.env.JAHANNET_ID_KEY=randomBytes(32).toString('hex');
 const app=createApp(db,{writeAuthority:true,filesRoot,managerPasskeys:false});
 const actors={};
 let tests=0;
@@ -97,6 +100,8 @@ try{
  assert.equal(ownerOnly.length,1);assert.equal(ownerOnly[0].id,actors.one.id);
  assert.equal((await request('one','data/wallets?q=test')).status,400);
  passed('null revision denied at SQL boundary and generic search retains RLS');
+ await identityChecks({app,admin,actors,request,ok,filesRoot,passed});
+ await financeChecks({admin,actors,db,passed});
  await admin.query("UPDATE jahannet_native.sessions SET aal='aal1',amr='[{\"method\":\"password\"}]' WHERE id=$1",[actors.manager.sid]);
  assert.equal((await request('manager','manager/hawala/report')).status,403);
  assert.equal((await request('manager','manager/hawala/'+id,{status:'approved',revision:5,note:'',reason:''})).status,403);

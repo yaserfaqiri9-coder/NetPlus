@@ -37,7 +37,9 @@ internal fun ManagerPasskeyScreen(firstLogin: Boolean, onExit: () -> Unit) {
             OutlinedTextField(confirmation, { confirmation = it }, label = { Text("تکرار رمز شخصی") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
         }
         if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
-        Button(enabled = !busy, onClick = {
+        if (android.os.Build.VERSION.SDK_INT < 28) Text("تأیید کلید مدیر به Android 9 یا جدیدتر نیاز دارد؛ از مرورگر دستگاه دارای کلید استفاده کنید.")
+        Button(enabled = !busy && android.os.Build.VERSION.SDK_INT >= 28, onClick = {
+            if (android.os.Build.VERSION.SDK_INT < 28) return@Button
             if (firstLogin && (current.isBlank() || personal == current || personal.length < 12 || personal != confirmation)) {
                 error = "رمز شخصی باید تازه، حداقل ۱۲ نویسه و با تکرار آن یکسان باشد."
                 return@Button
@@ -64,6 +66,8 @@ internal fun ManagerPasskeyScreen(firstLogin: Boolean, onExit: () -> Unit) {
                     JahanApi.completePasskey(JahanApi.json.parseToJsonElement(result.authenticationResponseJson).jsonObject)
                 } catch (e: CancellationException) {
                     throw e
+                } catch (_: androidx.credentials.exceptions.NoCredentialException) {
+                    error = "کلید جهان‌نت در این دستگاه پیدا نشد؛ از دستگاه دارای همان کلید استفاده کنید."
                 } catch (_: Exception) {
                     error = "تأیید کامل نشد. قفل دستگاه، کلید ورود و اتصال به جهان‌نت را بررسی کنید."
                 } finally { busy = false }

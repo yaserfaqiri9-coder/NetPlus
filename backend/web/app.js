@@ -16,16 +16,18 @@ function display(id) {
   byId(id).querySelector('h1').focus();
 }
 function closeDetail() {
+  window.clearRegistrationReviews?.();
   selected = null;
   byId('detail').hidden = true;
   ['detail-name','detail-phone','detail-id'].forEach(id => { byId(id).textContent = ''; });
   byId('approve-form').reset();
+  byId('detail-evidence').replaceChildren();
   byId('reject-form').reset();
   byId('detail').querySelector('details').open = false;
 }
 function reset() {
   window.clearPortal?.(); session = null; profile = null; nextAssertion = null; refreshPromise = null;
-  closeDetail();
+  closeDetail(); window.registrationIdentity?.clear();
   document.querySelectorAll('form').forEach(form => form.reset());
   byId('queue').replaceChildren(); byId('amount').textContent = ''; byId('customer-name').textContent = '';
   display('login');
@@ -42,6 +44,10 @@ const descriptions = {
   passkey_challenge_expired:'مهلت تأیید تمام شد. دوباره تلاش کنید.',
   passkey_verification_failed:'کلید دستگاه تأیید نشد.', passkey_mismatch:'کلید انتخاب‌شده برای این حساب نیست.',
   passkey_enrollment_unavailable:'ثبت کلید برای این حساب در دسترس نیست.', session_expired:'نشست پایان یافته است. دوباره وارد شوید.',
+  identity_photos_required:'تصویر تذکره و سلفی برای ثبت‌نام لازم است.', update_required:'برای ثبت‌نام، نسخه تازه اپلیکیشن را دریافت کنید.',
+  intake_expired:'مهلت ارسال تصاویر پایان یافته است. تصاویر را دوباره انتخاب و درخواست تازه بسازید.',
+  registration_already_exists:'برای این شماره قبلاً حساب یا درخواست ثبت شده است. وضعیت ورود را بررسی کنید.',
+  evidence_review_required:'پیش از تأیید، هر دو تصویر را باز و بررسی کنید.',
   already_reviewed:'این درخواست قبلاً بررسی شده است.', rate_limit:'درخواست‌های زیادی ارسال شد. کمی بعد دوباره تلاش کنید.'
 };
 async function request(path, data, bearer, options = {}) {
@@ -104,7 +110,9 @@ function submit(id, work) {
   byId(id).addEventListener('submit', event => { event.preventDefault(); const f=event.currentTarget; action(()=>work(f,Object.fromEntries(new FormData(f)))); });
 }
 document.querySelectorAll('[data-page]').forEach(b => b.onclick = () => {
-  byId('login-form').reset(); byId('register-form').reset(); tell(); display(b.dataset.page);
+  byId('login-form').reset();
+  if(!window.registrationIdentity?.hasPending()){byId('register-form').reset();window.registrationIdentity?.clear();}
+  tell(); display(b.dataset.page);
 });
 async function signedOut() {
   try { if (session) await auth('auth/logout',{}); } finally { reset(); }
@@ -113,10 +121,8 @@ byId('logout').onclick = () => action(signedOut);
 window.addEventListener('pageshow', event => { if (event.persisted) reset(); });
 
 submit('register-form', async (form, data) => {
-  data.phone = phone(data.phone);
-  if (!/^\+937\d{8}$/.test(data.phone)) throw new Error('شمارهٔ موبایل افغانستان را کامل وارد کنید.');
-  if (data.password !== data.confirmation) throw new Error('رمز و تکرار آن یکسان نیستند.');
-  await request('auth/register',data); form.reset(); display('login'); tell('درخواست ارسال شد. پس از تأیید مدیر با شماره و رمز خود وارد شوید.');
+  if(!window.registrationIdentity)throw new Error('آماده‌سازی فورم کامل نشده است. دوباره تلاش کنید.');
+  await window.registrationIdentity.submit(form,data);
 });
 submit('login-form', async (form, data) => {
   data.login = phone(data.login);
@@ -223,13 +229,16 @@ async function list() {
 async function inspect(row){
   closeDetail();
   const data=await auth('manager/registrations/'+encodeURIComponent(row.id),{action:'inspect'});
-  if(typeof data.nationalId!=='string')throw new Error('درخواست دیگر برای بررسی در دسترس نیست.');
-  selected=row; byId('detail-name').textContent=row.name;byId('detail-phone').textContent=row.phone;byId('detail-id').textContent=data.nationalId;
+  if(!window.registrationEvidence)throw new Error('آماده‌سازی بررسی تصاویر کامل نشده است. دوباره تلاش کنید.');
+  const evidence=await window.registrationEvidence(row.id,data);
+  selected={...row,identityMethod:data.identityMethod,evidence};byId('detail-name').textContent=row.name;byId('detail-phone').textContent=row.phone;
+  byId('detail-id').textContent=data.identityMethod==='photos'?'تصویر تذکره و سلفی خصوصی':String(data.nationalId||'—');
+  byId('detail-evidence').append(evidence.element);
   byId('detail').hidden=false;byId('detail').scrollIntoView({block:'start'});
 }
 submit('approve-form',async(form,data)=>{
   if(!selected || !data.identity || !data.phone)throw new Error('تأیید هویت و مالکیت شماره لازم است.');
-  await auth('manager/registrations/'+encodeURIComponent(selected.id),{action:'approve',identityVerified:true,phoneVerified:true,verifiedPhone:selected.phone});
+  await auth('manager/registrations/'+encodeURIComponent(selected.id),{action:'approve',identityVerified:true,phoneVerified:true,verifiedPhone:selected.phone,...selected.evidence.approvalFields()});
   await list();tell('ثبت‌نام تأیید شد. مشتری اکنون می‌تواند وارد شود.');
 });
 submit('reject-form',async(form,data)=>{

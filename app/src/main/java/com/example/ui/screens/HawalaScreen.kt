@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Send
+import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -282,7 +282,7 @@ internal fun HawalaForm(user: UserProfile,receiptName: String?,bytes: ByteArray?
             "recipient_phone" to rp,"destination_country" to country.trim(),"destination_city" to city.trim(),
             "amount" to amount,"currency" to currency,"description" to description).mapValues{JsonPrimitive(it.value)}) }
     },enabled=enabled,modifier=Modifier.fillMaxWidth()){
-        Icon(Icons.Outlined.Send,null);Spacer(Modifier.width(8.dp));HawalaText("ارسال درخواست حواله")
+        Icon(Icons.AutoMirrored.Outlined.Send,null);Spacer(Modifier.width(8.dp));HawalaText("ارسال درخواست حواله")
     }
 }
 @Composable

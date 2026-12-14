@@ -8,6 +8,7 @@
   <title>جهان‌نت | ورود به حساب</title>
   <link rel="icon" href="/brand.png"><link rel="stylesheet" href="/app.css">
   <script src="/app.js" defer></script>
+  <script type="module" src="/identity.js"></script>
   <script type="module" src="/portal.js"></script>
 </head>
 <body>
@@ -26,12 +27,29 @@
     <section id="register" class="sheet" hidden>
       <div class="heading"><h1 tabindex="-1">ثبت‌نام مشتری</h1><p>پس از بررسی مشخصات و تأیید مدیر، می‌توانید وارد حساب شوید.</p></div>
       <form id="register-form">
+        <fieldset id="registration-details">
         <label>نام و نام خانوادگی<input name="name" autocomplete="name" minlength="3" maxlength="100" required></label>
         <div class="pair"><label>شمارهٔ موبایل<input name="phone" type="tel" autocomplete="tel" dir="ltr" placeholder="07…" required maxlength="14"></label><label>ولایت (اختیاری)<input name="province" autocomplete="address-level1" maxlength="60"></label></div>
-        <label>شمارهٔ تذکره<input name="nationalId" dir="ltr" minlength="5" maxlength="32" required></label>
+        <div class="identity-picker">
+          <label for="registration-document">تصویر تذکره</label>
+          <input id="registration-document" class="visually-hidden" type="file" accept="image/jpeg,image/png,image/webp" required>
+          <label id="registration-document-select" class="file-select" for="registration-document">انتخاب تصویر تذکره</label>
+          <div id="registration-document-preview" class="identity-preview" hidden></div>
+          <button id="registration-document-remove" class="link" type="button" hidden>حذف تصویر تذکره</button>
+        </div>
+        <div class="identity-picker">
+          <label for="registration-selfie">گرفتن عکس سلفی</label>
+          <input id="registration-selfie" class="visually-hidden" type="file" accept="image/jpeg,image/png,image/webp" capture="user" required>
+          <label id="registration-selfie-select" class="file-select" for="registration-selfie">گرفتن یا انتخاب سلفی</label>
+          <div id="registration-selfie-preview" class="identity-preview" hidden></div>
+          <button id="registration-selfie-remove" class="link" type="button" hidden>حذف سلفی</button>
+        </div>
+        <p class="muted identity-help">تصویر واضح تذکره و سلفی تازه شما فقط برای بررسی دستی مدیر استفاده می‌شوند.</p>
         <label>رمز عبور (حداقل 12 نویسه)<input name="password" type="password" autocomplete="new-password" minlength="12" required></label>
         <label>تکرار رمز عبور<input name="confirmation" type="password" autocomplete="new-password" minlength="12" required></label>
-        <button class="primary">ارسال درخواست</button>
+        </fieldset>
+        <p id="registration-progress" class="muted" role="status" aria-live="polite" hidden></p>
+        <button id="registration-submit" class="primary">ارسال درخواست</button>
       </form>
       <div class="footline"><button class="link" data-page="login">بازگشت به ورود</button></div>
     </section>
@@ -55,7 +73,8 @@
       <div class="heading bar"><div><h1 tabindex="-1">درخواست‌های ثبت‌نام</h1><p>درخواست‌های در انتظار بررسی مدیر</p></div><button id="reload" class="quiet">به‌روزرسانی</button></div>
       <div id="queue"></div>
       <article id="detail" hidden><div class="bar"><h2>بررسی درخواست</h2><button id="close-detail" class="link">بستن</button></div>
-        <dl><dt>نام مشتری</dt><dd id="detail-name"></dd><dt>شمارهٔ موبایل</dt><dd id="detail-phone" dir="ltr"></dd><dt>شمارهٔ تذکره</dt><dd id="detail-id" dir="ltr"></dd></dl>
+        <dl><dt>نام مشتری</dt><dd id="detail-name"></dd><dt>شمارهٔ موبایل</dt><dd id="detail-phone" dir="ltr"></dd><dt id="detail-identity-label">مدرک هویت</dt><dd id="detail-id" dir="ltr"></dd></dl>
+        <div id="detail-evidence"></div>
         <form id="approve-form"><label class="check"><input name="identity" type="checkbox" required>هویت متقاضی را با مدرک او تطبیق دادم.</label>
           <label class="check"><input name="phone" type="checkbox" required>مالکیت شمارهٔ نمایش‌داده‌شده را بررسی کردم.</label>
           <button class="primary">تأیید ثبت‌نام</button>

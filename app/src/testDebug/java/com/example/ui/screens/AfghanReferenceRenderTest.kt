@@ -93,7 +93,7 @@ class AfghanReferenceRenderTest {
         compose.onNodeWithText("مشاهده محصولات").performClick()
         compose.onNodeWithText("اینترنت").performClick()
         compose.onNodeWithText("تایید خرید").performClick()
-        compose.onNodeWithText("۴ جی بی انترنت هفته وار 🌍").performClick()
+        compose.onNodeWithText("4 جی بی انترنت هفته وار 🌍").performClick()
         compose.onNodeWithText("خیر").performClick()
         compose.onAllNodesWithText("قیمت فروش").onFirst().assertExists()
     }
