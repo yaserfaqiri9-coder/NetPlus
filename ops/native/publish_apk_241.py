@@ -5,7 +5,7 @@ from remote import SSH,run
 root=Path(__file__).resolve().parents[2]
 assert len(sys.argv)==2 and re.fullmatch('[0-9]{8,15}',sys.argv[1]),'Supply the successful exact-artifact upgrade run'
 upgrade_run=sys.argv[1]
-def api(path):return json.loads(subprocess.check_output(['gh','api','repos/alijoo00110011/netplus-release/'+path],text=True))
+def api(path):return json.loads(subprocess.check_output(['gh','api',('repos/alijoo00110011/netplus-release/'+path).rstrip('/')],text=True))
 assert api('')['private'] is True
 sign_jobs=api('actions/runs/49517597491/jobs')['jobs']
 assert next(x for x in sign_jobs if x['name']=='signed-apk')['conclusion']=='success'
