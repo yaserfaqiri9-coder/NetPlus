@@ -3,6 +3,8 @@ from pathlib import Path
 import subprocess,tarfile,hashlib,json,sys,re
 from remote import SSH,run
 root=Path(__file__).resolve().parents[2]
+assert sys.argv[1:] in ([],['--resume-reviewed-migrations'])
+resume=bool(sys.argv[1:])
 backup=json.loads((root/'build/recovery/backup-241.json').read_text())
 assert backup['result']=='pass' and backup['tables_verified']>=82 and backup['production_writes'] is False
 sha=subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip()
@@ -30,6 +32,7 @@ from pathlib import Path
 import subprocess,os,json,datetime,hashlib,tarfile,urllib.parse,re,time
 os.umask(0o077)
 sha=SOURCE_SHA
+resume=RESUME_REVIEWED
 backup=Path(BACKUP_PATH)
 expected_manifest=BACKUP_HASH
 archive=Path(REMOTE_ARCHIVE)
@@ -88,13 +91,19 @@ assert old.count(old_web_root)==1,'Active portal mapping differs from the review
 dropin=Path('/etc/systemd/system/jahannet-api.service.d/zz-v241-source.conf')
 assert not dropin.exists()
 schema=pg("SELECT json_build_array(to_regclass('jahannet_native.manager_code_grants') IS NOT NULL,to_regclass('public.profiles_recent_page') IS NOT NULL,to_regclass('storage.storage_upload_owner_fingerprint') IS NOT NULL)")
-assert json.loads(schema)==[False,False,False],'Migration state differs; stop'
+assert json.loads(schema)==([True,True,True] if resume else [False,False,False]),'Migration state differs; stop'
+if resume:
+ receipt=json.loads((backup/'migrations-241.json').read_text())
+ assert receipt['financial_before_after_equal'] is True and receipt['migrations']==MIGRATION_NAMES
+ prior=Path('/opt/netplus/releases')/('v241-'+receipt['revision'])/'backend/sql'
+ for name in MIGRATION_NAMES:
+  assert (prior/name).read_bytes()==(release/'backend/sql'/name).read_bytes(),'Reviewed migration bytes changed; stop'
 sql="BEGIN; SET LOCAL jahannet.manager_code_migration='reviewed'; SET LOCAL jahannet.performance_migration='reviewed'; SET LOCAL jahannet.upload_migration='reviewed';\n"
 for name in MIGRATION_NAMES:
  sql+=re.sub(r'(?m)^(?:BEGIN|COMMIT);[ \t]*$','',(release/'backend/sql'/name).read_text())+'\n'
-pg(sql+'COMMIT;')
+if not resume:pg(sql+'COMMIT;')
 assert finances()==before,'Financial change detected; activation stopped'
-(backup/'migrations-241.json').write_text(json.dumps({'revision':sha,'financial_before_after_equal':True,'migrations':MIGRATION_NAMES}))
+if not resume:(backup/'migrations-241.json').write_text(json.dumps({'revision':sha,'financial_before_after_equal':True,'migrations':MIGRATION_NAMES}))
 activated=False
 try:
  dropin.write_text('[Service]\nWorkingDirectory='+str(release/'backend')+'\nExecStart=\nExecStart=/usr/bin/node --max-old-space-size=128 '+str(release/'backend/src/server.mjs')+'\nEnvironment=JAHANNET_MANAGER_PASSKEYS=enabled\nEnvironment=JAHANNET_MANAGER_AUTH=totp-v1\nEnvironment=JAHANNET_RELEASE_SHA='+sha+'\n')
@@ -111,7 +120,12 @@ try:
  def public(path):return cmd(['curl','-fsS','--connect-timeout','5','--max-time','15','--resolve','netplus.novatechsoft.com:443:127.0.0.1','https://netplus.novatechsoft.com/'+path])
  assert json.loads(public('api/version'))==version
  for name in ('index.html','app.js','portal.js','manager-code.mjs','app.css'):
-  assert public(('' if name=='index.html' else name)+'?release='+sha)==(release/'backend/web'/name).read_bytes(),'Public asset mismatch'
+  for attempt in range(30):
+   try:
+    if public(('' if name=='index.html' else name)+'?release='+sha)==(release/'backend/web'/name).read_bytes():break
+   except Exception:pass
+   time.sleep(.5)
+  else:raise RuntimeError('Public asset mismatch: '+name)
  page=json.loads(public('api/storefront-page?kind=service'))
  assert isinstance(page['rows'],list) and len(page['rows'])<=50
  assert finances()==before
@@ -129,7 +143,7 @@ finally:
  archive.unlink(missing_ok=True)
 PY
 '''
-replacements={'SOURCE_SHA':sha,'BACKUP_PATH':backup['backup_directory'],'BACKUP_HASH':backup['manifest_sha256'],'REMOTE_ARCHIVE':remote_archive,'ARCHIVE_HASH':digest,'BASELINE_HASHES':baseline,'MIGRATION_NAMES':migrations}
+replacements={'SOURCE_SHA':sha,'BACKUP_PATH':backup['backup_directory'],'BACKUP_HASH':backup['manifest_sha256'],'REMOTE_ARCHIVE':remote_archive,'ARCHIVE_HASH':digest,'BASELINE_HASHES':baseline,'MIGRATION_NAMES':migrations,'RESUME_REVIEWED':resume}
 for key,value in replacements.items():script=script.replace(key,repr(value))
 try:
  result=run(script,capture=True,timeout=180)
