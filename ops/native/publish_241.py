@@ -83,8 +83,8 @@ for p in (release/'backend/src').glob('*.mjs'):cmd(['node','--check',str(p)])
 nginx=Path('/etc/nginx/sites-enabled/netplus.novatechsoft.com').resolve()
 old=nginx.read_text()
 assert old==(backup/'nginx-before.conf').read_text(),'Site configuration changed since backup'
-roots=re.findall(r'(?m)^\s*root\s+([^;]+);',old)
-assert len(roots)==1 and roots[0].startswith('/opt/netplus/')
+old_web_root=str(current/'web')
+assert old.count(old_web_root)==1,'Active portal mapping differs from the reviewed release'
 dropin=Path('/etc/systemd/system/jahannet-api.service.d/zz-v241-source.conf')
 assert not dropin.exists()
 schema=pg("SELECT json_build_array(to_regclass('jahannet_native.manager_code_grants') IS NOT NULL,to_regclass('public.profiles_recent_page') IS NOT NULL,to_regclass('storage.storage_upload_owner_fingerprint') IS NOT NULL)")
@@ -98,7 +98,7 @@ assert finances()==before,'Financial change detected; activation stopped'
 activated=False
 try:
  dropin.write_text('[Service]\nWorkingDirectory='+str(release/'backend')+'\nExecStart=\nExecStart=/usr/bin/node --max-old-space-size=128 '+str(release/'backend/src/server.mjs')+'\nEnvironment=JAHANNET_MANAGER_PASSKEYS=enabled\nEnvironment=JAHANNET_MANAGER_AUTH=totp-v1\nEnvironment=JAHANNET_RELEASE_SHA='+sha+'\n')
- nginx.write_text(old.replace(roots[0],str(release/'backend/web'),1))
+ nginx.write_text(old.replace(old_web_root,str(release/'backend/web'),1))
  cmd(['nginx','-t']);cmd(['systemctl','daemon-reload']);cmd(['systemctl','restart','jahannet-api.service'])
  for attempt in range(20):
   try:
@@ -116,7 +116,7 @@ try:
  assert isinstance(page['rows'],list) and len(page['rows'])<=50
  assert finances()==before
  audit_path=backup/'storage-readonly-241.json'
- cmd(['sudo','-n','-u','postgres','node',str(release/'backend/tools/storage-audit.mjs'),'--database',db,'--root','/var/lib/jahannet/files','--output',str(audit_path)])
+ cmd(['node',str(release/'backend/tools/storage-audit.mjs'),'--database',db,'--root','/var/lib/jahannet/files','--output',str(audit_path)])
  audit=json.loads(audit_path.read_text())['summary']
  assert audit['readOnly'] and audit['filesDeleted']==0
  activated=True
@@ -131,6 +131,11 @@ PY
 '''
 replacements={'SOURCE_SHA':sha,'BACKUP_PATH':backup['backup_directory'],'BACKUP_HASH':backup['manifest_sha256'],'REMOTE_ARCHIVE':remote_archive,'ARCHIVE_HASH':digest,'BASELINE_HASHES':baseline,'MIGRATION_NAMES':migrations}
 for key,value in replacements.items():script=script.replace(key,repr(value))
-result=run(script,capture=True,timeout=180)
+try:
+ result=run(script,capture=True,timeout=180)
+except subprocess.CalledProcessError as error:
+ (root/'build/recovery/publish-error.txt').write_bytes(error.stderr or b'')
+ print((error.stderr or b'').decode('utf-8',errors='replace')[-1800:])
+ raise SystemExit(error.returncode) from None
 (root/'build/recovery/activation-241.json').write_bytes(result.stdout)
 print(result.stdout.decode().strip())
