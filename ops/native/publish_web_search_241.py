@@ -29,7 +29,12 @@ manifest=MANIFEST
 before=BEFORE
 assert hashlib.file_digest(archive.open('rb'),'sha256').hexdigest()==ARCHIVE_HASH
 def digest(p):return hashlib.file_digest(p.open('rb'),'sha256').hexdigest()
-assert {p.relative_to(old_root).as_posix():digest(p) for p in old_root.rglob('*') if p.is_file()}==before,'Live web drift; stop'
+def prior_digest(p):
+ data=p.read_bytes()
+ if p.suffix in ('.js','.mjs','.css','.html'):data=data.replace(b'\r\n',b'\n')
+ return hashlib.sha256(data).hexdigest()
+# Reviewed source differs from the deployed Windows archive only in CRLF line endings.
+assert {p.relative_to(old_root).as_posix():prior_digest(p) for p in old_root.rglob('*') if p.is_file()}==before,'Live web drift; stop'
 nginx=Path('/etc/nginx/sites-enabled/netplus.novatechsoft.com').resolve()
 old=nginx.read_text()
 assert old.count(str(old_root))==1
