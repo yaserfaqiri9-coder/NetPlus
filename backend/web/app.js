@@ -9,11 +9,12 @@ async function showManagerCode(transfer=false){
  const epoch=++managerCodeEpoch,owner=session?.user.id;
  const current=()=>epoch===managerCodeEpoch&&session?.user.id===owner;
  byId('device-form').hidden=true;display('device');
- const module=await import('/manager-code.mjs');if(!current())return;
- await module.managerCodeView({host:byId('manager-code-panel'),auth,first:session.user.app_metadata?.owner_bootstrap===true,transfer,current,
+ const module=await import('/manager-secondary.mjs');if(!current())return;
+ await module.managerSecondaryView({host:byId('manager-code-panel'),auth,first:session.user.app_metadata?.owner_bootstrap===true,transfer,current,
   legacy:()=>{byId('manager-code-panel').replaceChildren();byId('device-form').hidden=false;},
-  complete:async result=>{if(result.aal!=='aal2'||result.user?.id!==owner)throw Error('تأیید نشست کامل نشد.');remember(result);await ensurePortal();await window.startPortal();}});
+  complete:async result=>{if(!verifiedManagerSession(result)||result.user?.id!==owner)throw Error('تأیید نشست کامل نشد.');remember(result);await ensurePortal();await window.startPortal();}});
 }
+function verifiedManagerSession(s){return s?.aal==='aal1'&&s.manager_auth_policy==='dual-static-password-v2'&&s.amr?.some(x=>x.method==='password')&&s.amr?.some(x=>x.method==='secondary_password')&&!s.amr?.some(x=>x.method==='oauth');}
 function ensurePortal(){return portalModule??=import('/portal.js').catch(e=>{portalModule=null;throw e;});}
 async function ensureIdentity(){await import('/identity.js');}
 byId('guest-store').onclick=()=>action(async()=>{await ensurePortal();await window.startGuestPortal();});
@@ -57,6 +58,12 @@ function digits(text) {
 }
 function phone(text) { return digits(text.trim()).replace(/^07/,'+937').replace(/^937/,'+937'); }
 const descriptions = {
+  secondary_password_format:'رمز امنیتی دوم باید حداقل 12 نویسه و حداکثر 72 بایت باشد.',
+  secondary_password_rejected:'رمز امنیتی دوم یا مشخصات فعلی پذیرفته نشد.',
+  independent_password_required:'رمز اصلی و رمز امنیتی دوم باید متفاوت و مستقل باشند.',
+  secondary_recovery_required:'مجوز خصوصی فعال‌سازی یا بازیابی معتبر لازم است.',
+  manager_policy_upgrade_required:'نسخه تازه جهان‌نت با روش دو رمز ثابت را نصب کنید.',
+  manager_policy_unavailable:'سیاست ورود جدید هنوز روی سرور آماده نیست.',
   invalid_credentials:'نام کاربری، شماره یا رمز عبور درست نیست.', initial_password_expired:'مهلت رمز موقت به پایان رسیده است.',
   personal_password_required:'رمز شخصی تازه و متفاوت از رمز اولیه وارد کنید.',
   credentials_rejected:'رمز اولیه پذیرفته نشد.', manager_mfa_required:'کد امنیتی رمزساز مدیر لازم است.',

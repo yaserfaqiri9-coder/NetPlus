@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="fa-AF" dir="rtl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>جهان‌نت | ثبت خصوصی رمز امنیتی دوم</title>
+<link rel="stylesheet" href="/app.css">
+<script src="/manager-private-setup.mjs" type="module"></script>
+<header><div class="top"><div class="brand"><img src="/assets/jahan_orbit_header.webp" width="48" height="48" alt="جهان‌نت"><strong>جهان‌نت</strong></div></div></header>
+<main><section class="sheet">
+<h1>ورود خصوصی مدیر</h1>
+<p>نام کاربری و رمز اصلی خود را وارد کنید. سپس رمز امنیتی دوم شخصی و متفاوت تعیین یا تأیید می‌شود.</p>
+<p id="status" role="status" aria-live="polite"></p>
+<form id="primary">
+<label>نام کاربری<input name="login" autocomplete="username" required maxlength="254"></label>
+<label>رمز اصلی<input name="password" type="password" autocomplete="current-password" required maxlength="128"></label>
+<button class="primary" type="submit">ادامه</button>
+</form>
+<div id="secondary"></div>
+<button id="again" type="button" class="quiet" hidden>خروج و ورود مجدد با هر دو رمز</button>
+<p>رمزها را فقط در همین صفحه وارد کنید؛ در گفتگو یا پیام ارسال نکنید.</p>
+</section></main>
+</html>

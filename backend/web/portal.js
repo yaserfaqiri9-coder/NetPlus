@@ -10,7 +10,7 @@ const pendingReads=new Map(), catalogCache=new Map();
 let catalogPending=null,catalogEpoch=0;
 const labels={home:'خانه',services:'خدمات',wallet:'کیف پول',deposit:'افزایش موجودی',ledger:'تراکنش‌ها',orders:'سفارش‌ها',notifications:'اعلان‌ها',profile:'حساب کاربری',support:'پشتیبانی',menu:'منو',finance:'گزارش مالی',network:'شبکه',hawala:'حواله',hawalaList:'حواله‌های من',dashboard:'داشبورد مدیریت',customers:'مشتریان',registrations:'درخواست‌های ثبت‌نام',adminOrders:'سفارش‌ها',adminDeposits:'درخواست‌های شارژ',catalog:'کاتالوگ',reports:'گزارش‌ها و تاریخچه',treasury:'صندوق اصلی',paymentMethods:'روش‌های پرداخت',settings:'تنظیمات و اعلان',adminHawala:'حواله‌ها',hawalaSettings:'تنظیمات حواله',assistance:'کمک به حساب',password:'تغییر رمز مدیر',product:'جزئیات بسته',order:'جزئیات سفارش',customer:'جزئیات مشتری'};
 const statuses={...hawalaStatuses,pending:'در انتظار',processing:'در حال پردازش',cancelled:'لغو شده'};
-const isAdmin=()=>profile?.role==='admin'&&session?.aal==='aal2';
+const isAdmin=()=>profile?.role==='admin'&&verifiedManagerSession(session);
 const node=(tag,text,className)=>{const n=document.createElement(tag);if(text!==undefined&&text!==null)n.textContent=ascii(text);if(className)n.className=className;return n;};
 function add(parent,...children){children.flat().filter(Boolean).forEach(c=>parent.append(c));return parent;}
 function button(text,run,kind='quiet'){const b=node('button',text,kind);b.type='button';b.onclick=()=>action(run);return b;}
@@ -506,11 +506,16 @@ async function assistancePage(){
  wrap.append(listPanel('درخواست‌های کمک حساب',out.requests||[],x=>recordCard(x.full_name||x.name,x.phone_e164||x.phone,text(x.request_type||x.kind),controls(button('تأیید پس از بررسی هویت',()=>confirmAction('تأیید هویت متقاضی',x.full_name||x.name||'',async()=>{const reply=await mutate('assistance',{action:'review',id:x.id,approve:true,identityVerified:true});showCode(reply);})),button('رد درخواست',()=>confirmAction('رد درخواست کمک حساب',x.full_name||x.name||'',async()=>{await mutate('assistance',{action:'review',id:x.id,approve:false});await navigate('assistance',{},false);}), 'danger')))));return wrap;
 }
 function passwordPage(){
- return panel('تغییر رمز شخصی مدیر',form([field('current_password','رمز فعلی','',{type:'password',required:true}),field('password','رمز شخصی جدید','',{type:'password',required:true,min:12}),field('confirmation','تکرار رمز جدید','',{type:'password',required:true,min:12}),field('code','کد تازه رمزساز','',{required:true,max:6,inputMode:'numeric',dir:'ltr'})],'تأیید تغییر رمز',async(d,f)=>{
- if(d.password===d.current_password||d.password!==d.confirmation)throw new Error('رمز جدید باید متفاوت و با تکرار آن یکسان باشد.');
- try{await mutate('auth/password/change',{current_password:d.current_password,password:d.password,code:ascii(d.code)});tell('رمز شخصی مدیر تغییر کرد.');}finally{f.reset();}
- }),controls(button('ثبت رمزساز روی گوشی جدید',()=>showManagerCode(true))));
-
+ const existing=()=>[field('current_password','رمز اصلی فعلی','',{type:'password',required:true}),field('current_second_password','رمز امنیتی دوم فعلی','',{type:'password',required:true,min:12})];
+ const confirm=d=>{if(d.password!==d.confirmation||d.password===d.current_password||d.password===d.current_second_password)throw Error('رمز جدید باید مستقل، متفاوت و با تکرار آن یکسان باشد.');};
+ return [
+ panel('تغییر رمز اصلی',form([...existing(),field('password','رمز اصلی جدید','',{type:'password',required:true,min:12}),field('confirmation','تکرار رمز جدید','',{type:'password',required:true,min:12})],'تأیید تغییر رمز اصلی',async(d,f)=>{
+  confirm(d);try{await mutate('auth/password/change',{current_password:d.current_password,second_password:d.current_second_password,password:d.password});tell('رمز اصلی تغییر کرد؛ نشست‌های دیگر باطل شدند.');}finally{f.reset();}
+ })),
+ panel('تغییر رمز امنیتی دوم',form([...existing(),field('password','رمز امنیتی دوم جدید','',{type:'password',required:true,min:12}),field('confirmation','تکرار رمز جدید','',{type:'password',required:true,min:12})],'تأیید تغییر رمز امنیتی دوم',async(d,f)=>{
+  confirm(d);try{remember(await mutate('auth/manager-secret/change',{current_password:d.current_password,current_second_password:d.current_second_password,second_password:d.password}));tell('رمز امنیتی دوم تغییر کرد؛ نشست‌های دیگر باطل شدند.');}finally{f.reset();}
+ }),controls(button('بازیابی رمز امنیتی دوم',()=>showManagerCode(true))))
+ ];
 }
 
 function pendingCards(){

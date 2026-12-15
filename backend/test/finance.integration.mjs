@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 export async function financeChecks({admin,actors,db,passed}) {
- const claims=name=>({sub:actors[name].id,session_id:actors[name].sid,aal:name==='manager'?'aal2':'aal1',amr:[{method:'password'},...(name==='manager'?[{method:'totp'}]:[])]});
+ const claims=name=>actors[name].claims||({sub:actors[name].id,session_id:actors[name].sid,aal:name==='manager'?'aal2':'aal1',amr:[{method:'password'},...(name==='manager'?[{method:'totp'}]:[])]});
  const run=(name,sql,args=[])=>db.transaction(claims(name),q=>q.query(sql,args));
  const manager=(sql,args)=>run('manager',sql,args);
  const balance=async()=>BigInt((await admin.query('SELECT balance_minor FROM public.wallets WHERE user_id=$1',[actors.one.id])).rows[0].balance_minor);

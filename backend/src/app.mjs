@@ -16,6 +16,7 @@ import { imageDimensions } from './image-header.mjs';
 import {businessPages} from './pages.mjs';
 import {catalogPages} from './catalog-pages.mjs';
 import {managerCodeRoutes,revealManagerSecret} from './manager-code.mjs';
+import {managerSecondaryRoutes} from './manager-secondary.mjs';
 import {writeUpload} from './upload-store.mjs';
 import {storefrontPages} from './storefront-pages.mjs';
 
@@ -65,7 +66,7 @@ export function createApp(db, config) {
   async function manager(client) { assert((await client.query('SELECT public.is_admin() ok')).rows[0].ok,403,'manager_mfa_required'); }
   async function sessionResponse(client,userId,method,aal='aal1',factor=null,secondMethod='totp') {
     const access=token(),refresh=token(),id=randomUUID();
-    const amr=[{method,timestamp:Math.floor(Date.now()/1000)}]; if(aal==='aal2')amr.push({method:secondMethod,timestamp:Math.floor(Date.now()/1000)});
+    const amr=[{method,timestamp:Math.floor(Date.now()/1000)}]; if(aal==='aal2'||secondMethod==='secondary_password')amr.push({method:secondMethod,timestamp:Math.floor(Date.now()/1000)});
     await client.query(`INSERT INTO auth.sessions(id,user_id,created_at,updated_at,aal,factor_id,not_after)
       VALUES($1,$2,now(),now(),$3,$4,now()+interval '30 days')`,[id,userId,aal,factor]);
     await client.query(`INSERT INTO jahannet_native.sessions(id,user_id,access_hash,refresh_hash,access_expires,refresh_expires,aal,amr)
@@ -74,6 +75,7 @@ export function createApp(db, config) {
     return {access_token:access,refresh_token:refresh,expires_in:900,user:{id:u.id,email:u.email,phone:u.phone,app_metadata:u.raw_app_meta_data},aal,session_id:id,amr};
   }
   app.get('/api/version', c => json(c,{version:'2.4.1',revision:/^[0-9a-f]{40}$/.test(config.revision??'')?config.revision:null}));
+  app.get('/api/manager-auth-policy', c=>json(c,{policy:config.managerSecondary?'dual-static-password-v2':config.managerCodes?'password-totp-v1':'legacy-mfa'}));
   app.get('/health', async c => {
     await db.pool.query('SELECT 1'); return json(c,{status:'ok',architecture:'postgresql-node-hono',write_authority:config.writeAuthority===true});
   });
@@ -105,10 +107,12 @@ export function createApp(db, config) {
       const s=(await client.query(`SELECT n.*,p.is_active FROM jahannet_native.sessions n JOIN public.profiles p ON p.id=n.user_id
         JOIN auth.sessions s ON s.id=n.id WHERE n.refresh_hash=$1 AND n.refresh_expires>now() AND s.not_after>now() FOR UPDATE OF n`,[digest(b.refresh_token)])).rows[0];
       assert(s && s.is_active,401,'session_expired');
+      const secondary=s.amr.some(x=>x.method==='secondary_password');
+      if(secondary)assert((await client.query('SELECT 1 FROM jahannet_native.manager_secondary_sessions p JOIN jahannet_native.manager_secondary_credentials c ON c.user_id=p.user_id AND c.revision=p.credential_revision WHERE p.session_id=$1 AND p.user_id=$2 AND p.expires_at>now()',[s.id,s.user_id])).rowCount===1,401,'session_revoked');
       const access=token(),refresh=token();
       await client.query(`UPDATE jahannet_native.sessions SET access_hash=$1,refresh_hash=$2,access_expires=now()+interval '15 minutes' WHERE id=$3`,[digest(access),digest(refresh),s.id]);
       const u=(await client.query('SELECT id,email,phone,raw_app_meta_data FROM auth.users WHERE id=$1',[s.user_id])).rows[0];
-      return {access_token:access,refresh_token:refresh,expires_in:900,user:{id:u.id,email:u.email,phone:u.phone,app_metadata:u.raw_app_meta_data},aal:s.aal,session_id:s.id,amr:s.amr};
+      return {access_token:access,refresh_token:refresh,expires_in:900,user:{id:u.id,email:u.email,phone:u.phone,app_metadata:u.raw_app_meta_data},aal:s.aal,session_id:s.id,amr:s.amr,...(secondary?{manager_auth_policy:'dual-static-password-v2'}:{})};
     }));
   });
   // Private handset update. Only a fixed, operator-installed APK can be streamed.
@@ -129,10 +133,11 @@ export function createApp(db, config) {
   publicAssistance(app,db,{body,writes,config});
   app.use('/api/*',async(c,next) => {
     const auth=c.req.header('authorization')||''; assert(/^Bearer [A-Za-z0-9_-]{43}$/.test(auth),401,'authentication_required');
-    const s=(await db.pool.query(`SELECT n.*,p.is_active,u.banned_until,u.email,u.raw_app_meta_data FROM jahannet_native.sessions n JOIN auth.sessions a ON a.id=n.id
+    const s=(await db.pool.query(`SELECT n.*,p.is_active,p.role profile_role,u.banned_until,u.email,u.raw_app_meta_data FROM jahannet_native.sessions n JOIN auth.sessions a ON a.id=n.id
       JOIN public.profiles p ON p.id=n.user_id JOIN auth.users u ON u.id=n.user_id
       WHERE n.access_hash=$1 AND n.access_expires>now() AND a.not_after>now()`,[digest(auth.slice(7))])).rows[0];
     assert(s && s.is_active && (!s.banned_until || new Date(s.banned_until)<new Date()),401,'session_expired');
+    if(config.managerSecondary && s.profile_role==='admin' && (/^\/api\/auth\/(mfa|passkey|manager-code)\//.test(c.req.path))) throw new ApiError(403,'manager_policy_upgrade_required');
     if(config.managerPasskeys && !config.managerCodes && (c.req.path.startsWith('/api/auth/mfa/') ||
       c.req.path==='/api/manager/owner-bootstrap' || (c.req.path==='/api/auth/password/change' && s.raw_app_meta_data?.owner_bootstrap))) {
       throw new ApiError(403,'passkey_required');
@@ -144,7 +149,8 @@ export function createApp(db, config) {
       const setup=(method==='POST' && ['/api/auth/logout','/api/auth/mfa/enroll','/api/auth/password/change'].includes(path)) ||
         (method==='GET' && path==='/api/auth/mfa/factors');
       const codeSetup=config.managerCodes&&path.startsWith('/api/auth/manager-code/')&&['GET','POST'].includes(method);
-      assert(own||setup||codeSetup||(config.managerPasskeys && method==='POST' && ['/api/auth/passkey/begin','/api/auth/passkey/register','/api/auth/passkey/verify'].includes(path)),403,'personal_password_required');
+      const secondarySetup=(config.managerSecondary||config.managerSecondaryEnrollment)&&path.startsWith('/api/auth/manager-secret/')&&['GET','POST'].includes(method);
+      assert(own||setup||codeSetup||secondarySetup||(config.managerPasskeys && method==='POST' && ['/api/auth/passkey/begin','/api/auth/passkey/register','/api/auth/passkey/verify'].includes(path)),403,'personal_password_required');
     }
     const claims={sub:s.user_id,email:s.email||'',role:'authenticated',session_id:s.id,aal:s.aal,amr:s.amr};
     const live=await db.transaction(claims,async client => (await client.query('SELECT public.arianagame_has_live_session() ok')).rows[0].ok);
@@ -152,6 +158,7 @@ export function createApp(db, config) {
   });
   businessPages(app,db,{withUser,manager});
   catalogPages(app,db,{withUser});
+  if(config.managerSecondary||config.managerSecondaryEnrollment) managerSecondaryRoutes(app,db,{body,writes,sessionResponse,allowPrimaryChange:config.managerSecondary===true});
   if(config.managerCodes) managerCodeRoutes(app,db,{body,writes,sessionResponse});
   if(config.managerPasskeys) managerPasskeys(app,db,{body,writes,sessionResponse});
   reviewRequests(app,db,{body,writes,manager,withUser,config});

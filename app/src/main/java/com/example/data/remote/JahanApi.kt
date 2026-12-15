@@ -48,6 +48,7 @@ data class JahanSession(
     @SerialName("session_id") val sessionId: String,
     val expiresAt: Long = 0,
     val amr: List<JahanAuthMethod> = emptyList(),
+    @SerialName("manager_auth_policy") val managerAuthPolicy: String? = null,
 )
 @Serializable data class JahanAuthMethod(val method:String)
 @Serializable
@@ -146,6 +147,10 @@ object JahanApi {
     fun currentUserOrNull() = session?.user
     fun currentAccessTokenOrNull() = session?.accessToken
     val mfaActive get() = session?.aal == "aal2"
+    val managerSecondaryActive get() = session?.aal == "aal1" && session?.managerAuthPolicy == "dual-static-password-v2" &&
+        session?.amr?.any { it.method == "password" } == true && session?.amr?.any { it.method == "secondary_password" } == true &&
+        session?.amr?.none { it.method == "oauth" } == true
+    val managerVerified get() = managerSecondaryActive || mfaActive
     val managerCodeActive get() = mfaActive && session?.amr?.any { it.method=="totp" }==true
     suspend fun awaitInitialization() { initialization?.await() }
     suspend fun clearSession() = withContext(Dispatchers.IO) {
@@ -204,6 +209,10 @@ object JahanApi {
         return checkNotNull(session).user.id
     }
     suspend fun signOut() { try { request(HttpMethod.Post, "/api/auth/logout", buildJsonObject {}) } finally { clearSession() } }
+    suspend fun completeManagerSecondary(operation:String,payload:JsonObject) {
+        require(operation in setOf("verify","enroll","change"))
+        save(request(HttpMethod.Post,"/api/auth/manager-secret/$operation",payload))
+    }
     suspend fun completeManagerCode(payload:JsonObject,activate:Boolean=false) {
         save(request(HttpMethod.Post,"/api/auth/manager-code/"+if(activate)"activate" else "verify",payload))
     }

@@ -1,6 +1,7 @@
 // Real Hono + PostgreSQL integration, synthetic schema-only lab. No production connection accepted.
 import assert from 'node:assert/strict';
 import pg from 'pg';
+import bcrypt from 'bcryptjs';
 import {mkdtemp,rm,readFile} from 'node:fs/promises';
 import {serve} from '@hono/node-server';
 import {fileURLToPath} from 'node:url';
@@ -14,7 +15,7 @@ import {digest} from '../src/security.mjs';
 import {identityChecks} from './identity.integration.mjs';
 import {financeChecks} from './finance.integration.mjs';
 const local=process.env.JAHAN_LOCAL_SYNTHETIC_CONFIG ? JSON.parse(await readFile(process.env.JAHAN_LOCAL_SYNTHETIC_CONFIG,'utf8')) : null;
-if(local)assert(local.host==='127.0.0.1'&&local.port===55492&&(local.database==='jahannet'||/^jahannet_recovery_241_[0-9]{13}$/.test(local.database))&&local.user==='postgres','only the disposable local Docker lab is accepted');
+if(local)assert(local.host==='127.0.0.1'&&local.port===55492&&(local.database==='jahannet'||/^(jahannet_recovery_241_|jahannet_secondary_finance_)[0-9]{13}$/.test(local.database))&&local.user==='postgres','only the disposable local Docker lab is accepted');
 const target=local?local.database:'jahan_hawala_api_20261213';
 assert.equal(process.env.JAHAN_HAWALA_SYNTHETIC_LAB,target);
 const admin=new pg.Pool(local?{...local,max:2}:{host:'/var/run/postgresql',database:target,user:'postgres',max:2});
@@ -26,7 +27,9 @@ if(local){localUrl.username=local.user;localUrl.password=local.password;localUrl
 const db=database(local?localUrl.toString():'postgresql://postgres@localhost/'+target+'?host=%2Fvar%2Frun%2Fpostgresql&options=-c%20role%3Djahannet_api');
 const filesRoot=await mkdtemp(join(tmpdir(),'jahan-hawala-integration-'));
 if(process.env.JAHAN_HAWALA_BROWSER_LAB==='synthetic-only')process.env.JAHANNET_ID_KEY=randomBytes(32).toString('hex');
-const app=createApp(db,{writeAuthority:true,filesRoot,managerPasskeys:false});
+const secondaryPolicy=process.env.JAHAN_MANAGER_POLICY_TEST==='dual-static-password-v2';
+assert(!secondaryPolicy||local,'Policy-v2 fixtures require the isolated Docker configuration');
+const app=createApp(db,{writeAuthority:true,filesRoot,managerPasskeys:false,managerSecondary:secondaryPolicy});
 const actors={};
 let tests=0;
 function passed(name){tests++;console.log('PASS '+name);}
@@ -37,10 +40,15 @@ async function seed(){
   if(name==='manager'){
    const q=await admin.connect();try{await q.query('BEGIN');await q.query('SET LOCAL ROLE jahannet_owner');await q.query("UPDATE public.profiles SET role='admin' WHERE id=$1",[id]);await q.query('COMMIT');}finally{q.release();}
   }
-  await admin.query("INSERT INTO auth.sessions(id,user_id,created_at,updated_at,aal,not_after) VALUES($1,$2,now(),now(),$3,now()+interval '10 minutes')",[sid,id,name==='manager'?'aal2':'aal1']);
-  const access=randomBytes(32).toString('base64url'),amr=[{method:'password'},...(name==='manager'?[{method:'totp'}]:[])];
-  await admin.query("INSERT INTO jahannet_native.sessions(id,user_id,access_hash,refresh_hash,access_expires,refresh_expires,aal,amr) VALUES($1,$2,$3,$4,now()+interval '10 minutes',now()+interval '10 minutes',$5,$6)",[sid,id,digest(access),digest(randomUUID()),name==='manager'?'aal2':'aal1',JSON.stringify(amr)]);
-  actors[name]={id,sid,access};
+  await admin.query("INSERT INTO auth.sessions(id,user_id,created_at,updated_at,aal,not_after) VALUES($1,$2,now(),now(),$3,now()+interval '10 minutes')",[sid,id,name==='manager'&&!secondaryPolicy?'aal2':'aal1']);
+  const access=randomBytes(32).toString('base64url'),amr=[{method:'password'},...(name==='manager'?[{method:secondaryPolicy?'secondary_password':'totp'}]:[])];
+  await admin.query("INSERT INTO jahannet_native.sessions(id,user_id,access_hash,refresh_hash,access_expires,refresh_expires,aal,amr) VALUES($1,$2,$3,$4,now()+interval '10 minutes',now()+interval '10 minutes',$5,$6)",[sid,id,digest(access),digest(randomUUID()),name==='manager'&&!secondaryPolicy?'aal2':'aal1',JSON.stringify(amr)]);
+  const policyClaims={sub:id,session_id:sid,aal:name==='manager'&&!secondaryPolicy?'aal2':'aal1',amr};
+  if(secondaryPolicy&&name==='manager'){
+   await admin.query('INSERT INTO jahannet_native.manager_secondary_credentials(user_id,secret_hash) VALUES($1,$2)',[id,await bcrypt.hash(randomBytes(24).toString('base64url'),12)]);
+   await admin.query('INSERT INTO jahannet_native.manager_secondary_sessions(session_id,user_id,credential_revision) VALUES($1,$2,1)',[sid,id]);
+  }
+  actors[name]={id,sid,access,claims:policyClaims};
  }
  await db.initialize();
 }
@@ -98,7 +106,7 @@ try{
  assert.equal(wallets.rows[0].n,0);
  assert.equal(Number((await admin.query('SELECT count(*) n FROM public.ledger_transactions')).rows[0].n),0);
  passed('customer notifications, exact currency report and zero financial movement');
- const claims={sub:actors.manager.id,session_id:actors.manager.sid,aal:'aal2',amr:[{method:'password'},{method:'totp'}]};
+ const claims=actors.manager.claims;
  await assert.rejects(()=>db.transaction(claims,q=>q.query("SELECT public.jahan_hawala_review($1,NULL,'approved','','')",[id])),e=>e.code==='22023');
  await assert.rejects(()=>db.transaction(claims,q=>q.query("SELECT public.jahan_hawala_save_settings(NULL,true,'','')")),e=>e.code==='22023');
  const ownerOnly=await ok('one','data/profiles?q=Synthetic&order=id.asc&limit=10');
@@ -126,7 +134,7 @@ try{
       if(!a)return new Response('missing',{status:404});
       return Response.json({access_token:a.access,refresh_token:randomBytes(32).toString('base64url'),expires_in:900,
        user:{id:a.id,email:'hawala-api-'+(name==='manager'?3:name==='one'?1:2)+'@test.invalid',app_metadata:{}},
-       aal:name==='manager'?'aal2':'aal1',session_id:a.sid});
+       aal:name==='manager'&&!secondaryPolicy?'aal2':'aal1',session_id:a.sid});
     }
     if(url.pathname==='/__synthetic_shutdown'&&req.method==='POST'){
       setTimeout(()=>server.close(finish),30);return Response.json({ok:true});

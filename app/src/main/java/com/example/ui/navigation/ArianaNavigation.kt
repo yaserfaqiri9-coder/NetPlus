@@ -152,7 +152,7 @@ fun ArianaAppRoot(viewModel: ArianaViewModel) {
                 val operator = remember(auth.user.id) { AccountAssistanceOperator(auth.user.id) }
                 val session = remember(operator) { operator.observeVerifiedSession() }
                 val verified by session.collectAsStateWithLifecycle(initialValue = false)
-                if (verified && com.example.data.remote.JahanApi.managerCodeActive && auth.user.isActive) {
+                if (verified && com.example.data.remote.JahanApi.managerSecondaryActive && auth.user.isActive) {
                     LaunchedEffect(auth.user.id, state.isOnline) {
                         if (state.isOnline) viewModel.refreshVerifiedAdminData(auth.user.id)
                     }

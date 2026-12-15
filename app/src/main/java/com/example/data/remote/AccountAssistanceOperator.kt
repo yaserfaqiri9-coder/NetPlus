@@ -88,9 +88,9 @@ internal class AccountAssistanceOperator(private val expectedUserId: String) : A
 
     private fun auth() = checkNotNull(JahanConfig.client).also { check(it.currentUserOrNull()?.id == expectedUserId) }
     fun observeVerifiedSession(): Flow<Boolean> = JahanApi.sessionStatus.map { hasVerifiedSession() }
-    fun hasVerifiedSession(): Boolean = runCatching { auth().mfaActive }.getOrDefault(false)
+    fun hasVerifiedSession(): Boolean = runCatching { auth().managerVerified }.getOrDefault(false)
     override suspend fun mfaStatus(): AssistanceMfaStatus {
-        if (auth().mfaActive) return AssistanceMfaStatus(true, emptyList())
+        if (auth().managerVerified) return AssistanceMfaStatus(true, emptyList())
         return AssistanceMfaStatus(false, auth().factors().filter { it.factorType == "totp" && it.isVerified }
             .map { AssistanceFactor(it.id, it.friendlyName ?: "رمزساز جهان نت") })
     }
@@ -162,7 +162,7 @@ internal class AccountAssistanceOperator(private val expectedUserId: String) : A
     }
 
     private suspend fun call(payload: JsonObject): Reply {
-        check(auth().mfaActive)
+        check(auth().managerVerified)
         return auth().request(io.ktor.http.HttpMethod.Post, "/api/assistance", payload).decodeAs<Reply>().also { check(it.ok) }
     }
 }

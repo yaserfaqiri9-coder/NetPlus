@@ -21,7 +21,8 @@ export function decryptIdentity(bytes,id,kind){
  return Buffer.concat([cipher.update(bytes.subarray(12,-16)),cipher.final()]);
 }
 export async function identityManager(c,withUser){
- assert(c.get('claims')?.aal==='aal2',403,'manager_mfa_required');
+ const c0=c.get('claims'),second=c0?.amr?.some(x=>x.method==='secondary_password');
+ assert(c0?.aal==='aal2'||c0?.aal==='aal1'&&second,403,'manager_auth_required');
  await withUser(c,async q=>assert((await q.query('SELECT public.is_admin() ok')).rows[0].ok===true,403,'manager_mfa_required'));
 }
 export function validateIdentityImage(bytes,mime){

@@ -47,7 +47,8 @@ abstract class VerifyArianaRelease : DefaultTask() {
     }
     val values = Properties()
     evidence.inputStream().use(values::load)
-    check(values.getProperty("format") == "ArianaGameReleaseEvidenceV1" &&
+    check(values.getProperty("format") == "ArianaGameReleaseEvidenceV2" &&
+      values.getProperty("manager_auth_policy") == "dual-static-password-v2" &&
       values.getProperty("package") == "com.aistudio.arianagame.k7m2px" &&
       values.getProperty("production_project") == "wplwkxppjsiddwkjwlot" &&
       values.getProperty("version_code")?.toIntOrNull() == expectedCode &&
@@ -138,15 +139,22 @@ abstract class VerifyArianaRelease : DefaultTask() {
       "Set an explicit increasing release version code and version name."
     }
     val evidence = requiredEvidence(checkNotNull(versionCode), checkNotNull(versionName))
+    val managerPolicyApproved = if (evidence.getProperty("manager_auth_policy") == "dual-static-password-v2") {
+      evidence.getProperty("format") == "ArianaGameReleaseEvidenceV2" &&
+        evidence.getProperty("owner_approved_non_mfa_manager_policy") == "true" &&
+        evidence.getProperty("independent_owner_identity_verified") == "true" &&
+        evidence.getProperty("manager_two_password_login_verified") == "true" &&
+        evidence.getProperty("manager_auth_policy_review_sha256")?.matches(Regex("[0-9a-f]{64}")) == true
+    } else evidence.getProperty("selfhosted_existing_manager_mfa_verified") == "true"
     if (backend.host.equals("netplus.novatechsoft.com", ignoreCase = true)) {
       check(evidence.getProperty("backend_architecture") == "postgresql-node-hono" &&
         evidence.getProperty("native_api_security_and_finance_verified") == "true" &&
         evidence.getProperty("legacy_supabase_services_stopped") == "true" &&
         evidence.getProperty("production_backend_url") == "https://netplus.novatechsoft.com" &&
         evidence.getProperty("selfhosted_restore_reconciliation_verified") == "true" &&
-        evidence.getProperty("selfhosted_existing_manager_mfa_verified") == "true" &&
+        managerPolicyApproved &&
         evidence.getProperty("single_financial_write_authority_verified") == "true") {
-        "Self-hosted Release requires exact backend, reconciled restore, existing manager MFA and single write-authority evidence."
+        "Self-hosted Release requires exact backend, reconciled restore, approved manager authentication policy and single write-authority evidence."
       }
     }
     check(evidence.getProperty("manager_approved_phone_registration_verified") == "true")
@@ -250,7 +258,7 @@ android {
     manifestPlaceholders["googleAuthScheme"] = if (isolatedStagingApp.get()) "com.aistudio.arianagame.k7m2px.staging.auth" else "com.aistudio.arianagame.k7m2px.auth"
     minSdk = 24
     targetSdk = 36
-    versionCode = providers.environmentVariable("ARIANAGAME_VERSION_CODE").map(String::toInt).orElse(22).get()
+    versionCode = providers.environmentVariable("ARIANAGAME_VERSION_CODE").map(String::toInt).orElse(23).get()
     versionName = providers.environmentVariable("ARIANAGAME_VERSION_NAME").orElse("2.4.1").get()
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

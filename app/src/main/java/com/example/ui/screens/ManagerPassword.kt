@@ -13,36 +13,34 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.*
 
 @Composable
-internal fun ManagerPasswordSettings() {
+internal fun ManagerPasswordSettings(){
     val scope=rememberCoroutineScope()
-    var open by remember{mutableStateOf(false)}
-    var transfer by remember{mutableStateOf(false)}
-    var old by remember{mutableStateOf("")}
+    var mode by remember{mutableStateOf(0)}
+    var primary by remember{mutableStateOf("")}
+    var second by remember{mutableStateOf("")}
     var next by remember{mutableStateOf("")}
     var confirmation by remember{mutableStateOf("")}
-    var code by remember{mutableStateOf("")}
     var busy by remember{mutableStateOf(false)}
     var message by remember{mutableStateOf("")}
-    TextButton(enabled=!busy,onClick={old="";next="";confirmation="";code="";message="";open=!open}){Text(if(open)"بستن" else "تغییر رمز مدیر")}
-    TextButton(enabled=!busy,onClick={transfer=true}){Text("ثبت رمزساز روی گوشی جدید")}
-    if(transfer)AlertDialog(onDismissRequest={transfer=false},confirmButton={},text={
-        Box(Modifier.heightIn(max=520.dp)){
-            ManagerCodeScreen(false,{transfer=false},transfer=true,onVerified={transfer=false;message="رمزساز جدید تأیید شد؛ نشست‌های قبلی باطل شدند."})
-        }
-    })
-    if(open)Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp)){
-        OutlinedTextField(old,{old=it},label={Text("رمز فعلی")},singleLine=true,visualTransformation=PasswordVisualTransformation())
-        OutlinedTextField(next,{next=it},label={Text("رمز جدید")},singleLine=true,visualTransformation=PasswordVisualTransformation())
+    fun choose(value:Int){primary="";second="";next="";confirmation="";message="";mode=if(mode==value)0 else value}
+    TextButton(enabled=!busy,onClick={choose(1)}){Text("تغییر رمز اصلی")}
+    TextButton(enabled=!busy,onClick={choose(2)}){Text("تغییر رمز امنیتی دوم")}
+    if(mode!=0)Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp)){
+        Text(if(mode==1)"تغییر رمز اصلی" else "تغییر رمز امنیتی دوم")
+        OutlinedTextField(primary,{primary=it},label={Text("رمز اصلی فعلی")},singleLine=true,visualTransformation=PasswordVisualTransformation())
+        OutlinedTextField(second,{second=it},label={Text("رمز امنیتی دوم فعلی")},singleLine=true,visualTransformation=PasswordVisualTransformation())
+        OutlinedTextField(next,{next=it},label={Text(if(mode==1)"رمز اصلی جدید" else "رمز امنیتی دوم جدید")},singleLine=true,visualTransformation=PasswordVisualTransformation())
         OutlinedTextField(confirmation,{confirmation=it},label={Text("تکرار رمز جدید")},singleLine=true,visualTransformation=PasswordVisualTransformation())
-        OutlinedTextField(code,{code=com.example.domain.model.AfghanPhoneUtils.toAsciiDigits(it).filter(Char::isDigit).take(6)},label={Text("کد تازهٔ رمزساز")},singleLine=true)
-        Button(enabled=!busy&&old.isNotBlank()&&next.length>=12&&next==confirmation&&old!=next&&code.length==6,onClick={
-            busy=true
-            scope.launch {
+        val ready=primary.isNotBlank()&&second.length>=12&&next.length>=12&&next.toByteArray(Charsets.UTF_8).size<=72&&next==confirmation&&next!=primary&&next!=second
+        Button(enabled=!busy&&ready,onClick={
+            busy=true;message=""
+            scope.launch{
                 try{
-                    JahanApi.request(HttpMethod.Post,"/api/auth/password/change",buildJsonObject{put("current_password",old);put("password",next);put("code",code)})
-                    old="";next="";confirmation="";code="";open=false;message="رمز اصلی تغییر کرد."
+                    if(mode==1)JahanApi.request(HttpMethod.Post,"/api/auth/password/change",buildJsonObject{put("current_password",primary);put("second_password",second);put("password",next)})
+                    else JahanApi.completeManagerSecondary("change",buildJsonObject{put("current_password",primary);put("current_second_password",second);put("second_password",next)})
+                    primary="";second="";next="";confirmation="";mode=0;message="رمز تغییر کرد؛ نشست‌های دیگر باطل شدند."
                 }catch(e:CancellationException){throw e}
-                catch(_:Exception){message="تغییر رمز تأیید نشد؛ رمز فعلی و کد تازه را بررسی کنید.";code=""}
+                catch(e:Exception){message=managerSecretError(e);second=""}
                 finally{busy=false}
             }
         }){Text("تأیید تغییر رمز")}

@@ -10,6 +10,9 @@ const app=createApp(db,{
   writeAuthority:process.env.WRITE_AUTHORITY==='jahannet',
   managerPasskeys:process.env.JAHANNET_MANAGER_PASSKEYS==='enabled',
   managerCodes:process.env.JAHANNET_MANAGER_AUTH==='totp-v1',
+  managerSecondary:process.env.JAHANNET_MANAGER_AUTH==='dual-static-password-v2',
+  // Temporary reviewed enrollment only; existing manager policy remains until real owner acceptance.
+  managerSecondaryEnrollment:process.env.JAHANNET_MANAGER_SECONDARY_ENROLLMENT==='enabled',
   filesRoot:'/var/lib/jahannet/files',
   revision:process.env.JAHANNET_RELEASE_SHA,
 });
