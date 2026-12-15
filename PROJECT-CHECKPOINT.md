@@ -110,3 +110,62 @@ Checkpoint rules: append a dated entry after each significant stage; retain prio
 - New evidence scope is `manager-secondary-enrollment-only`, method `dual-static-password-v2`; receipt `provider-secondary23-latest.json` references the timestamped receipt. Credentials/cookies/raw provider data were not recorded and no provider settings were changed.
 - Two official tabs were present; inspection selected only the visible tab. The authenticated API response (not the SPA HTML shell or stale DOM alone) supplied fresh proof.
 - Next: verify this proof with the server clock (<600s), recheck fresh backup/financial baseline, execute only scoped additive migration/private-enrollment activation, issue one owner-bound grant and open the private form. Public dual-password enforcement/APK publication still waits for actual subsequent owner login.
+
+## 2026-12-15 — private activation health gate stopped and reverted only API override
+
+- Reviewed source committed locally as `7f0786461c35ad97f28f8b0e3a1cffe6ae03e414`; no source push performed.
+- The additive secondary-policy migration was applied once with enforcement false. Existing protected data matched the verified backup; no credential/grant issuance is claimed.
+- Private activation health check did not reach the candidate revision. The script restored the previous API configuration by retaining the failed override in the backup directory and restarting only `jahannet-api.service`.
+- Investigate drop-in ordering: the new `zz-secondary23-private.conf` sorts before the existing `zz-v241-source.conf`, so the previous ExecStart may have overridden it. Do not repeat backup, migration, archive upload, or tests; inspect actual state and resume only the missing activation step.
+- Do not mark the private form open or public policy changed. Nginx/general web/APK and unrelated services were not altered.
+
+## 2026-12-15 — private enrollment activation completed without repeating migration
+
+- Resumed only the API override using `zzzz-secondary23-private.conf`, which correctly sorts after the existing source override. No repeat migration, archive upload, backup or test run.
+- Private candidate source revision: `7f0786461c35ad97f28f8b0e3a1cffe6ae03e414`; receipt `build/recovery/secondary23-private-activation.json`.
+- API health and exact private asset hashes passed. Protected tables match the backup; Nginx bytes unchanged; only `jahannet-api.service` restarted.
+- Public policy remains its prior value during the private transition; `enforce_secondary=false`. No primary password/factor/account reset, no general web/app replacement and no APK publication.
+- HTTPS private form is available at `https://netplus.novatechsoft.com/manager-private-setup.html`. Availability is verified; opening on the phone and owner enrollment are separate next steps.
+- Next: issue one owner-bound grant using the still-fresh provider proof and backup, open the form on Samsung, let the owner enter credentials personally, then verify subsequent normal two-password login before final enforcement/publication.
+
+## 2026-12-15T16:05Z — owner enrollment grant issued
+
+- One account-bound, single-use enrollment grant issued after fresh authenticated Contabo verification and exact live API database/backup checks. Receipt: `build/recovery/owner-secondary23-grant.json`.
+- Grant lifetime is 15 minutes from `2026-12-15T16:04:59.181960Z`; the token remains only in the private server file. It was not printed, copied into source or sent in chat.
+- Protected data unchanged; primary password unchanged; no factors reset. Do not issue a replacement without inspecting consumption/expiry and fresh independent approval.
+- Opening the verified HTTPS private form on Samsung. Owner must enter username/primary password and personally choose/submit the independent secondary password. Subsequent logout/normal login is required before public policy enforcement and official publication.
+
+## 2026-12-15 — private form handoff requested
+
+- Android VIEW intent was sent for the exact HTTPS private-form URL. Subsequent inspection did not yet find that path in Chrome; the phone had returned to `Dozing`. Screen was woken with KEYCODE_WAKEUP only; no lock was bypassed.
+- Owner received the verified first-party form link and was asked to personally enter username/primary password, then report that the secondary-password step is visible. Do not claim successful opening/enrollment yet.
+- `ops/native/fill_secondary_grant_23.mjs` is ready to deliver the grant through a private pipe into only the exact HTTPS grant field. It does not read personal password values, print the token or submit the password form. Initial inspection returned `single_private_form_not_open`; no token was fetched/injected.
+- Grant expires 15 minutes after its recorded issuance. Inspect actual enrollment/grant state before reissuing. If expired unused, fresh independent proof is required for a replacement; never silently bypass it.
+- Next: owner opens/unlocks the private form; prepare the grant field, let the owner personally set/submit the secondary password, then require logout plus subsequent normal two-password login and verify real server audit/proof. Public enforcement and APK release remain pending.
+
+## 2026-12-15T16:09Z — other-server protection verified; manual form entry pending
+
+- Post-activation infrastructure comparison passed: same boot, zero changed other services, zero new failures, Nginx unchanged. The only configuration difference is the intended JahanNet API private-enrollment drop-in. Evidence: `secondary23-private-services-after.json`.
+- Private-form HTTPS assets are verified on the server. Phone intent did not yield an inspectable private-form tab while the device slept; Chrome Android also rejected DevTools new-tab creation. Do not equate server availability with owner form submission.
+- Owner has the exact first-party HTTPS form link and was asked to open it personally and enter username/primary password. No personal password was read, stored, supplied by the agent or reset.
+- One existing grant remains the current authorization (issued 16:04:59Z; 15-minute lifetime). No duplicate grant or replacement was issued. Inspect stage/expiry before resuming; never reuse an expired token.
+- Public policy enforcement, general online UI publication, permanent-signer APK23 build, exact-artifact upgrade acceptance and APK download replacement are still pending actual owner enrollment plus subsequent two-password login.
+
+## 2026-12-15T16:23Z — private grant securely inserted; owner submits password next
+
+- Owner reported the secondary-password step and private grant field visible. The previous grant was expired; helper refused it before retrieving/inserting the token.
+- Read-only DB check confirmed owner not enrolled, exactly one unused expired grant and no active unused grant. No existing secondary credential was overwritten.
+- Refreshed authenticated official Contabo server-response proof through already-observed tab 18 in the background, preserving the visible private form. Receipt at `provider-secondary23-latest.json`, verified `2026-12-15T16:22:56.488Z`; server-clock verification passed. No provider settings, passwords or cookies read/recorded.
+- Issued a replacement only after server-side validation that the exact prior grant was expired and unused. Previous local/root receipts retained; old authorization revoked by the scoped issuer. New issuance: `2026-12-15T16:23:39.486325Z`, lifetime 15 minutes. Current receipt: `owner-secondary23-grant.json` and timestamped history alongside it.
+- At `2026-12-15T16:23:47.169Z`, private pipe delivery into the exact HTTPS grant field succeeded. Evidence: `secondary23-grant-field.json`. Token not printed or copied into source/chat; personal passwords not read; form not submitted.
+- Owner must now personally choose/confirm/submit their independent secondary password, then use logout and a subsequent ordinary username/primary/secondary login. No public-policy enforcement or publication before actual successful server proof and owner acceptance.
+- Protected data remains unchanged by issuance; primary password/factors unchanged. Other systems/settings untouched. On resume, inspect consumption/enrollment/login first; do not renew or reinsert automatically.
+
+## 2026-12-15T16:30Z — actual login verified; private dashboard navigation defect diagnosed
+
+- Owner reported no dashboard after entering both passwords. Read-only DB confirmed one secondary credential enrollment, one subsequent normal `secondary_login_verified` event and one live version-matching secondary session. No password hash/token was retrieved.
+- Browser safe diagnostics confirmed all relevant auth/status/enroll/verify requests returned 200, the success notice was visible, but there was no dashboard shell and `window.startPortal` was absent. Only generic error source metadata was captured, not raw console messages/form/session values.
+- Server-side checks under the actual live session's claims returned `public.is_admin()=true` and `jahan_hawala_is_manager()=true`. Evidence: `secondary23-real-login-before-dashboard-fix.json`.
+- Root cause is the private form implementation: successful login only displayed a confirmation notice and never loaded/navigated to the real dashboard. This is a client navigation defect, not incorrect passwords or missing enrollment.
+- Local correction started: private page now reuses the real complete application shell; shared app loader selects a scoped private copy of the real portal module and restricts this route to the owner. Public root files are not yet published. No credential, grant, auth-policy or server-service change is needed for this correction.
+- Next: targeted browser regression test (primary-only/wrong secondary denied, valid secondary shows real dashboard; owner isolation; no password/session logging), then publish only private UI assets with retained originals and Nginx/API untouched. Ask owner to retry login. Final web/APK publication remains held until actual dashboard entry is verified.

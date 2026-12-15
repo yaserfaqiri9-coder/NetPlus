@@ -1,24 +1,90 @@
 <!doctype html>
 <html lang="fa-AF" dir="rtl">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
-<title>جهان‌نت | ثبت خصوصی رمز امنیتی دوم</title>
-<link rel="stylesheet" href="/app.css">
-<script src="/manager-private-setup.mjs" type="module"></script>
-<header><div class="top"><div class="brand"><img src="/assets/jahan_orbit_header.webp" width="48" height="48" alt="جهان‌نت"><strong>جهان‌نت</strong></div></div></header>
-<main><section class="sheet">
-<h1>ورود خصوصی مدیر</h1>
-<p>نام کاربری و رمز اصلی خود را وارد کنید. سپس رمز امنیتی دوم شخصی و متفاوت تعیین یا تأیید می‌شود.</p>
-<p id="status" role="status" aria-live="polite"></p>
-<form id="primary">
-<label>نام کاربری<input name="login" autocomplete="username" required maxlength="254"></label>
-<label>رمز اصلی<input name="password" type="password" autocomplete="current-password" required maxlength="128"></label>
-<button class="primary" type="submit">ادامه</button>
-</form>
-<div id="secondary"></div>
-<button id="again" type="button" class="quiet" hidden>خروج و ورود مجدد با هر دو رمز</button>
-<p>رمزها را فقط در همین صفحه وارد کنید؛ در گفتگو یا پیام ارسال نکنید.</p>
-</section></main>
-</html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; font-src 'self'; frame-src blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <title>جهان‌نت | ورود به حساب</title>
+  <link rel="icon" href="/brand.png"><link rel="stylesheet" href="/app.css">
+  <meta name="netplus-private-owner" content="true">
+  <script src="/manager-private-app.js" defer></script>
+</head>
+<body>
+  <header><div class="top"><div class="brand"><img src="/assets/jahan_orbit_header.webp" width="48" height="48" alt="جهان‌نت"><strong>جهان‌نت</strong></div><button id="logout" type="button" class="quiet inverse" hidden>خروج از حساب</button></div></header>
+  <main>
+    <p id="notice" role="status" aria-live="polite" hidden></p>
+    <details id="support-error" hidden><summary>جزئیات برای پشتیبانی</summary><code id="support-code" dir="ltr"></code><button id="copy-support-code" type="button" class="link">کاپی کد پشتیبانی</button></details>
+    <section id="login" class="sheet">
+      <div class="heading"><h1 tabindex="-1">ورود به حساب</h1><p>برای دسترسی به حساب جهان‌نت وارد شوید.</p></div>
+      <form id="login-form">
+        <label>شمارهٔ موبایل یا نام کاربری<input name="login" autocomplete="username" required maxlength="254" dir="auto"></label>
+        <label>رمز عبور<input name="password" type="password" autocomplete="current-password" maxlength="128" required></label>
+        <button class="primary">ورود به حساب</button>
+      </form>
+      <div class="footline"><span>حساب ندارید؟</span><button class="link" data-page="register">ثبت‌نام مشتری</button><button id="guest-store" class="link" type="button">مشاهده خدمات</button><button id="recover-account" class="link" type="button">کمک به حساب</button></div>
+    </section>
+    <section id="register" class="sheet" hidden>
+      <div class="heading"><h1 tabindex="-1">ثبت‌نام مشتری</h1><p>پس از بررسی مشخصات و تأیید مدیر، می‌توانید وارد حساب شوید.</p></div>
+      <form id="register-form">
+        <fieldset id="registration-details">
+        <label>نام و نام خانوادگی<input name="name" autocomplete="name" minlength="3" maxlength="100" required></label>
+        <div class="pair"><label>شمارهٔ موبایل<input name="phone" type="tel" autocomplete="tel" dir="ltr" placeholder="07…" required maxlength="14"></label><label>ولایت (اختیاری)<input name="province" autocomplete="address-level1" maxlength="60"></label></div>
+        <div class="identity-picker">
+          <label for="registration-document">تصویر تذکره</label>
+          <input id="registration-document" class="visually-hidden" type="file" accept="image/jpeg,image/png,image/webp" required>
+          <label id="registration-document-select" class="file-select" for="registration-document">انتخاب تصویر تذکره</label>
+          <div id="registration-document-preview" class="identity-preview" hidden></div>
+          <button id="registration-document-remove" class="link" type="button" hidden>حذف تصویر تذکره</button>
+        </div>
+        <div class="identity-picker">
+          <label for="registration-selfie">گرفتن عکس سلفی</label>
+          <input id="registration-selfie" class="visually-hidden" type="file" accept="image/jpeg,image/png,image/webp" capture="user" required>
+          <label id="registration-selfie-select" class="file-select" for="registration-selfie">گرفتن یا انتخاب سلفی</label>
+          <div id="registration-selfie-preview" class="identity-preview" hidden></div>
+          <button id="registration-selfie-remove" class="link" type="button" hidden>حذف سلفی</button>
+        </div>
+        <p class="muted identity-help">تصویر واضح تذکره و سلفی تازه شما فقط برای بررسی دستی مدیر استفاده می‌شوند.</p>
+        <label>رمز عبور (حداقل 12 نویسه)<input name="password" type="password" autocomplete="new-password" minlength="12" required></label>
+        <label>تکرار رمز عبور<input name="confirmation" type="password" autocomplete="new-password" minlength="12" required></label>
+        </fieldset>
+        <p id="registration-progress" class="muted" role="status" aria-live="polite" hidden></p>
+        <button id="registration-submit" class="primary">ارسال درخواست</button>
+      </form>
+      <div class="footline"><button class="link" data-page="login">بازگشت به ورود</button></div>
+    </section>
+    <section id="device" class="sheet" hidden>
+      <div class="heading"><h1 tabindex="-1">تأیید ورود مدیر</h1><p id="device-help">پس از رمز اصلی، رمز امنیتی دوم شخصی خود را وارد کنید.</p></div>
+      <div id="manager-code-panel"></div>
+      <form id="device-form" hidden>
+        <fieldset id="setup" hidden><legend>فعال‌سازی نخستین ورود</legend>
+          <label>رمز موقت<input name="current_password" type="password" autocomplete="current-password"></label>
+          <label>رمز شخصی جدید (حداقل 12 نویسه)<input name="password" type="password" autocomplete="new-password" minlength="12"></label>
+          <label>تکرار رمز شخصی<input name="confirmation" type="password" autocomplete="new-password" minlength="12"></label>
+        </fieldset>
+        <button id="device-action" class="primary">تأیید با دستگاه</button>
+      </form>
+    </section>
+    <section id="wallet" class="sheet" hidden>
+      <div class="heading"><h1 tabindex="-1">حساب مشتری</h1><p id="customer-name"></p></div>
+      <div class="balance"><span>ماندهٔ کیف پول</span><strong id="amount"></strong></div>
+      <button id="refresh-wallet" class="quiet">به‌روزرسانی مانده</button>
+    </section>
+    <section id="manager" class="sheet wide" hidden>
+      <div class="heading bar"><div><h1 tabindex="-1">درخواست‌های ثبت‌نام</h1><p>درخواست‌های در انتظار بررسی مدیر</p></div><button id="reload" class="quiet">به‌روزرسانی</button></div>
+      <div id="queue"></div>
+      <article id="detail" hidden><div class="bar"><h2>بررسی درخواست</h2><button id="close-detail" class="link">بستن</button></div>
+        <dl><dt>نام مشتری</dt><dd id="detail-name"></dd><dt>شمارهٔ موبایل</dt><dd id="detail-phone" dir="ltr"></dd><dt id="detail-identity-label">مدرک هویت</dt><dd id="detail-id" dir="ltr"></dd></dl>
+        <div id="detail-evidence"></div>
+        <form id="approve-form"><label class="check"><input name="identity" type="checkbox" required>هویت متقاضی را با مدرک او تطبیق دادم.</label>
+          <label class="check"><input name="phone" type="checkbox" required>مالکیت شمارهٔ نمایش‌داده‌شده را بررسی کردم.</label>
+          <button class="primary">تأیید ثبت‌نام</button>
+        </form>
+        <details><summary>رد درخواست</summary><form id="reject-form"><label>دلیل رد برای مشتری<textarea name="reason" maxlength="300" required></textarea></label><button class="danger">ثبت رد درخواست</button></form></details>
+      </article>
+    </section>
+    <section id="portal" hidden><div class="portal-layout"><nav id="portal-nav" aria-label="بخش‌های جهان‌نت"></nav><div id="workspace"><div class="workspace-bar"><button id="portal-back" class="link" type="button" aria-label="بازگشت">‹ بازگشت</button><h1 id="page-title" tabindex="-1">جهان‌نت</h1><button id="portal-refresh" class="link" type="button">تازه‌سازی</button></div><div id="page-content"></div></div></div></section>
+    <dialog id="app-dialog"><div class="bar"><h2 id="dialog-title"></h2><button id="dialog-close" class="link" type="button" aria-label="بستن">×</button></div><div id="dialog-content"></div></dialog>
+    <noscript>برای استفاده از پنل جهان‌نت، جاوااسکریپت مرورگر را فعال کنید.</noscript>
+  </main>
+</body></html>

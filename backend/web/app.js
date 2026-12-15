@@ -1,5 +1,6 @@
 'use strict';
 const byId = id => document.getElementById(id);
+const privateOwnerAcceptance = document.querySelector('meta[name="netplus-private-owner"]')?.content === 'true';
 const sections = ['login','register','device','wallet','manager','portal'];
 let session, profile, selected, nextAssertion, busy = false, refreshPromise;
 let operationStage='idle';
@@ -15,7 +16,7 @@ async function showManagerCode(transfer=false){
   complete:async result=>{if(!verifiedManagerSession(result)||result.user?.id!==owner)throw Error('تأیید نشست کامل نشد.');remember(result);await ensurePortal();await window.startPortal();}});
 }
 function verifiedManagerSession(s){return s?.aal==='aal1'&&s.manager_auth_policy==='dual-static-password-v2'&&s.amr?.some(x=>x.method==='password')&&s.amr?.some(x=>x.method==='secondary_password')&&!s.amr?.some(x=>x.method==='oauth');}
-function ensurePortal(){return portalModule??=import('/portal.js').catch(e=>{portalModule=null;throw e;});}
+function ensurePortal(){return portalModule??=import(privateOwnerAcceptance?'/manager-private-portal.mjs':'/portal.js').catch(e=>{portalModule=null;throw e;});}
 async function ensureIdentity(){await import('/identity.js');}
 byId('guest-store').onclick=()=>action(async()=>{await ensurePortal();await window.startGuestPortal();});
 byId('recover-account').onclick=()=>action(async()=>{const module=await ensurePortal();await module.recoverAccount();});
@@ -166,6 +167,10 @@ submit('login-form', async (form, data) => {
   operationStage='password';
   data.login = phone(data.login);
   const result = await request('auth/password',data); form.reset();
+  if(privateOwnerAcceptance&&result.user?.id!=='df3f392f-36e7-4fe7-bd4b-a92eb399e035'){
+    if(result.access_token)await request('auth/logout',{},result.access_token).catch(()=>{});
+    throw new Error('این مسیر فقط برای پذیرش خصوصی مالک است.');
+  }
   if (result.registration_status === 'pending') { tell('درخواست ثبت‌نام شما در انتظار تأیید مدیر است.'); return; }
   if (result.registration_status === 'rejected') { tell('درخواست رد شده است. ' + (result.reason || ''),true); return; }
   remember(result);
