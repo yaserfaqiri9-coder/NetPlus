@@ -204,7 +204,7 @@ fun AdminOrdersScreen(
     }
     var search by remember { mutableStateOf("") }
 
-    val filtered = remember(state.allOrders, selectedTab, search) {
+    val cachedFiltered = remember(state.allOrders, selectedTab, search) {
         state.allOrders.filter { o ->
             val tabMatch = when (selectedTab) {
                 1 -> o.status == OrderStatus.PENDING || o.status == OrderStatus.PROCESSING
@@ -220,6 +220,9 @@ fun AdminOrdersScreen(
         }
     }
 
+    val params=mapOf("q" to search,"status" to when(selectedTab){1->"open";2->"completed";3->"cancelled";else->""})
+    val page=rememberBusinessWindow(state,Pair("adminOrders",params),cachedFiltered) { source,cursor->source.orders(params,cursor) }
+    val filtered=page.rows
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -236,7 +239,8 @@ fun AdminOrdersScreen(
             Spacer(Modifier.height(12.dp))
         }
 
-        if (filtered.isEmpty()) {
+        BusinessPageControls(page)
+        if (filtered.isEmpty() && !page.loading) {
             Box(Modifier.padding(ArianaSpacing.ScreenHorizontal)) {
                 EmptyState(title = "سفارشی وجود ندارد", subtitle = "در این فیلتر سفارشی ثبت نشده است.")
             }
@@ -245,7 +249,7 @@ fun AdminOrdersScreen(
                 contentPadding = PaddingValues(horizontal = ArianaSpacing.ScreenHorizontal, vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                items(filtered, key = { it.id }) { order ->
+                items(filtered, key = { it.id },contentType = { "order" }) { order ->
                     OrderCard(order = order, onClick = { onOpenOrderDetail(order.id) })
                 }
             }
@@ -279,6 +283,10 @@ fun AdminOrderDetailScreen(
         finally{executionBusy=false}
     }
     LaunchedEffect(order?.id,state.isOnline){if(connected && state.isOnline)handleJob("read")}
+    val customerPage=rememberBusinessWindow(state,Pair("orderCustomer",order?.userId),
+        state.allUsers.filter { it.id==order?.userId }.map { com.example.data.repository.CustomerRow(it,null) }) { source,cursor->
+        source.users(mapOf("id" to checkNotNull(order).userId),cursor)
+    }
     val mine=execution?.optBoolean("mine")==true
     val uncertain=execution?.optBoolean("uncertain")==true
 
@@ -298,7 +306,7 @@ fun AdminOrderDetailScreen(
             return
         }
 
-        val customer = state.allUsers.firstOrNull { it.id == order.userId }
+        val customer = customerPage.rows.firstOrNull()?.user
         val isFinal = order.status == OrderStatus.COMPLETED || order.status == OrderStatus.CANCELLED
 
         Column(
@@ -439,6 +447,7 @@ fun AdminDepositsScreen(
         )
     }
 
+    val page=rememberBusinessWindow(state,"adminDeposits",state.allDeposits) { source,cursor->source.deposits(emptyMap(),cursor) }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -459,7 +468,8 @@ fun AdminDepositsScreen(
             Box(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) { ErrorState(state.actionError) }
         }
 
-        if (state.allDeposits.isEmpty()) {
+        BusinessPageControls(page)
+        if (page.rows.isEmpty() && !page.loading) {
             Box(Modifier.padding(ArianaSpacing.ScreenHorizontal)) {
                 EmptyState(title = "درخواست شارژی وجود ندارد", subtitle = "درخواست‌های ثبت‌شده توسط مشتریان اینجا نمایش داده می‌شوند.")
             }
@@ -468,7 +478,7 @@ fun AdminDepositsScreen(
                 contentPadding = PaddingValues(horizontal = ArianaSpacing.ScreenHorizontal, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                items(state.allDeposits, key = { it.id }) { dep ->
+                items(page.rows, key = { it.id }, contentType = { "deposit" }) { dep ->
                     Surface(
                         shape = RoundedCornerShape(16.dp),
                         color = ArianaColors.Surface,

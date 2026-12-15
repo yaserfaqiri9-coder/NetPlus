@@ -12,7 +12,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import com.example.R
 import com.example.ui.ArianaAppUiState
-import com.example.ui.components.TransactionRow
+import com.example.ui.components.*
+import com.example.ui.AuthUiState
 import java.util.Calendar
 import java.util.Date
 import java.text.DateFormat
@@ -38,11 +39,17 @@ internal fun HistoryPage(state:ArianaAppUiState,back:()->Unit,home:(()->Unit)?) 
     var findNumber by rememberSaveable{mutableStateOf("")};var findText by rememberSaveable{mutableStateOf("")}
     var first by rememberSaveable{mutableStateOf<Long?>(null)};var until by rememberSaveable{mutableStateOf<Long?>(null)}
     val recipients=state.userOrders.associate{it.orderNumber to com.example.domain.model.AfghanPhoneUtils.toAsciiDigits(it.recipientId)}
-    val filtered=state.userLedger.filter{tx->
+    val cachedFiltered=state.userLedger.filter{tx->
         (first?.let{tx.createdAtEpochMs>=it}?:true) && (until?.let{tx.createdAtEpochMs<it}?:true) &&
         (findNumber.isBlank()||recipients[tx.referenceId]?.contains(findNumber)==true) &&
         (findText.isBlank()||listOf(tx.referenceId,tx.notes,tx.amountMinor.toString()).any{it.contains(findText,true)})
     }
+    val owner=(state.authState as? AuthUiState.Authenticated)?.user?.id.orEmpty()
+    val params=mapOf("user_id" to owner,"q" to findText,"recipient" to findNumber,
+        "from" to (first?.let{kotlin.time.Instant.fromEpochMilliseconds(it).toString()}?:""),
+        "until" to (until?.let{kotlin.time.Instant.fromEpochMilliseconds(it).toString()}?:""))
+    val page=rememberBusinessWindow(state,Pair("ledger",params),cachedFiltered){source,cursor->source.ledger(params,cursor)}
+    val filtered=page.rows
     Column {
         ReferenceTop("تاریخچه",back,home)
         Column(Modifier.verticalScroll(rememberScrollState()).padding(start=24.ru,end=24.ru,top=24.ru,bottom=100.ru)){
@@ -65,7 +72,8 @@ internal fun HistoryPage(state:ArianaAppUiState,back:()->Unit,home:(()->Unit)?) 
                 until=end?.let{Calendar.getInstance().apply{timeInMillis=it;add(Calendar.DAY_OF_MONTH,1)}.timeInMillis}
             },Modifier.fillMaxWidth(),radius=24,icon=R.drawable.af_search)
             Spacer(Modifier.height(16.ru))
-            if(filtered.isEmpty())BlankResult(R.drawable.af_empty_history,206,172,
+            BusinessPageControls(page)
+            if(filtered.isEmpty()&&!page.loading)BlankResult(R.drawable.af_empty_history,206,172,
                 Modifier.height(370.ru).background(Mist,RoundedCornerShape(16.ru)),top=92,gap=50)
             else filtered.forEach{TransactionRow(it)}
         }

@@ -20,71 +20,71 @@ object ArianaTypography {
     val DisplayHero = TextStyle(
         fontFamily = JahanFontFamily,
         fontWeight = FontWeight.ExtraBold,
-        fontSize = 26.sp,
-        lineHeight = 36.sp,
+        fontSize = 28.sp,
+        lineHeight = 39.sp,
         color = ArianaColors.TextPrimary
     )
     val BalanceAmount = TextStyle(
         fontFamily = JahanFontFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 24.sp,
-        lineHeight = 32.sp,
+        fontSize = 27.sp,
+        lineHeight = 35.sp,
         color = ArianaColors.TextOnPrimary
     )
     val ScreenTitle = TextStyle(
         fontFamily = JahanFontFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 16.sp,
-        lineHeight = 28.sp,
+        fontSize = 19.sp,
+        lineHeight = 31.sp,
         color = ArianaColors.TextPrimary
     )
     val SectionHeading = TextStyle(
         fontFamily = JahanFontFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 15.sp,
-        lineHeight = 24.sp,
+        fontSize = 17.sp,
+        lineHeight = 27.sp,
         color = ArianaColors.TextPrimary
     )
     val CardTitle = TextStyle(
         fontFamily = JahanFontFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 14.sp,
-        lineHeight = 21.sp,
+        fontSize = 17.sp,
+        lineHeight = 24.sp,
         color = ArianaColors.TextPrimary
     )
     val Body = TextStyle(
         fontFamily = JahanFontFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 14.sp,
-        lineHeight = 21.sp,
+        fontSize = 17.sp,
+        lineHeight = 24.sp,
         color = ArianaColors.TextPrimary
     )
     val BodyMedium = TextStyle(
         fontFamily = JahanFontFamily,
         fontWeight = FontWeight.Medium,
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
+        fontSize = 17.sp,
+        lineHeight = 23.sp,
         color = ArianaColors.TextPrimary
     )
     val Secondary = TextStyle(
         fontFamily = JahanFontFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 12.sp,
-        lineHeight = 18.sp,
+        fontSize = 15.sp,
+        lineHeight = 21.sp,
         color = ArianaColors.TextSecondary
     )
     val Caption = TextStyle(
         fontFamily = JahanFontFamily,
         fontWeight = FontWeight.Medium,
-        fontSize = 11.sp,
-        lineHeight = 16.sp,
+        fontSize = 14.sp,
+        lineHeight = 19.sp,
         color = ArianaColors.TextSecondary
     )
     val BrandLatin = TextStyle(
         fontFamily = JahanFontFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 18.sp,
-        lineHeight = 24.sp,
+        fontSize = 20.sp,
+        lineHeight = 27.sp,
         color = ArianaColors.TextPrimary
     )
 }

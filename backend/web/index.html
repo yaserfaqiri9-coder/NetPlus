@@ -8,11 +8,9 @@
   <title>جهان‌نت | ورود به حساب</title>
   <link rel="icon" href="/brand.png"><link rel="stylesheet" href="/app.css">
   <script src="/app.js" defer></script>
-  <script type="module" src="/identity.js"></script>
-  <script type="module" src="/portal.js"></script>
 </head>
 <body>
-  <header><div class="top"><div class="brand"><img src="/assets/jahan_orbit.webp" width="48" height="48" alt="جهان‌نت"><strong>جهان‌نت</strong></div><button id="logout" type="button" class="quiet inverse" hidden>خروج از حساب</button></div></header>
+  <header><div class="top"><div class="brand"><img src="/assets/jahan_orbit_header.webp" width="48" height="48" alt="جهان‌نت"><strong>جهان‌نت</strong></div><button id="logout" type="button" class="quiet inverse" hidden>خروج از حساب</button></div></header>
   <main>
     <p id="notice" role="status" aria-live="polite" hidden></p>
     <details id="support-error" hidden><summary>جزئیات برای پشتیبانی</summary><code id="support-code" dir="ltr"></code><button id="copy-support-code" type="button" class="link">کاپی کد پشتیبانی</button></details>
@@ -55,8 +53,9 @@
       <div class="footline"><button class="link" data-page="login">بازگشت به ورود</button></div>
     </section>
     <section id="device" class="sheet" hidden>
-      <div class="heading"><h1 tabindex="-1">تأیید ورود مدیر</h1><p id="device-help">ورود را با کلید جهان‌نت و قفل دستگاه خود تأیید کنید.</p></div>
-      <form id="device-form">
+      <div class="heading"><h1 tabindex="-1">تأیید ورود مدیر</h1><p id="device-help">پس از رمز اصلی، کد امنیتی رمزساز شخصی خود را وارد کنید.</p></div>
+      <div id="manager-code-panel"></div>
+      <form id="device-form" hidden>
         <fieldset id="setup" hidden><legend>فعال‌سازی نخستین ورود</legend>
           <label>رمز موقت<input name="current_password" type="password" autocomplete="current-password"></label>
           <label>رمز شخصی جدید (حداقل 12 نویسه)<input name="password" type="password" autocomplete="new-password" minlength="12"></label>

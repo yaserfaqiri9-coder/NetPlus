@@ -129,62 +129,65 @@ class ArianaRepository(
 
     // --- Catalog & User Streams (from Room cache, synced with Supabase when live) ---
 
+    private val snapshotLimit get()=if(remote.isReady)50 else Int.MAX_VALUE
+    val businessPages=BusinessPages(dao) { remote.isReady && isOnline.first() }
+
     fun observeUser(userId: String): Flow<UserProfile?> =
         dao.observeUser(userId).map { it?.toDomain() }
 
     fun observeAllUsers(): Flow<List<UserProfile>> =
-        dao.observeAllUsers().map { list -> list.map { it.toDomain() } }
+        dao.observeAllUsers(snapshotLimit).map { list -> list.map { it.toDomain() } }
 
     fun observeWallet(userId: String): Flow<Wallet?> =
         dao.observeWallet(userId).map { it?.toDomain() }
 
     fun observeAllWallets(): Flow<List<Wallet>> =
-        dao.observeAllWallets().map { list -> list.map { it.toDomain() } }
+        dao.observeAllWallets(snapshotLimit).map { list -> list.map { it.toDomain() } }
 
     fun observeCategories(): Flow<List<ServiceCategory>> =
-        dao.observeCategories().map { list -> list.map { it.toDomain() } }
+        dao.observeCategories(snapshotLimit).map { list -> list.map { it.toDomain() } }
 
     fun observeBanners(): Flow<List<Banner>> =
-        dao.observeBanners().map { list -> list.map { it.toDomain() } }
+        dao.observeBanners(snapshotLimit).map { list -> list.map { it.toDomain() } }
 
     fun observeGames(): Flow<List<GameService>> =
-        dao.observeGames().map { list -> list.map { it.toDomain() } }
+        dao.observeGames(snapshotLimit).map { list -> list.map { it.toDomain() } }
 
     fun observeProviders(): Flow<List<TelecomProvider>> =
-        dao.observeProviders().map { list -> list.map { it.toDomain() } }
+        dao.observeProviders(snapshotLimit).map { list -> list.map { it.toDomain() } }
 
     fun observeProducts(): Flow<List<ProductPackage>> =
-        dao.observeProducts().map { list -> list.map { it.toDomain() } }
+        dao.observeProducts(snapshotLimit).map { list -> list.map { it.toDomain() } }
 
     fun observeUserOrders(userId: String): Flow<List<Order>> =
-        dao.observeUserOrders(userId).map { list -> list.map { it.toDomain() } }
+        dao.observeUserOrders(userId, snapshotLimit).map { list -> list.map { it.toDomain() } }
 
     fun observeAllOrders(): Flow<List<Order>> =
-        dao.observeAllOrders().map { list -> list.map { it.toDomain() } }
+        dao.observeAllOrders(snapshotLimit).map { list -> list.map { it.toDomain() } }
 
     fun observeOrder(orderId: String): Flow<Order?> =
         dao.observeOrderById(orderId).map { it?.toDomain() }
 
     fun observeOrderHistory(orderId: String): Flow<List<OrderStatusHistoryItem>> =
-        dao.observeOrderHistory(orderId).map { list -> list.map { it.toDomain() } }
+        dao.observeOrderHistory(orderId, snapshotLimit).map { list -> list.map { it.toDomain() } }
 
     fun observeUserLedger(userId: String): Flow<List<LedgerTransaction>> =
-        dao.observeUserLedger(userId).map { list -> list.map { it.toDomain() } }
+        dao.observeUserLedger(userId, snapshotLimit).map { list -> list.map { it.toDomain() } }
 
     fun observeAllLedger(): Flow<List<LedgerTransaction>> =
-        dao.observeAllLedger().map { list -> list.map { it.toDomain() } }
+        dao.observeAllLedger(snapshotLimit).map { list -> list.map { it.toDomain() } }
 
     fun observeUserDeposits(userId: String): Flow<List<DepositRequest>> =
-        dao.observeUserDeposits(userId).map { list -> list.map { it.toDomain() } }
+        dao.observeUserDeposits(userId, snapshotLimit).map { list -> list.map { it.toDomain() } }
 
     fun observeAllDeposits(): Flow<List<DepositRequest>> =
-        dao.observeAllDeposits().map { list -> list.map { it.toDomain() } }
+        dao.observeAllDeposits(snapshotLimit).map { list -> list.map { it.toDomain() } }
 
     fun observeNotifications(userId: String): Flow<List<AppNotification>> =
-        dao.observeNotifications(userId).map { list -> list.map { it.toDomain() } }
+        dao.observeNotifications(userId, snapshotLimit).map { list -> list.map { it.toDomain() } }
 
     fun observeAuditLogs(): Flow<List<AuditLog>> =
-        dao.observeAuditLogs().map { list -> list.map { it.toDomain() } }
+        dao.observeAuditLogs(snapshotLimit).map { list -> list.map { it.toDomain() } }
 
     fun observeSettings(): Flow<AppSettings> =
         dao.observeSettings().map { it?.toDomain() ?: if (remote.isReady) unavailableLiveSettings() else AppSettings() }
@@ -622,41 +625,14 @@ class ArianaRepository(
 
     private data class ReceiptUpload(val fileName: String, val bytes: ByteArray, val mimeType: String)
  
-    private suspend fun readCustomerReceipt(rawUri: String, requestId: String): ReceiptUpload {
-        val uri = android.net.Uri.parse(rawUri)
-        require(uri.scheme == "content") { "عکس رسید را دوباره از گالری انتخاب کنید." }
-        val resolver = context.contentResolver
-        val mime = resolver.getType(uri)
-        val extension = when (mime) {
-            "image/jpeg" -> "jpg"
-            "image/png" -> "png"
-            "image/webp" -> "webp"
-            else -> throw IllegalArgumentException("فرمت مجاز رسید JPEG، PNG یا WebP است.")
+    private suspend fun readCustomerReceipt(rawUri: String, requestId: String): ReceiptUpload =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val bytes = com.example.data.remote.prepareUploadImage(context.contentResolver,
+                android.net.Uri.parse(rawUri), com.example.data.remote.UploadImagePurpose.RECEIPT)
+            val digest = java.security.MessageDigest.getInstance("SHA-256").digest(bytes)
+            val fileId = UUID.nameUUIDFromBytes(requestId.encodeToByteArray() + digest)
+            ReceiptUpload("$fileId.jpg", bytes, "image/jpeg")
         }
-        val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            val limit = 2 * 1024 * 1024
-            resolver.openInputStream(uri)?.use { input ->
-                val out = java.io.ByteArrayOutputStream()
-                val buffer = ByteArray(8192)
-                var count = input.read(buffer)
-                while (count != -1) {
-                    if (out.size() + count > limit) throw IllegalArgumentException("حجم رسید نباید بیشتر از ۲ مگابایت باشد.")
-                    out.write(buffer, 0, count)
-                    count = input.read(buffer)
-                }
-                out.toByteArray()
-            } ?: throw IllegalArgumentException("رسید خوانده نشد. تصویر را دوباره انتخاب کنید.")
-        }
-        require(bytes.isNotEmpty()) { "تصویر رسید خالی است." }
-        val image = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, image)
-        require(image.outWidth in 1..16000 && image.outHeight in 1..16000 && image.outMimeType == mime) {
-            "تصویر رسید معتبر نیست یا ابعاد آن بیش از حد است."
-        }
-        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(bytes)
-        val fileId = UUID.nameUUIDFromBytes(requestId.encodeToByteArray() + digest)
-        return ReceiptUpload("$fileId.$extension", bytes, checkNotNull(mime))
-    }
 
     private suspend fun uploadCustomerReceipt(userId: String, receipt: ReceiptUpload): String {
         return try {
@@ -691,6 +667,7 @@ class ArianaRepository(
             if (!persisted) return
         }
         dao.markNotificationRead(id)
+        businessPages.invalidate()
     }
 
     suspend fun markAllNotificationsRead(userId: String) {
@@ -700,6 +677,7 @@ class ArianaRepository(
             if (!persisted) return
         }
         dao.markAllNotificationsRead(userId)
+        businessPages.invalidate()
     }
 
     suspend fun updateProfile(userId: String, fullName: String, phone: String): Result<Unit> = runCatching {
@@ -845,7 +823,7 @@ class ArianaRepository(
         require(admin?.role == UserRole.ADMIN.dbValue) { "دسترسی غیرمجاز" }
         require(adminId != userId) { "مدیر نمی‌تواند حساب خود را غیرفعال کند." }
         if (remote.isReady) {
-            require(admin?.isActive == true && AccountAssistanceOperator(adminId).hasVerifiedSession()) {
+            require(admin.isActive && AccountAssistanceOperator(adminId).hasVerifiedSession()) {
                 "برای تغییر وضعیت مشتری، ورود دومرحله‌ای مدیر را تأیید کنید."
             }
             val saved = commerceWrite("تغییر وضعیت حساب در سرور انجام نشد.") {
@@ -1063,7 +1041,7 @@ class ArianaRepository(
         val recipients = if (targetUserId != null) {
             listOfNotNull(dao.getUserById(targetUserId))
         } else {
-            dao.observeAllUsers().first().filter { it.role == UserRole.CUSTOMER.dbValue }
+            dao.observeAllUsers(snapshotLimit).first().filter { it.role == UserRole.CUSTOMER.dbValue }
         }
         val notifications = recipients.map { user ->
             NotificationEntity(
@@ -1224,7 +1202,7 @@ class ArianaRepository(
             currency = dto.currency,
             isActive = dto.isActive,
             avatarUrl = dto.avatarUrl,
-            createdAtEpochMs = now
+            createdAtEpochMs = dto.createdAt?.serverEpochMs() ?: dao.getUserById(uid)?.createdAtEpochMs ?: now
         )
         dao.insertUser(userEntity)
         if (dto.role == "admin" && com.example.data.remote.JahanApi.currentUserOrNull()?.appMetadata?.get("owner_bootstrap")?.toString()=="true") return userEntity.toDomain()
@@ -1282,7 +1260,7 @@ class ArianaRepository(
             }
 
             val settings = remote.fetchAppSettings()
-            dao.replaceCatalog(cats, bans, games, provs, prods)
+            dao.cacheCatalogWindow(cats, bans, games, provs, prods)
             if (settings != null) dao.upsertSettings(settings.toCacheEntity())
             prefs.setLastSync(System.currentTimeMillis())
         }
@@ -1296,15 +1274,19 @@ class ArianaRepository(
         val user = syncAuthenticatedUserFromSupabase(uid, includeAdmin = false)
         if (user?.role != UserRole.ADMIN || !user.isActive ||
             !AccountAssistanceOperator(uid).hasVerifiedSession()
-        ) return 0
-        val verified = syncAdminDatasets() ?: return 0
+        ) {
+            businessPages.invalidate()
+            return 0
+        }
+        val verified = syncAdminDatasets(includeArrivals=true) ?: return 0
         if (prefs.preferences.first().currentUserId != uid) return 0
-        return foregroundOrderArrivals.confirmedSnapshot(uid, verified)
+        return verified
     }
 
     suspend fun refreshOrderHistory(orderId: String) {
         if (!remote.isReady || !isOnline.first()) return
         try {
+            businessPages.orders(mapOf("id" to orderId),null)
             dao.insertOrderHistories(remote.fetchOrderHistory(orderId).map {
                 OrderStatusHistoryEntity(it.id, it.orderId, it.fromStatus, it.toStatus, it.changedBy, it.note, it.createdAt.serverEpochMs())
             })
@@ -1391,30 +1373,19 @@ class ArianaRepository(
         }
     }
 
-    private suspend fun syncAdminDatasets(): List<ManagerOrderArrival>? {
-        return runCatching {
-            val now = System.currentTimeMillis()
-            val profiles = remote.fetchAllProfiles().map { dto ->
-                UserEntity(dto.id, dto.fullName, dto.phone, dto.email, "", dto.role, dto.currency, dto.isActive, dto.avatarUrl, now)
-            }
-            if (profiles.isNotEmpty()) dao.insertUsers(profiles)
-
-            val wallets = remote.fetchAllWallets().map { w ->
-                WalletEntity(w.id, w.userId, w.currency, w.balanceMinor, now)
-            }
-            if (wallets.isNotEmpty()) dao.insertWallets(wallets)
-
-            val orders = remote.fetchAllOrders().map { o ->
-                OrderEntity(o.id, o.orderNumber, o.userId, o.productId, o.productTitle, o.packageLabel, o.serviceType, o.recipientId, o.notes, o.currency, o.priceMinor, o.status, o.rejectionReason, o.idempotencyKey, o.imageKey, o.createdAt.serverEpochMs(), o.updatedAt.serverEpochMs())
-            }
-            if (orders.isNotEmpty()) dao.upsertOrders(orders)
-
-            val deps = remote.fetchAllDeposits().map { it.toCacheEntity() }
-            if (deps.isNotEmpty()) dao.upsertDepositRequests(deps)
-
-            orders.map {
-                ManagerOrderArrival(it.id, it.createdAtEpochMs, it.status == "pending" || it.status == "processing")
-            }
-        }.getOrNull()
+    private suspend fun syncAdminDatasets(includeArrivals: Boolean=false): Int? {
+        return try {
+            val uid=prefs.preferences.first().currentUserId ?: return null
+            // Screens request their own bounded page; background refresh must not refetch all lists.
+            businessPages.invalidate()
+            if(includeArrivals) {
+                val snapshot=foregroundOrderArrivals.begin(uid)
+                businessPages.arrivalPages(foregroundOrderArrivals.boundaryFor(uid),snapshot::add)
+                check(prefs.preferences.first().currentUserId==uid)
+                snapshot.finish()
+            } else 0
+        } catch(e:kotlinx.coroutines.CancellationException) { throw e }
+        catch(_:Exception) { null }
     }
+
 }

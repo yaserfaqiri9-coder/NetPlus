@@ -48,7 +48,7 @@ fun OrdersScreen(
     var searchFilter by remember { mutableStateOf("") }
     var showSearchField by remember { mutableStateOf(false) }
 
-    val filteredOrders = remember(state.userOrders, selectedFilter, searchFilter) {
+    val cachedOrders = remember(state.userOrders, selectedFilter, searchFilter) {
         state.userOrders.filter { order ->
             val statusMatches = when (selectedFilter) {
                 1 -> order.status == OrderStatus.PROCESSING || order.status == OrderStatus.PENDING
@@ -64,6 +64,10 @@ fun OrdersScreen(
         }
     }
 
+    val owner=(state.authState as? AuthUiState.Authenticated)?.user?.id.orEmpty()
+    val params=mapOf("user_id" to owner,"q" to searchFilter,"status" to when(selectedFilter){1->"open";2->"completed";3->"cancelled";else->""})
+    val page=rememberBusinessWindow(state,Pair("orders",params),cachedOrders) { source,cursor->source.orders(params,cursor) }
+    val filteredOrders=page.rows
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -124,7 +128,8 @@ fun OrdersScreen(
             Spacer(Modifier.height(14.dp))
         }
 
-        if (filteredOrders.isEmpty()) {
+        BusinessPageControls(page)
+        if (filteredOrders.isEmpty() && !page.loading) {
             Box(modifier = Modifier.padding(horizontal = ArianaSpacing.ScreenHorizontal)) {
                 EmptyState(
                     title = "سفارشی یافت نشد",
@@ -141,7 +146,7 @@ fun OrdersScreen(
                 ),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                items(filteredOrders, key = { it.id }) { order ->
+                items(filteredOrders, key = { it.id },contentType = { "order" }) { order ->
                     OrderCard(
                         order = order,
                         onClick = { onOpenOrderDetails(order.id) }
@@ -154,10 +159,14 @@ fun OrdersScreen(
 
 @Composable
 fun OrderDetailsScreen(
+    state: ArianaAppUiState,
     order: Order?,
     history: List<OrderStatusHistoryItem>,
     onBack: () -> Unit
 ) {
+    val historyPage=rememberBusinessWindow(state,Pair("order-history",order?.id),history){source,cursor->
+        source.history(mapOf("order_id" to checkNotNull(order).id),cursor)
+    }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -231,10 +240,11 @@ fun OrderDetailsScreen(
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("تاریخچه وضعیت سفارش", style = ArianaTypography.SectionHeading)
-                    if (history.isEmpty()) {
+                    BusinessPageControls(historyPage)
+                    if (historyPage.rows.isEmpty() && !historyPage.loading) {
                         Text("ثبت‌شده در تاریخ ${formatPersianDateTime(order.createdAtEpochMs)}", style = ArianaTypography.Secondary)
                     } else {
-                        history.forEach { item ->
+                        historyPage.rows.forEach { item ->
                             Row(verticalAlignment = Alignment.Top) {
                                 Box(
                                     modifier = Modifier

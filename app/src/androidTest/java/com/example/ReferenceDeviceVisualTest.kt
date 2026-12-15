@@ -96,7 +96,7 @@ class ReferenceDeviceVisualTest {
                             "settings" -> SettingsAndSupportScreen(state,"account",{}, { _,_ -> },{ _,_ -> },{}, {})
                             "support" -> SettingsAndSupportScreen(state,"support",{}, { _,_ -> },{ _,_ -> },{}, {})
                             "security" -> SettingsAndSupportScreen(state,"security",{}, { _,_ -> },{ _,_ -> },{}, {})
-                            "order-details" -> OrderDetailsScreen(state.userOrders.first(),emptyList(),{})
+                            "order-details" -> OrderDetailsScreen(state,state.userOrders.first(),emptyList(),{})
                             "order-confirmation" -> OrderConfirmationScreen(state.userOrders.first(),{}, {})
                             "admin-dashboard" -> AdminDashboardScreen(admin,{}, {}, {}, {}, {}, {}, {}, {})
                             "admin-users" -> AdminUsersScreen(admin,{}, {})

@@ -47,10 +47,12 @@ private fun HawalaText(text: String, modifier: Modifier = Modifier,
 }
 
 private data class ReceiptSelection(val bytes: ByteArray, val mime: String, val name: String)
-private fun readHawalaReceipt(resolver: ContentResolver, uri: Uri): ReceiptSelection {
+private suspend fun readHawalaReceipt(resolver: ContentResolver, uri: Uri): ReceiptSelection {
     require(uri.scheme=="content")
     val mime=resolver.getType(uri).orEmpty()
     require(mime in setOf("image/jpeg","image/png","image/webp","application/pdf")) { "تصویر JPG، PNG، WebP یا PDF انتخاب کنید." }
+    if(mime!="application/pdf") return ReceiptSelection(
+        prepareUploadImage(resolver,uri,UploadImagePurpose.RECEIPT),"image/jpeg","تصویر رسید")
     val bytes=resolver.openInputStream(uri).use { input ->
         requireNotNull(input)
         val out=ByteArrayOutputStream(); val chunk=ByteArray(16384)
@@ -60,7 +62,7 @@ private fun readHawalaReceipt(resolver: ContentResolver, uri: Uri): ReceiptSelec
         out.toByteArray()
     }
     require(bytes.isNotEmpty())
-    return ReceiptSelection(bytes,mime,if(mime=="application/pdf")"رسید PDF" else "تصویر رسید")
+    return ReceiptSelection(bytes,mime,"رسید PDF")
 }
 private fun hawalaError(e: Exception): String = when {
     e is JahanApiException && (e.statusCode==409 || e.code=="PT409") -> "درخواست تغییر کرده یا خدمت غیرفعال است. تازه‌سازی کنید؛ نتیجه درخواست قبلی را پیش از ارسال مجدد بررسی کنید."

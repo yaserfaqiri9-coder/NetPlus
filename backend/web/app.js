@@ -3,6 +3,21 @@ const byId = id => document.getElementById(id);
 const sections = ['login','register','device','wallet','manager','portal'];
 let session, profile, selected, nextAssertion, busy = false, refreshPromise;
 let operationStage='idle';
+let portalModule;
+let managerCodeEpoch=0;
+async function showManagerCode(transfer=false){
+ const epoch=++managerCodeEpoch,owner=session?.user.id;
+ const current=()=>epoch===managerCodeEpoch&&session?.user.id===owner;
+ byId('device-form').hidden=true;display('device');
+ const module=await import('/manager-code.mjs');if(!current())return;
+ await module.managerCodeView({host:byId('manager-code-panel'),auth,first:session.user.app_metadata?.owner_bootstrap===true,transfer,current,
+  legacy:()=>{byId('manager-code-panel').replaceChildren();byId('device-form').hidden=false;},
+  complete:async result=>{if(result.aal!=='aal2'||result.user?.id!==owner)throw Error('تأیید نشست کامل نشد.');remember(result);await ensurePortal();await window.startPortal();}});
+}
+function ensurePortal(){return portalModule??=import('/portal.js').catch(e=>{portalModule=null;throw e;});}
+async function ensureIdentity(){await import('/identity.js');}
+byId('guest-store').onclick=()=>action(async()=>{await ensurePortal();await window.startGuestPortal();});
+byId('recover-account').onclick=()=>action(async()=>{const module=await ensurePortal();await module.recoverAccount();});
 byId('copy-support-code').onclick=()=>{if(navigator.clipboard)navigator.clipboard.writeText(byId('support-code').textContent).catch(()=>{});};
 
 function tell(message = '', error = false) {
@@ -29,6 +44,7 @@ function closeDetail() {
   byId('detail').querySelector('details').open = false;
 }
 function reset() {
+  ++managerCodeEpoch;byId('manager-code-panel').replaceChildren();
   window.clearPortal?.(); session = null; profile = null; nextAssertion = null; refreshPromise = null;
   closeDetail(); window.registrationIdentity?.clear();
   document.querySelectorAll('form').forEach(form => form.reset());
@@ -43,7 +59,12 @@ function phone(text) { return digits(text.trim()).replace(/^07/,'+937').replace(
 const descriptions = {
   invalid_credentials:'نام کاربری، شماره یا رمز عبور درست نیست.', initial_password_expired:'مهلت رمز موقت به پایان رسیده است.',
   personal_password_required:'رمز شخصی تازه و متفاوت از رمز اولیه وارد کنید.',
-  credentials_rejected:'رمز اولیه پذیرفته نشد.', manager_mfa_required:'ورود مدیر نیاز به تأیید دستگاه دارد.',
+  credentials_rejected:'رمز اولیه پذیرفته نشد.', manager_mfa_required:'کد امنیتی رمزساز مدیر لازم است.',
+  mfa_rejected:'کد امنیتی پذیرفته نشد. ساعت رمزساز و کد تازه را بررسی کنید.',
+  mfa_code_already_used:'این کد قبلاً استفاده شده؛ کد تازه رمزساز را وارد کنید.',
+  secure_recovery_required:'مجوز خصوصی انتقال یا بازیابی معتبر لازم است.',
+  primary_login_required:'برای این تغییر، دوباره با نام کاربری و رمز اصلی وارد شوید.',
+  enrollment_expired:'مهلت فعال‌سازی تمام شد. دوباره وارد شوید.',
   passkey_challenge_expired:'مهلت تأیید تمام شد. دوباره تلاش کنید.',
   passkey_verification_failed:'کلید دستگاه تأیید نشد.', passkey_mismatch:'کلید انتخاب‌شده برای این حساب نیست.',
   passkey_enrollment_unavailable:'ثبت کلید برای این حساب در دسترس نیست.', session_expired:'نشست پایان یافته است. دوباره وارد شوید.',
@@ -117,11 +138,12 @@ async function action(work) {
 function submit(id, work) {
   byId(id).addEventListener('submit', event => { event.preventDefault(); const f=event.currentTarget; action(()=>work(f,Object.fromEntries(new FormData(f)))); });
 }
-document.querySelectorAll('[data-page]').forEach(b => b.onclick = () => {
+document.querySelectorAll('[data-page]').forEach(b => b.onclick = () => action(async() => {
+  if(b.dataset.page==='register')await ensureIdentity();
   byId('login-form').reset();
   if(!window.registrationIdentity?.hasPending()){byId('register-form').reset();window.registrationIdentity?.clear();}
   tell(); display(b.dataset.page);
-});
+}));
 async function signedOut() {
   try { if (session) await auth('auth/logout',{}); } finally { reset(); }
 }
@@ -129,6 +151,7 @@ byId('logout').onclick = () => action(signedOut);
 window.addEventListener('pageshow', event => { if (event.persisted) reset(); });
 
 submit('register-form', async (form, data) => {
+  await ensureIdentity();
   if(!window.registrationIdentity)throw new Error('آماده‌سازی فورم کامل نشده است. دوباره تلاش کنید.');
   await window.registrationIdentity.submit(form,data);
 });
@@ -149,8 +172,8 @@ submit('login-form', async (form, data) => {
       byId('setup').hidden = !first; byId('setup').disabled = !first;
       byId('setup').querySelectorAll('input').forEach(el => {el.required = first;});
       byId('device-action').textContent=first?'ثبت کلید دستگاه':'تأیید با دستگاه';
-      nextAssertion = null; display('device');
-    } else { await window.startPortal(); }
+      nextAssertion = null; await showManagerCode();
+    } else { await ensurePortal();await window.startPortal(); }
   } catch(e) { if (!profile && session) await signedOut().catch(()=>{}); throw e; }
 });
 async function wallet() {
@@ -227,8 +250,8 @@ submit('device-form',async(form,data)=>{
     } else if(e.status)nextAssertion=null;
     throw e;
   }
-  operationStage='portal-start';
-  await window.startPortal();
+  operationStage='totp-transfer';
+  await showManagerCode(true);
 });
 async function list() {
   closeDetail();const queue=byId('queue');queue.replaceChildren();
@@ -243,6 +266,7 @@ async function list() {
 async function inspect(row){
   closeDetail();
   const data=await auth('manager/registrations/'+encodeURIComponent(row.id),{action:'inspect'});
+  await ensureIdentity();
   if(!window.registrationEvidence)throw new Error('آماده‌سازی بررسی تصاویر کامل نشده است. دوباره تلاش کنید.');
   const evidence=await window.registrationEvidence(row.id,data);
   selected={...row,identityMethod:data.identityMethod,evidence};byId('detail-name').textContent=row.name;byId('detail-phone').textContent=row.phone;

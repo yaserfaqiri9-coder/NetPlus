@@ -12,6 +12,12 @@ import { ApiError, assert, token, digest, base32, verifyTotp, boundedInteger, me
 import { exactJson, json } from './json.mjs';
 import { publicAssistance, managerAssistance } from './assistance.mjs';
 import { hawalaRoutes } from './hawala.mjs';
+import { imageDimensions } from './image-header.mjs';
+import {businessPages} from './pages.mjs';
+import {catalogPages} from './catalog-pages.mjs';
+import {managerCodeRoutes,revealManagerSecret} from './manager-code.mjs';
+import {writeUpload} from './upload-store.mjs';
+import {storefrontPages} from './storefront-pages.mjs';
 
 export function createApp(db, config) {
   const app = new Hono(); const rates = new Map(); const authBudgets=new Map();
@@ -23,6 +29,18 @@ export function createApp(db, config) {
     assert(item.count<=max,429,'authentication_rate_limit');
   }
   app.use('*', secureHeaders());
+  let activeRequests=0,activeAuthentication=0,activeUploads=0;
+  // Reject overload before reading bodies or queuing work in pg.Pool. No automatic write retry.
+  app.use('*',async(c,next)=>{
+    c.header('Cache-Control','no-store');
+    const path=c.req.path,auth=path.startsWith('/api/auth/')||path==='/api/assistance',
+      upload=c.req.method==='POST'&&(path.startsWith('/api/files/')||path==='/api/hawala/receipts'||/^\/api\/auth\/registration-intake\/[^/]+\/(document|selfie)$/.test(path));
+    if(activeRequests>=16 || auth&&activeAuthentication>=2 || upload&&activeUploads>=2){
+      c.header('Retry-After','1');return json(c,{code:'server_busy'},503);
+    }
+    activeRequests++;if(auth)activeAuthentication++;if(upload)activeUploads++;
+    try{await next();}finally{activeRequests--;if(auth)activeAuthentication--;if(upload)activeUploads--;}
+  });
   app.use('*', bodyLimit({ maxSize: 3 * 1024 * 1024, onError: c => json(c,{code:'body_too_large'},413) }));
   app.use('*', async(c,next) => {
     c.header('Cache-Control','no-store');
@@ -53,9 +71,9 @@ export function createApp(db, config) {
     await client.query(`INSERT INTO jahannet_native.sessions(id,user_id,access_hash,refresh_hash,access_expires,refresh_expires,aal,amr)
       VALUES($1,$2,$3,$4,now()+interval '15 minutes',now()+interval '30 days',$5,$6)`,[id,userId,digest(access),digest(refresh),aal,JSON.stringify(amr)]);
     const u=(await client.query('SELECT id,email,phone,raw_app_meta_data FROM auth.users WHERE id=$1',[userId])).rows[0];
-    return {access_token:access,refresh_token:refresh,expires_in:900,user:{id:u.id,email:u.email,phone:u.phone,app_metadata:u.raw_app_meta_data},aal,session_id:id};
+    return {access_token:access,refresh_token:refresh,expires_in:900,user:{id:u.id,email:u.email,phone:u.phone,app_metadata:u.raw_app_meta_data},aal,session_id:id,amr};
   }
-  app.get('/api/version', c => json(c,{version:'2.4.0',revision:/^[0-9a-f]{40}$/.test(config.revision??'')?config.revision:null}));
+  app.get('/api/version', c => json(c,{version:'2.4.1',revision:/^[0-9a-f]{40}$/.test(config.revision??'')?config.revision:null}));
   app.get('/health', async c => {
     await db.pool.query('SELECT 1'); return json(c,{status:'ok',architecture:'postgresql-node-hono',write_authority:config.writeAuthority===true});
   });
@@ -90,7 +108,7 @@ export function createApp(db, config) {
       const access=token(),refresh=token();
       await client.query(`UPDATE jahannet_native.sessions SET access_hash=$1,refresh_hash=$2,access_expires=now()+interval '15 minutes' WHERE id=$3`,[digest(access),digest(refresh),s.id]);
       const u=(await client.query('SELECT id,email,phone,raw_app_meta_data FROM auth.users WHERE id=$1',[s.user_id])).rows[0];
-      return {access_token:access,refresh_token:refresh,expires_in:900,user:{id:u.id,email:u.email,phone:u.phone,app_metadata:u.raw_app_meta_data},aal:s.aal,session_id:s.id};
+      return {access_token:access,refresh_token:refresh,expires_in:900,user:{id:u.id,email:u.email,phone:u.phone,app_metadata:u.raw_app_meta_data},aal:s.aal,session_id:s.id,amr:s.amr};
     }));
   });
   // Private handset update. Only a fixed, operator-installed APK can be streamed.
@@ -105,6 +123,7 @@ export function createApp(db, config) {
     if(c.req.method==='HEAD'){await fd.close();return c.body(null);}
     return c.body(Readable.toWeb(fd.createReadStream()));
   });
+  storefrontPages(app,db);
   app.get('/api/storefront',async c=>json(c,(await db.pool.query('SELECT * FROM jahannet_native.guest_catalog ORDER BY kind,sort_order,id')).rows));
   registerRequests(app,db,{body,writes,config});
   publicAssistance(app,db,{body,writes,config});
@@ -114,7 +133,7 @@ export function createApp(db, config) {
       JOIN public.profiles p ON p.id=n.user_id JOIN auth.users u ON u.id=n.user_id
       WHERE n.access_hash=$1 AND n.access_expires>now() AND a.not_after>now()`,[digest(auth.slice(7))])).rows[0];
     assert(s && s.is_active && (!s.banned_until || new Date(s.banned_until)<new Date()),401,'session_expired');
-    if(config.managerPasskeys && (c.req.path.startsWith('/api/auth/mfa/') ||
+    if(config.managerPasskeys && !config.managerCodes && (c.req.path.startsWith('/api/auth/mfa/') ||
       c.req.path==='/api/manager/owner-bootstrap' || (c.req.path==='/api/auth/password/change' && s.raw_app_meta_data?.owner_bootstrap))) {
       throw new ApiError(403,'passkey_required');
     }
@@ -124,12 +143,16 @@ export function createApp(db, config) {
       const own=method==='GET' && path==='/api/data/profiles' && c.req.query('id')==='eq.'+s.user_id;
       const setup=(method==='POST' && ['/api/auth/logout','/api/auth/mfa/enroll','/api/auth/password/change'].includes(path)) ||
         (method==='GET' && path==='/api/auth/mfa/factors');
-      assert(own||setup||(config.managerPasskeys && method==='POST' && ['/api/auth/passkey/begin','/api/auth/passkey/register','/api/auth/passkey/verify'].includes(path)),403,'personal_password_required');
+      const codeSetup=config.managerCodes&&path.startsWith('/api/auth/manager-code/')&&['GET','POST'].includes(method);
+      assert(own||setup||codeSetup||(config.managerPasskeys && method==='POST' && ['/api/auth/passkey/begin','/api/auth/passkey/register','/api/auth/passkey/verify'].includes(path)),403,'personal_password_required');
     }
     const claims={sub:s.user_id,email:s.email||'',role:'authenticated',session_id:s.id,aal:s.aal,amr:s.amr};
     const live=await db.transaction(claims,async client => (await client.query('SELECT public.arianagame_has_live_session() ok')).rows[0].ok);
     assert(live,401,'session_revoked'); c.set('claims',claims); await next();
   });
+  businessPages(app,db,{withUser,manager});
+  catalogPages(app,db,{withUser});
+  if(config.managerCodes) managerCodeRoutes(app,db,{body,writes,sessionResponse});
   if(config.managerPasskeys) managerPasskeys(app,db,{body,writes,sessionResponse});
   reviewRequests(app,db,{body,writes,manager,withUser,config});
   managerAssistance(app,db,{body,writes,config,withUser,manager});
@@ -154,7 +177,7 @@ export function createApp(db, config) {
         const id=pending?b.factor_id:s.factor_id;assert(typeof id==='string'&&uuidPattern.test(id),403,'credentials_rejected');
         const f=(await client.query("SELECT id,secret,status FROM auth.mfa_factors WHERE id=$1 AND user_id=$2 AND factor_type='totp' FOR UPDATE",[id,actor(c)])).rows[0];
         assert(f && (f.status==='verified'||(pending && !(await client.query("SELECT 1 FROM auth.mfa_factors WHERE user_id=$1 AND status='verified'",[actor(c)])).rowCount)),403,'credentials_rejected');
-        const step=verifyTotp(f.secret,b.code);assert(step!==null,403,'credentials_rejected');
+        const step=verifyTotp(revealManagerSecret(f.secret,f.id??id,actor(c)),b.code);assert(step!==null,403,'credentials_rejected');
         const used=await client.query(`INSERT INTO jahannet_native.totp_counters(factor_id,last_step) VALUES($1,$2)
           ON CONFLICT(factor_id) DO UPDATE SET last_step=excluded.last_step WHERE jahannet_native.totp_counters.last_step<excluded.last_step RETURNING factor_id`,[id,step]);
         assert(used.rowCount===1,403,'fresh_code_required');
@@ -204,7 +227,7 @@ export function createApp(db, config) {
     assert(c.get('claims').amr.some(x=>x.method==='password'),403,'manager_password_required');
     return json(c,await db.transaction(null,async client => {
       const f=(await client.query("SELECT * FROM auth.mfa_factors WHERE id=$1 AND user_id=$2 AND factor_type='totp' FOR UPDATE",[b.factor_id,actor(c)])).rows[0];
-      assert(f,403,'mfa_rejected'); const step=verifyTotp(f.secret,b.code); assert(step!==null,403,'mfa_rejected');
+      assert(f,403,'mfa_rejected'); const step=verifyTotp(revealManagerSecret(f.secret,f.id??id,actor(c)),b.code); assert(step!==null,403,'mfa_rejected');
       const used=await client.query(`INSERT INTO jahannet_native.totp_counters(factor_id,last_step) VALUES($1,$2)
         ON CONFLICT(factor_id) DO UPDATE SET last_step=excluded.last_step WHERE jahannet_native.totp_counters.last_step<excluded.last_step RETURNING factor_id`,[f.id,step]);
       assert(used.rowCount===1,403,'mfa_code_already_used');
@@ -299,15 +322,16 @@ export function createApp(db, config) {
     writes(); const bucket=c.req.param('bucket'),name=c.req.path.split(`/api/files/${bucket}/`)[1]; const relative=mediaPath(bucket,name);
     const bytes=Buffer.from(await c.req.arrayBuffer()); assert(bytes.length>0&&bytes.length<=2*1024*1024,413,'invalid_file_size');
     const mime=c.req.header('content-type')?.split(';')[0];
-    const valid=(mime==='image/jpeg'&&bytes[0]===255&&bytes[1]===216&&bytes[2]===255)||
-      (mime==='image/png'&&bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])))||
-      (mime==='image/webp'&&bytes.subarray(0,4).toString()==='RIFF'&&bytes.subarray(8,12).toString()==='WEBP');
-    assert(valid,400,'file_type_rejected'); const file=join(config.filesRoot,relative); let created=false;
+    imageDimensions(bytes,mime);
+    const file=join(config.filesRoot,relative); let created=false;
     try {
       await withUser(c,async client=>{
-        await client.query(`INSERT INTO storage.objects(id,bucket_id,name,owner,metadata) VALUES($1,$2,$3,$4,$5)`,[randomUUID(),bucket,name,actor(c),JSON.stringify({mimetype:mime,size:bytes.length})]);
-        await mkdir(dirname(file),{recursive:true,mode:0o700});const fd=await open(file,'wx',0o600);created=true;
-        try{await fd.writeFile(bytes);await fd.sync();}finally{await fd.close();}
+        const fingerprint=digest(bytes),owner=actor(c);
+        await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[bucket+':'+owner+':'+fingerprint]);
+        const prior=(await client.query("SELECT name FROM storage.objects WHERE bucket_id=$1 AND owner=$2 AND metadata ? 'sha256' AND metadata->>'sha256'=$3 LIMIT 1",[bucket,owner,fingerprint])).rows[0];
+        await client.query(`INSERT INTO storage.objects(id,bucket_id,name,owner,metadata) VALUES($1,$2,$3,$4,$5)`,[randomUUID(),bucket,name,owner,JSON.stringify({mimetype:mime,size:bytes.length,sha256:fingerprint})]);
+        await mkdir(dirname(file),{recursive:true,mode:0o700});
+        await writeUpload(file,bytes,prior?join(config.filesRoot,mediaPath(bucket,prior.name)):null);created=true;
       });
     }catch(e){if(created)await unlink(file).catch(()=>{});throw e;}
     return json(c,{path:name},201);
@@ -325,7 +349,7 @@ export function createApp(db, config) {
     return c.body(await readFile(join(config.filesRoot,relative)));
   });
   app.onError((e,c)=>{
-    if(e instanceof ApiError)return json(c,{code:e.code,message:e.code},e.status);
+    if(e instanceof ApiError){if(e.status===503)c.header('Retry-After','1');return json(c,{code:e.code,message:e.code},e.status);}
     if(e.code==='ENOENT')return json(c,{code:'not_found'},404);
     if(e.code==='EEXIST'||e.code==='23505')return json(c,{code:e.code==='23505'?'23505':'conflict'},409);
     if(e.code==='42501')return json(c,{code:'access_denied'},403);

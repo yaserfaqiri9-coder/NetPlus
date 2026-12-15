@@ -3,6 +3,7 @@ import { mkdir, open, readFile, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { assert, uuidPattern, boundedInteger } from './security.mjs';
 import { json } from './json.mjs';
+import { imageDimensions } from './image-header.mjs';
 
 export const hawalaStatuses = ['pending','approved','processing','completed','rejected'];
 export const hawalaCurrencies = ['AFN','USD','TOMAN','EUR','PKR','AED','TRY','IRR'];
@@ -30,9 +31,7 @@ export function validateHawalaFile(bytes, mime) {
   const pdf=mime==='application/pdf' && bytes.subarray(0,5).toString()==='%PDF-' && /%%EOF\s*$/.test(bytes.subarray(-1024).toString('latin1')) &&
     !/\/(?:JavaScript|JS|Launch|EmbeddedFile|RichMedia|OpenAction|AA)\b/i.test(bytes.toString('latin1'));
   assert(jpg||png||webp||pdf,400,'file_type_rejected');
-  // Image dimensions are bounded before preview/decoding on a client.
-  if(png) assert(bytes.readUInt32BE(16)>0 && bytes.readUInt32BE(20)>0 &&
-    bytes.readUInt32BE(16)*bytes.readUInt32BE(20)<=25_000_000,400,'image_too_large');
+  if(!pdf) imageDimensions(bytes,mime);
   return mimeExtensions[mime];
 }
 

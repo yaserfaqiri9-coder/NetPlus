@@ -1,0 +1,355 @@
+{
+  "candidate": "2.4.1/22",
+  "released": false,
+  "data": "synthetic-only",
+  "scope": "Hono app.request in process plus real local PostgreSQL; not TLS/network/device or production capacity",
+  "resources": {
+    "postgresVersion": "17.12",
+    "postgresCpuLimit": 1.5,
+    "postgresMemoryMiB": 768,
+    "nodeHeapLimitMiB": 128,
+    "nodeCpuLimit": "host; production CPU quota not simulated"
+  },
+  "sql": {
+    "loadedCustomers": 10000,
+    "extraFixtures": 4,
+    "beforeMs": 16382.128,
+    "afterMs": 9.929
+  },
+  "web": {
+    "baselineBytes": 499704,
+    "newBytes": 121981,
+    "baselineJsBytes": 124405,
+    "newJsBytes": 17707,
+    "image": {
+      "sourceBytes": 831067,
+      "bytes": 349783,
+      "width": 2200,
+      "height": 1540,
+      "metadataPresent": false
+    },
+    "actualBackend": false,
+    "viewports": [
+      375,
+      768,
+      1440
+    ],
+    "errors": [],
+    "privateDraftChecks": {
+      "sameRetry": true,
+      "ownerIsolation": true,
+      "nonExtractableKey": true,
+      "encryptedAtRest": true,
+      "tamperRejected": true
+    },
+    "pendingRace": {
+      "result": "pass",
+      "logoutCancelsActivation": true,
+      "accountSwitchCancelsOldActivation": true,
+      "ownerIsolation": true,
+      "sameRetry": true,
+      "synthetic": true
+    }
+  },
+  "tests": {
+    "androidExisting": 97,
+    "androidNewImages": 2,
+    "androidNewPagination": 2,
+    "androidTotal": 101,
+    "androidTargetedFinal": 4,
+    "androidFailures": 0,
+    "backendUnit": 33,
+    "backendUnitFailures": 0,
+    "lintErrors": 0,
+    "lintWarnings": 113,
+    "stagingBuild": "pass",
+    "fullIntegration": "15 synthetic groups passed after schema reconstruction; historical run before the paging extension",
+    "emulator": "not verified",
+    "pages": {
+      "result": "pass",
+      "checks": 7,
+      "synthetic": true,
+      "productionModified": false,
+      "notificationRows": 153,
+      "orderRows": 503,
+      "businessWindow": 50,
+      "arrivalWindow": 250,
+      "microsecondBoundaries": true,
+      "exactBigint": true,
+      "literalWildcardSearch": true,
+      "ownerIsolation": true,
+      "managerGate": true,
+      "financialLedgerUnchanged": true
+    },
+    "financeLoad": {
+      "result": "pass",
+      "synthetic": true,
+      "productionModified": false,
+      "purchaseConcurrency": 32,
+      "cancelConcurrency": 16,
+      "firstStatus": {
+        "200": 16,
+        "503": 16
+      },
+      "oneOrder": true,
+      "oneCharge": true,
+      "oneRefund": true,
+      "sameKeyRecovery": true,
+      "changedRetryDenied": true,
+      "arithmeticReconciled": true,
+      "elapsedMs": 621.9795000000001,
+      "rssBytes": 70225920,
+      "scope": "in-process Hono + PostgreSQL; not Internet/device or long-duration capacity"
+    }
+  },
+  "artifact": {
+    "stagingApkBytes": 29136727,
+    "officialApkBuilt": false,
+    "upgradeVerified": false
+  },
+  "releaseBlockers": [
+    "Guardian rejected manager policy and AGENTS.md changes despite owner approval",
+    "device and signed upgrade acceptance not verified",
+    "full remaining scope and production backup/cutover gates incomplete"
+  ],
+  "performanceEndpoint": "/api/data/profiles; measurements do not benchmark the new joined /api/pages/profiles endpoint",
+  "scenarios": [
+    {
+      "loadedCustomers": 1000,
+      "extraFixtures": 4,
+      "databaseBytes": 78436019,
+      "batches": [
+        {
+          "concurrency": 1,
+          "status": {
+            "200": 48
+          },
+          "successfulLatencyMs": {
+            "samples": 48,
+            "p50": 22.79690000000005,
+            "p95": 25.367300000000114,
+            "p99": 87.80880000000002
+          },
+          "rssBytes": 74829824,
+          "cpuMs": 452,
+          "elapsedMs": 1169.3993,
+          "eventLoopP99Ms": 15.048703
+        },
+        {
+          "concurrency": 4,
+          "status": {
+            "200": 48
+          },
+          "successfulLatencyMs": {
+            "samples": 48,
+            "p50": 29.578799999999774,
+            "p95": 73.34349999999995,
+            "p99": 79.9717999999998
+          },
+          "rssBytes": 77553664,
+          "cpuMs": 470,
+          "elapsedMs": 444.62890000000016,
+          "eventLoopP99Ms": 15.966207
+        },
+        {
+          "concurrency": 16,
+          "status": {
+            "200": 48
+          },
+          "successfulLatencyMs": {
+            "samples": 48,
+            "p50": 128.58190000000013,
+            "p95": 139.0916000000002,
+            "p99": 141.1808000000001
+          },
+          "rssBytes": 92291072,
+          "cpuMs": 249,
+          "elapsedMs": 393.4332999999997,
+          "eventLoopP99Ms": 14.508031
+        },
+        {
+          "concurrency": 32,
+          "status": {
+            "200": 16,
+            "503": 32
+          },
+          "successfulLatencyMs": {
+            "samples": 16,
+            "p50": 124.73869999999988,
+            "p95": 176.8791000000001,
+            "p99": 176.8791000000001
+          },
+          "rssBytes": 93102080,
+          "cpuMs": 110,
+          "elapsedMs": 179.78780000000006,
+          "eventLoopP99Ms": 16.441343
+        }
+      ]
+    },
+    {
+      "loadedCustomers": 10000,
+      "extraFixtures": 4,
+      "databaseBytes": 18118323,
+      "batches": [
+        {
+          "concurrency": 1,
+          "status": {
+            "200": 48
+          },
+          "successfulLatencyMs": {
+            "samples": 48,
+            "p50": 48.353800000000774,
+            "p95": 70.53540000000066,
+            "p99": 88.26130000000012
+          },
+          "rssBytes": 92209152,
+          "cpuMs": 484,
+          "elapsedMs": 2453.6133999999984,
+          "eventLoopP99Ms": 20.463615
+        },
+        {
+          "concurrency": 4,
+          "status": {
+            "200": 48
+          },
+          "successfulLatencyMs": {
+            "samples": 48,
+            "p50": 83.67250000000058,
+            "p95": 112.81390000000101,
+            "p99": 130.5658999999996
+          },
+          "rssBytes": 93360128,
+          "cpuMs": 422,
+          "elapsedMs": 1055.4412000000011,
+          "eventLoopP99Ms": 18.038783
+        },
+        {
+          "concurrency": 16,
+          "status": {
+            "200": 48
+          },
+          "successfulLatencyMs": {
+            "samples": 48,
+            "p50": 445.7019,
+            "p95": 864.4776000000002,
+            "p99": 923.8167999999987
+          },
+          "rssBytes": 94121984,
+          "cpuMs": 422,
+          "elapsedMs": 1694.0447000000004,
+          "eventLoopP99Ms": 24.117247
+        },
+        {
+          "concurrency": 32,
+          "status": {
+            "200": 16,
+            "503": 32
+          },
+          "successfulLatencyMs": {
+            "samples": 16,
+            "p50": 248.58399999999892,
+            "p95": 342.52430000000095,
+            "p99": 342.52430000000095
+          },
+          "rssBytes": 93896704,
+          "cpuMs": 203,
+          "elapsedMs": 347.8745999999992,
+          "eventLoopP99Ms": 21.790719
+        }
+      ]
+    },
+    {
+      "loadedCustomers": 100000,
+      "extraFixtures": 4,
+      "databaseBytes": 78436019,
+      "batches": [
+        {
+          "concurrency": 1,
+          "status": {
+            "200": 48
+          },
+          "successfulLatencyMs": {
+            "samples": 48,
+            "p50": 25.817499999990105,
+            "p95": 33.19079999999667,
+            "p99": 36.867700000002515
+          },
+          "rssBytes": 67784704,
+          "cpuMs": 218,
+          "elapsedMs": 1283.937699999995,
+          "eventLoopP99Ms": 16.310271
+        },
+        {
+          "concurrency": 4,
+          "status": {
+            "200": 48
+          },
+          "successfulLatencyMs": {
+            "samples": 48,
+            "p50": 31.69770000000426,
+            "p95": 83.71249999999418,
+            "p99": 107.00809999999183
+          },
+          "rssBytes": 70680576,
+          "cpuMs": 251,
+          "elapsedMs": 484.7133000000031,
+          "eventLoopP99Ms": 18.120703
+        },
+        {
+          "concurrency": 16,
+          "status": {
+            "200": 48
+          },
+          "successfulLatencyMs": {
+            "samples": 48,
+            "p50": 120.66049999999814,
+            "p95": 126.1475000000064,
+            "p99": 135.63670000000275
+          },
+          "rssBytes": 77750272,
+          "cpuMs": 312,
+          "elapsedMs": 369.6420999999973,
+          "eventLoopP99Ms": 14.581759
+        },
+        {
+          "concurrency": 32,
+          "status": {
+            "200": 16,
+            "503": 32
+          },
+          "successfulLatencyMs": {
+            "samples": 16,
+            "p50": 116.57180000000517,
+            "p95": 153.4773000000132,
+            "p99": 153.4773000000132
+          },
+          "rssBytes": 78663680,
+          "cpuMs": 94,
+          "elapsedMs": 156.40290000000095,
+          "eventLoopP99Ms": 12.378111
+        }
+      ]
+    }
+  ],
+  "invalidated": [
+    {
+      "label": 1000,
+      "reason": "EXPLAIN observed 10004 profiles rather than 1004; excluded"
+    }
+  ],
+  "productionModified": false,
+  "productionSchemaRead": true,
+  "metadataAccess": "owner-authorized read-only database-name/status discovery and two completed-order functions plus dependency schema; no customer rows, secrets or documents",
+  "productionServiceDatabaseMappingVerified": false,
+  "managerPolicy": {
+    "ownerApproved": true,
+    "guardianRejected": true,
+    "implemented": false,
+    "existingMfaPreserved": true
+  },
+  "remainingScope": [
+    "catalog still materialized after bounded transport",
+    "PDF recompression and private dedup/retention cleanup not complete",
+    "production slow-query/bloat/capacity and long-duration/device metrics not verified"
+  ]
+}

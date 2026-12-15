@@ -45,7 +45,8 @@ fun ReferenceCategoryScreen(state: ArianaAppUiState, index: Int, onBack: () -> U
     if(index == 3 && country == 0) {
         MobileRechargeScreen(state,{ country = -1 },onRecharge); return
     }
-    val matches = state.games.filter { game ->
+    val gameWindow=rememberCatalogWindow(state,"games",mapOf("is_active" to "true","section" to index.toString()),enabled=country==0)
+    val matches = gameWindow.rows.mapNotNull{it.game}.filter { game ->
         val name = "${game.name} ${game.subtitle} ${game.description}".lowercase()
         game.isActive && country == 0 && when(index) {
             1 -> game.serviceType == ServiceType.DIGITAL_SERVICE && listOf("تماس رایگان","free call","free voice").any(name::contains)
@@ -63,6 +64,7 @@ fun ReferenceCategoryScreen(state: ArianaAppUiState, index: Int, onBack: () -> U
         AppHeader(title = if(needsCountry && country < 0) "انتخاب کشور" else titles.getOrElse(index) { "خدمات" },
             showBack = true, onBack = { if(needsCountry && country >= 0) country = -1 else onBack() })
         Spacer(Modifier.height(8.dp))
+        if(country==0)BusinessPageControls(gameWindow)
         if(needsCountry && country < 0) Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
             ReferencePanel {
                 countries.indices.chunked(2).forEach { row ->
@@ -84,7 +86,7 @@ fun ReferenceCategoryScreen(state: ArianaAppUiState, index: Int, onBack: () -> U
             EmptyState("موردی برای نمایش نیست", "برای این انتخاب خدمتی در کاتالوگ موجود نیست.")
         } else LazyVerticalGrid(GridCells.Fixed(4),contentPadding = PaddingValues(16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),verticalArrangement = Arrangement.spacedBy(19.dp)) {
-            items(matches,key = GameService::id) { game -> GameCard(game,{ onOpenGame(game.id) }, tallMode = true) }
+            items(matches,key = GameService::id,contentType={"service"}) { game -> GameCard(game,{ onOpenGame(game.id) }, tallMode = true) }
         }
     }
 }

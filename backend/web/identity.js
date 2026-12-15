@@ -1,4 +1,5 @@
 import {afghanPhone} from './core.mjs';
+import {prepareImage} from './upload-image.mjs';
 import {evidenceLimit,evidenceMimes,registrationPayload,validateEvidenceFile} from './identity-core.mjs';
 
 const element=id=>document.getElementById(id);
@@ -17,21 +18,8 @@ function clearRegistration(){
  intake=null;assets={};pending=null;uploadPhone=null;
  element('registration-details').disabled=false;element('registration-submit').textContent='ارسال درخواست';progress('');
 }
-async function normalizedImage(file){
- if(!file||!evidenceMimes.includes(file.type)||file.size<1||file.size>12*1024*1024)throw new Error('یک تصویر JPG، PNG یا WebP واضح انتخاب کنید.');
- const bitmap=await createImageBitmap(file);
- try{
-  if(bitmap.width<1||bitmap.height<1||bitmap.width*bitmap.height>25000000)throw new Error('ابعاد تصویر بیش از حد بزرگ است.');
-  const scale=Math.min(1,1800/Math.max(bitmap.width,bitmap.height)),canvas=document.createElement('canvas');
-  canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
-  const context=canvas.getContext('2d',{alpha:false});if(!context)throw new Error('آماده‌سازی تصویر در این مرورگر ممکن نیست.');
-  context.fillStyle='#fff';context.fillRect(0,0,canvas.width,canvas.height);context.drawImage(bitmap,0,0,canvas.width,canvas.height);
-  for(const quality of [.92,.84,.76]){
-   const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',quality));
-   if(blob&&blob.size<=evidenceLimit){validateEvidenceFile(blob);return blob;}
-  }
-  throw new Error('تصویر هنوز بزرگ است. تصویر کوچک‌تر و خوانا انتخاب کنید.');
- }finally{bitmap.close();}
+async function normalizedImage(file,kind){
+ const blob=await prepareImage(file,kind);validateEvidenceFile(blob);return blob;
 }
 for(const kind of ['document','selfie']){
  const input=element('registration-'+kind);
@@ -40,7 +28,7 @@ for(const kind of ['document','selfie']){
   const source=input.files?.[0];if(!source){clearSelection(kind);return;}
   progress('آماده‌سازی '+(kind==='document'?'تصویر تذکره':'سلفی')+'…');
   try{
-   const file=await normalizedImage(source);clearSelection(kind);selections[kind]=file;
+   const file=await normalizedImage(source,kind);clearSelection(kind);selections[kind]=file;
    // Re-selecting/removing a file does not retain its name or original metadata.
    const url=URL.createObjectURL(file);previews.set(kind,url);
    const img=document.createElement('img');img.src=url;img.alt=kind==='document'?'پیش‌نمایش تصویر تذکره':'پیش‌نمایش سلفی';

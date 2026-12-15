@@ -213,6 +213,8 @@ class ArianaViewModel(
         initialValue = ArianaAppUiState()
     )
 
+    val businessPages get()=repository.businessPages
+
     suspend fun refreshForegroundData(includeCatalog: Boolean) = repository.refreshForegroundData(includeCatalog)
 
     fun observeOrderDetail(orderId: String): Flow<Pair<Order?, List<OrderStatusHistoryItem>>> =

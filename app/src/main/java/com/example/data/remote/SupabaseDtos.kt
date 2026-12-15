@@ -13,7 +13,9 @@ data class SupabaseProfileDto(
     val currency: String = "AFN",
     @SerialName("is_active") val isActive: Boolean = true,
     @SerialName("avatar_url") val avatarUrl: String? = null,
-    @SerialName("currency_selection_pending") val currencySelectionPending: Boolean? = null
+    @SerialName("currency_selection_pending") val currencySelectionPending: Boolean? = null,
+    @SerialName("created_at") val createdAt: String? = null,
+    val wallet: SupabaseWalletDto? = null
 )
 
 @Serializable

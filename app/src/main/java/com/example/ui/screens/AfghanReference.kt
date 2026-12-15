@@ -38,7 +38,7 @@ internal val MutedInk = com.example.ui.theme.ArianaColors.TextSecondary
 internal val CarrierFont = com.example.ui.theme.JahanFontFamily
 private val ReferenceScale = compositionLocalOf { 1f }
 internal val Int.ru: Dp @Composable get() = (this * ReferenceScale.current).dp
-internal val Int.typeSize: TextUnit @Composable get() = (this * ReferenceScale.current).coerceAtLeast(12f).sp
+internal val Int.typeSize: TextUnit @Composable get() = (this * ReferenceScale.current * 1.06f).coerceIn(15f, 32f).sp
 
 @Composable
 internal fun ReferenceFrame(modifier: Modifier = Modifier, surface: Color = Color.White, content: @Composable BoxScope.() -> Unit) {
@@ -52,7 +52,7 @@ internal fun ReferenceFrame(modifier: Modifier = Modifier, surface: Color = Colo
 @Composable
 internal fun Label(value: String, modifier: Modifier = Modifier, size: Int = 16, color: Color = Ink,
                    weight: FontWeight = FontWeight.Normal, align: TextAlign = TextAlign.Start) {
-    Text(com.example.ui.components.latinDigitText(value),modifier,style=TextStyle(fontFamily=CarrierFont,fontSize=size.typeSize,lineHeight=(size*1.5f*ReferenceScale.current).coerceAtLeast(18f).sp,
+    Text(com.example.ui.components.latinDigitText(value),modifier,style=TextStyle(fontFamily=CarrierFont,fontSize=size.typeSize,lineHeight=(size*1.5f*ReferenceScale.current*1.06f).coerceIn(23f, 46f).sp,
         color=color,fontWeight=weight,textAlign=align,textDirection=TextDirection.ContentOrRtl))
 }
 
@@ -80,7 +80,7 @@ internal fun Action(label: String, onClick: (() -> Unit)?, modifier: Modifier = 
                     outline: Color? = null, icon: Int? = null, fontSize:Int=16) {
     val shape=RoundedCornerShape(radius.ru)
     val edge=if(outline!=null) Modifier.border(1.ru,outline,shape) else Modifier
-    Row(modifier.heightIn(min=height.ru.coerceAtLeast(46.dp)).clip(shape).background(fill).then(edge)
+    Row(modifier.heightIn(min=height.ru.coerceAtLeast(48.dp)).clip(shape).background(fill).then(edge)
         .clickable(enabled=onClick!=null,role=Role.Button){onClick?.invoke()}.padding(horizontal=8.ru),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center) {
         if(icon!=null && icon !in listOf(R.drawable.af_google,R.drawable.af_search)){Art(icon,20);Spacer(Modifier.width(7.ru))}
@@ -95,11 +95,11 @@ internal fun Entry(value: String, change: (String)->Unit, hint: String, modifier
                    readOnly: Boolean = false, height: Int = 54, keyboard: KeyboardType = KeyboardType.Text) {
     var visible by rememberSaveable { mutableStateOf(false) }
     val shape=RoundedCornerShape(8.ru)
-    Box(modifier.fillMaxWidth().height(height.ru.coerceAtLeast(52.dp))) {
+    Box(modifier.fillMaxWidth().heightIn(min=height.ru.coerceAtLeast(56.dp))) {
         val edge=if(floating)Modifier.border(1.ru,if(readOnly)Color(0xFFF0F1F3) else Color(0xFF92A5E0),shape) else Modifier
-        Box(Modifier.fillMaxSize().clip(shape).background(if(readOnly)Color(0xFFF6F6F6) else Mist).then(edge)
-            .padding(horizontal=18.ru),contentAlignment=if(ltr) Alignment.CenterEnd else Alignment.CenterStart) {
-            BasicTextField(value,change,Modifier.fillMaxWidth().then(if(secret)Modifier.padding(end=34.ru) else Modifier)
+        Box(Modifier.fillMaxWidth().heightIn(min=height.ru.coerceAtLeast(56.dp)).clip(shape).background(if(readOnly)Color(0xFFF6F6F6) else Mist).then(edge)
+            .padding(horizontal=18.ru, vertical=12.dp),contentAlignment=if(ltr) Alignment.CenterEnd else Alignment.CenterStart) {
+            BasicTextField(value,change,Modifier.fillMaxWidth().then(if(secret)Modifier.padding(end=48.dp) else Modifier)
                 .semantics { contentDescription=hint },readOnly=readOnly,singleLine=height<=60,
                 textStyle=TextStyle(fontFamily=CarrierFont,fontSize=16.typeSize,color=Ink,textDirection=if(ltr)TextDirection.Ltr else TextDirection.ContentOrRtl,textAlign=if(ltr)TextAlign.Left else TextAlign.Right),
                 keyboardOptions=KeyboardOptions(keyboardType=if(secret)KeyboardType.Password else keyboard),
@@ -107,7 +107,7 @@ internal fun Entry(value: String, change: (String)->Unit, hint: String, modifier
                 cursorBrush=SolidColor(ActionBlue),decorationBox={ input ->
                     Box(Modifier.fillMaxWidth(),contentAlignment=if(ltr)Alignment.CenterEnd else Alignment.CenterStart) { if(value.isEmpty()&&!floating)Label(hint,Modifier.fillMaxWidth(),color=MutedInk);input() }
                 })
-            if(secret)Box(Modifier.align(Alignment.CenterEnd).clickable(role=Role.Button){visible=!visible}.semantics{contentDescription=if(visible)"پنهان کردن" else "نمایش"}.size(32.ru),contentAlignment=Alignment.Center){Art(R.drawable.af_eye,18)}
+            if(secret)Box(Modifier.align(Alignment.CenterEnd).clickable(role=Role.Button){visible=!visible}.semantics{contentDescription=if(visible)"پنهان کردن" else "نمایش"}.size(48.dp),contentAlignment=Alignment.Center){Art(R.drawable.af_eye,18)}
         }
         if(floating)Label(hint,Modifier.align(Alignment.TopStart).offset(x=12.ru,y=(-12).ru).background(Color.White).padding(horizontal=6.ru),13)
     }
@@ -166,10 +166,10 @@ internal fun WelcomePage(login:()->Unit,register:()->Unit,guest:()->Unit,logo:In
 @Composable
 internal fun LiveRail(selected:Int, onSelect:(Int)->Unit) {
     androidx.compose.material3.NavigationBar(containerColor = Color.White) {
-        listOf("خدمات","سفارش‌های من","کیف پول","حساب من").forEachIndexed { index, title ->
+        listOf("خانه","خدمات","سفارش‌ها","کیف پول","حساب من").forEachIndexed { index, title ->
             NavigationBarItem(selected = selected == index, onClick = { onSelect(index) },
-                icon = { Icon(listOf(Icons.Outlined.GridView,Icons.Outlined.ReceiptLong,Icons.Outlined.AccountBalanceWallet,Icons.Outlined.Person)[index],null) },
-                label = { Text(title, maxLines=1) })
+                icon = { Icon(listOf(Icons.Outlined.Home,Icons.Outlined.GridView,Icons.Outlined.ReceiptLong,Icons.Outlined.AccountBalanceWallet,Icons.Outlined.Person)[index],null) },
+                label = { Text(title, maxLines=2, textAlign=TextAlign.Center, style=androidx.compose.material3.MaterialTheme.typography.labelSmall) })
         }
     }
 }

@@ -23,7 +23,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import com.example.data.remote.PAYMENT_IMAGE_LIMIT
 import com.example.data.remote.PaymentMethodDraft
 import com.example.data.remote.PaymentMethodDto
 import com.example.data.remote.PaymentMethodsRemote
@@ -394,31 +393,14 @@ private fun PrivatePaymentImage(userId: String, imagePath: String?, remote: Paym
 private data class PaymentImageInput(val bytes: ByteArray, val mime: String, val extension: String)
 private class InvalidPaymentImage(text: String) : IllegalArgumentException(text)
 
-private suspend fun readPaymentImage(context: Context, rawUri: String): PaymentImageInput = withContext(Dispatchers.IO) {
-    val uri = Uri.parse(rawUri)
-    if (uri.scheme != "content") throw InvalidPaymentImage("تصویر را دوباره از گالری انتخاب کنید.")
-    val resolver = context.contentResolver
-    val mime = resolver.getType(uri)
-    val extension = when (mime) {
-        "image/jpeg" -> "jpg"
-        "image/png" -> "png"
-        "image/webp" -> "webp"
-        else -> throw InvalidPaymentImage("عکس باید JPEG، PNG یا WebP باشد.")
+private suspend fun readPaymentImage(context: Context, rawUri: String): PaymentImageInput {
+    try {
+        val bytes=com.example.data.remote.prepareUploadImage(context.contentResolver,Uri.parse(rawUri),
+            com.example.data.remote.UploadImagePurpose.DOCUMENT)
+        return PaymentImageInput(bytes,"image/jpeg","jpg")
+    } catch(e: CancellationException) {
+        throw e
+    } catch(e: IllegalArgumentException) {
+        throw InvalidPaymentImage(e.message ?: "تصویر معتبر و خوانا انتخاب کنید.")
     }
-    val bytes = resolver.openInputStream(uri)?.use { input ->
-        val out = java.io.ByteArrayOutputStream()
-        val buf = ByteArray(8192)
-        while (true) {
-            val read = input.read(buf)
-            if (read == -1) break
-            if (out.size() + read > PAYMENT_IMAGE_LIMIT) throw InvalidPaymentImage("حجم تصویر بیشتر از ۲ مگابایت است.")
-            out.write(buf, 0, read)
-        }
-        out.toByteArray()
-    } ?: throw InvalidPaymentImage("فایل تصویر خوانده نشد.")
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-    if (bounds.outWidth !in 1..16000 || bounds.outHeight !in 1..16000 || bounds.outMimeType != mime)
-        throw InvalidPaymentImage("تصویر معتبر نیست یا ابعاد آن بیش از حد است.")
-    PaymentImageInput(bytes, mime, extension)
 }

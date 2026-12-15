@@ -9,6 +9,7 @@ const app=createApp(db,{
   recoveryEnabled:process.env.WRITE_AUTHORITY==='jahannet',
   writeAuthority:process.env.WRITE_AUTHORITY==='jahannet',
   managerPasskeys:process.env.JAHANNET_MANAGER_PASSKEYS==='enabled',
+  managerCodes:process.env.JAHANNET_MANAGER_AUTH==='totp-v1',
   filesRoot:'/var/lib/jahannet/files',
   revision:process.env.JAHANNET_RELEASE_SHA,
 });

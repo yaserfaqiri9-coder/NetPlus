@@ -1,4 +1,7 @@
 import {collectCatalogPages} from './identity-core.mjs';
+import {prepareImage} from './upload-image.mjs';
+import {PrivatePendingStore} from './private-pending.mjs';
+const privatePending=new PrivatePendingStore();
 import {ascii,units,money,minor,priceKey,query,contactLink,hawalaStatuses,allowedHawala,hawalaPayload,safeArtwork,afghanPhone,operatorCode} from './core.mjs';
 
 const content=byId('page-content'), nav=byId('portal-nav'), dialog=byId('app-dialog');
@@ -40,37 +43,47 @@ async function read(path,{cache=false}={}){
  const owner=guest?'guest':session?.user.id,cacheKey=owner+':'+path;
  if(cache&&catalogCache.has(cacheKey)&&Date.now()-catalogCache.get(cacheKey).at<30000)return catalogCache.get(cacheKey).data;
  if(pendingReads.has(cacheKey))return pendingReads.get(cacheKey);
- const p=(guest?request(path):auth(path)).then(data=>{if(cache&&owner===(guest?'guest':session?.user.id))catalogCache.set(cacheKey,{data,at:Date.now()});return data;}).finally(()=>{if(pendingReads.get(cacheKey)===p)pendingReads.delete(cacheKey);});
+ const p=(guest?request(path):auth(path)).then(data=>{if(cache&&owner===(guest?'guest':session?.user.id)){catalogCache.set(cacheKey,{data,at:Date.now()});if(catalogCache.size>40)catalogCache.delete(catalogCache.keys().next().value);}return data;}).finally(()=>{if(pendingReads.get(cacheKey)===p)pendingReads.delete(cacheKey);});
  pendingReads.set(cacheKey,p);return p;
 }
 async function mutate(path,payload,method='POST'){const out=await auth(path,payload,{method});catalogCache.clear();catalogState=null;catalogEpoch++;catalogPending=null;return out;}
 async function rpc(name,payload={}){return mutate('rpc/'+name,payload);}
 async function rows(table,filters={},order='created_at.desc,id.asc',offset=0,limit=50){return read(query(table,filters,order,offset,limit));}
+async function catalogWindow(table,filters={},cursor=null){
+ const p=new URLSearchParams(Object.entries(filters).filter(([,v])=>v!==undefined&&v!==null&&v!==''));
+ if(cursor){p.set('after_at',cursor.at);p.set('after_id',cursor.id);}
+ const owner=session?.user.id,epoch=catalogEpoch;
+ const result=await read('catalog-pages/'+table+'?'+p,{cache:true});
+ if(owner!==session?.user.id||epoch!==catalogEpoch)throw new DOMException('Session changed','AbortError');
+ if(!Array.isArray(result.rows)||result.rows.length>50||result.next&&JSON.stringify(result.next)===JSON.stringify(cursor))throw Error('صفحه کاتالوگ معتبر نیست.');
+ return result;
+}
+function catalogControls(page,args,next){
+ const trail=args.trail||[];
+ return controls(trail.length?button('قبلی',()=>navigate(page,{...args,cursor:trail.at(-1),trail:trail.slice(0,-1)},false)):null,
+ next?button('بعدی',()=>navigate(page,{...args,cursor:next,trail:[...trail,args.cursor||null]},false)):null);
+}
 async function catalog(){
  if(catalogState&&Date.now()-catalogAt<30000)return catalogState;
  if(catalogPending)return catalogPending;
- const owner=session?.user.id,epoch=catalogEpoch,names=['categories','games','catalog_products','telecom_providers','banners'],result={};
- const current=()=>session?.user.id===owner&&catalogEpoch===epoch&&!guest;
- let index=0;
+ const epoch=catalogEpoch;
  const operation=(async()=>{
-  async function worker(){while(index<names.length){const table=names[index++];result[table]=await collectCatalogPages((offset,limit)=>read(query(table,{},'id.asc',offset,limit)),current);}}
-  await Promise.all([worker(),worker()]);
-  if(!current())throw new DOMException('Session changed','AbortError');
-  catalogAt=Date.now();return catalogState={categories:result.categories,games:result.games,products:result.catalog_products,providers:result.telecom_providers,banners:result.banners};
- })();
- catalogPending=operation;
+  const [games,providers,banners,categories]=await Promise.all(['games','telecom_providers','banners','categories'].map(t=>catalogWindow(t)));
+  if(epoch!==catalogEpoch)throw new DOMException('Session changed','AbortError');
+  catalogAt=Date.now();return catalogState={categories:categories.rows,games:games.rows,products:[],providers:providers.rows,banners:banners.rows};
+ })();catalogPending=operation;
  try{return await operation;}finally{if(catalogPending===operation)catalogPending=null;}
 }
 function pendingKey(kind){return 'jahannet-pending:'+session.user.id+':'+kind;}
-function getPending(kind){try{return JSON.parse(sessionStorage.getItem(pendingKey(kind))||'null');}catch{return null;}}
-function savePending(kind,data){sessionStorage.setItem(pendingKey(kind),JSON.stringify(data));}
-function clearPending(kind){sessionStorage.removeItem(pendingKey(kind));}
+function getPending(kind){return privatePending.owner===session?.user.id?privatePending.get(kind):null;}
+async function savePending(kind,data){if(privatePending.owner!==session?.user.id)throw new Error('نشست تغییر کرده است.');await privatePending.save(kind,data);}
+async function clearPending(kind){await privatePending.remove(kind);}
 function uncertainNotice(){return text('پاسخ قطعی دریافت نشد. پیش از درخواست جدید، نتیجه را از تاریخچه بررسی کنید؛ تلاش دوباره با همین کلید انجام می‌شود.','muted');}
 async function pendingMutation(kind,path,payload){
  const old=getPending(kind);if(old&&JSON.stringify(old.payload)!==JSON.stringify(payload))throw new Error('ابتدا نتیجهٔ درخواست قبلی را در تاریخچه بررسی کنید.');
- savePending(kind,{path,payload});
- try{const result=await mutate(path,payload);clearPending(kind);return result;}
- catch(e){if(e.status&&e.status<500&&![408,409,429].includes(e.status))clearPending(kind);throw e;}
+ await savePending(kind,{path,payload});
+ try{const result=await mutate(path,payload);await clearPending(kind);return result;}
+ catch(e){if(e.status&&e.status<500&&![408,409,429].includes(e.status))await clearPending(kind);throw e;}
 }
 async function rawFile(path,{method='GET',file}={}){
  const bearer=await accessToken();
@@ -90,10 +103,12 @@ function showPreview(file,parent){
 async function download(path,name){
  const blob=await rawFile(path),url=URL.createObjectURL(blob),a=node('a');a.href=url;a.download=name;a.rel='noopener';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
-function picker(onFile,pdf=true){
+function picker(onFile,pdf=true,purpose='receipt'){
  const holder=node('div',null,'file-picker'),input=node('input');input.type='file';input.accept='image/jpeg,image/png,image/webp'+(pdf?',application/pdf':'');input.setAttribute('aria-label','انتخاب رسید بانکی');input.id='receipt-'+crypto.randomUUID();input.className='visually-hidden';const select=node('label',pdf?'انتخاب تصویر یا PDF رسید':'انتخاب تصویر','file-select');select.htmlFor=input.id;
  const preview=node('div'),remove=button('حذف رسید',async()=>{await onFile(null);input.value='';preview.replaceChildren();revokePreview();});
- input.onchange=()=>action(async()=>{const file=input.files[0];checkFile(file,pdf);await onFile(file);showPreview(file,preview);});
+ input.onchange=()=>action(async()=>{const source=input.files[0];if(!source)return;
+ const file=source.type==='application/pdf'?source:await prepareImage(source,purpose);
+ checkFile(file,pdf);await onFile(file);showPreview(file,preview);});
  add(holder,select,input,preview,remove);return holder;
 }
 function installNavigation(){
@@ -101,18 +116,32 @@ function installNavigation(){
  nav.replaceChildren();const entries=guest?[['services','خدمات'],['login','ورود به حساب']]:isAdmin()?
  [['dashboard',labels.dashboard],['customers',labels.customers],['registrations',labels.registrations],['adminOrders',labels.adminOrders],['adminDeposits',labels.adminDeposits],['adminHawala',labels.adminHawala],['catalog',labels.catalog],['treasury',labels.treasury],['reports',labels.reports],['paymentMethods',labels.paymentMethods],['settings',labels.settings],['hawalaSettings',labels.hawalaSettings],['assistance',labels.assistance],['password',labels.password]]:
  [['home','خانه'],['services','دسته‌بندی‌ها'],['orders','سفارش‌ها'],['hawalaList','حواله‌های من'],['wallet','کیف پول'],['ledger','تراکنش‌ها'],['notifications','اعلان‌ها'],['profile','حساب کاربری'],['menu','منو']];
- for(const [page,label]of entries){const b=button(label,()=>navigate(page),'nav-item');b.dataset.route=page;b.setAttribute('aria-label',label);const art={home:'ref_icon_home.png',services:'ref_icon_grid.png',orders:'ref_icon_docs.png',wallet:'ref_wallet.png',menu:'ref_icon_menu.png',dashboard:'ref_icon_grid.png',adminOrders:'ref_icon_docs.png',adminDeposits:'ref_wallet.png',customers:'ref_icon_team.png',settings:'ref_icon_menu.png'}[page];if(art){const img=node('img');img.src='/assets/'+art;img.alt='';b.prepend(img);}if(isAdmin())b.dataset.mobileLabel=({dashboard:'داشبورد',adminOrders:'سفارش‌ها',adminDeposits:'پرداخت‌ها',customers:'مشتریان',settings:'بیشتر'}[page])||'';else if(!guest)b.dataset.mobileLabel=({services:'خدمات',orders:'سفارش‌های من',wallet:'کیف پول',menu:'حساب من'}[page])||'';nav.append(b);}
+ for(const [page,label]of entries){const b=button(label,()=>navigate(page),'nav-item');b.dataset.route=page;b.setAttribute('aria-label',label);const art={home:'ref_icon_home.png',services:'ref_icon_grid.png',orders:'ref_icon_docs.png',wallet:'ref_wallet.png',menu:'ref_icon_menu.png',dashboard:'ref_icon_home.png',adminOrders:'ref_icon_docs.png',adminDeposits:'ref_wallet.png',customers:'ref_icon_team.png',settings:'ref_icon_menu.png'}[page];if(art){const img=node('img');img.src='/assets/'+art;img.alt='';b.prepend(img);}if(isAdmin())b.dataset.mobileLabel=({dashboard:'خانه',adminOrders:'سفارش‌ها',adminDeposits:'پرداخت‌ها',customers:'مشتریان',settings:'بیشتر'}[page])||'';else if(!guest)b.dataset.mobileLabel=({home:'خانه',services:'خدمات',orders:'سفارش‌های من',wallet:'کیف پول',menu:'حساب من'}[page])||'';nav.append(b);}
 }
 window.startPortal=async()=>{
+ const owner=session.user.id,startingGeneration=generation;
+ const current=()=>session?.user.id===owner&&generation===startingGeneration;
+ await privatePending.activate(owner);
+ if(!current())throw new DOMException('Session changed','AbortError');
+ // Encrypt existing retry drafts before deleting their previous plaintext representation.
+ const prefix='jahannet-pending:'+owner+':';
+ for(const key of Object.keys(sessionStorage))if(key.startsWith(prefix)){
+  if(!current())throw new DOMException('Session changed','AbortError');
+  const value=JSON.parse(sessionStorage.getItem(key));await privatePending.save(key.slice(prefix.length),value);
+  if(!current())throw new DOMException('Session changed','AbortError');
+  sessionStorage.removeItem(key);
+ }
  guest=false;history=[];catalogState=null;catalogEpoch++;catalogPending=null;catalogCache.clear();pendingReads.clear();
  if(profile.currency_selection_pending){await navigate('currency');return;}
  installNavigation();await navigate(isAdmin()?'dashboard':'home');
 };
 window.clearPortal=()=>{
  generation++;catalogEpoch++;catalogPending=null;content.replaceChildren();nav.replaceChildren();catalogCache.clear();catalogState=null;pendingReads.clear();history=[];revokePreview();closeDialog();
- for(let i=sessionStorage.length-1;i>=0;i--){const key=sessionStorage.key(i);if(key?.startsWith('jahannet-pending:'))sessionStorage.removeItem(key);}
+ privatePending.deactivate();
 };
-byId('guest-store').onclick=()=>action(async()=>{guest=true;history=[];installNavigation();await navigate('services');});
+window.startGuestPortal=async()=>{guest=true;history=[];installNavigation();await navigate('services');};
+byId('guest-store').onclick=()=>action(window.startGuestPortal);
+export async function recoverAccount(){return recover();}
 byId('recover-account').onclick=()=>recover();
 byId('portal-back').onclick=()=>action(async()=>{const last=history.pop();if(last){await navigate(last.page,last.args,false);}else if(guest){display('login');}else await navigate(isAdmin()?'dashboard':'home',{},false);});
 byId('portal-refresh').onclick=()=>action(async()=>{catalogCache.clear();catalogState=null;await navigate(current.page,current.args,false);});
@@ -123,7 +152,7 @@ async function navigate(page,args={},push=true){
  if(!guest&&!session){display('login');return;}
  if(push&&current.page!==page)history.push(current);
  current={page,args};const version=++generation;display('portal');installNavigation();byId('page-title').textContent=labels[page]||({service:'جزئیات خدمت',customerPassword:'تغییر رمز مشتری',preferences:'زبان و اعلان‌ها',identity:'هویت حساب',hawalaDetail:'جزئیات حواله'}[page])||'جهان‌نت';document.title=byId('page-title').textContent+' | جهان‌نت';
- nav.querySelectorAll('button').forEach(b=>b.setAttribute('aria-current',(b.dataset.route===page||page==='home'&&b.dataset.route==='services'||isAdmin()&&b.dataset.route==='settings'&&!['dashboard','adminOrders','adminDeposits','customers'].includes(page))?'page':'false'));content.replaceChildren(text('در حال دریافت اطلاعات…','loading'));byId('page-content').setAttribute('aria-busy','true');
+ nav.querySelectorAll('button').forEach(b=>b.setAttribute('aria-current',(b.dataset.route===page||isAdmin()&&b.dataset.route==='settings'&&!['dashboard','adminOrders','adminDeposits','customers'].includes(page))?'page':'false'));content.replaceChildren(text('در حال دریافت اطلاعات…','loading'));byId('page-content').setAttribute('aria-busy','true');
  try{const result=await render(page,args);if(version!==generation)return;content.replaceChildren(...pendingCards(),...(Array.isArray(result)?result:[result]));byId('page-title').focus();}
  catch(e){if(version===generation){content.replaceChildren(panel('دریافت اطلاعات انجام نشد',text(e.message),button('تلاش دوباره',()=>navigate(page,args,false))));throw e;}}
  finally{if(version===generation)content.setAttribute('aria-busy','false');lastRefresh=Date.now();}
@@ -185,23 +214,28 @@ async function home(){
  return [customerRow,balance,panel('محصولات',grid,button('همهٔ خدمات',()=>navigate('services'),'link')),banner,notifications.some(x=>!x.is_read)?button('اعلان‌های تازه',()=>navigate('notifications')):null].filter(Boolean);
 }
 async function services(args){
- const cat=await catalog(),wrap=node('div'),all=cat.products.filter(p=>p.catalog_visible),games=cat.games.filter(x=>x.is_active&&(!args.favorites||favorites().includes(x.id)));
+ const browsing=!args.q&&!args.service&&!args.provider&&!args.tab&&!args.products;
+ const [baseCat,window]=await Promise.all([catalog(),browsing?catalogWindow('games',{is_active:'true',...(args.favorites?{ids:favorites().slice(0,100).join(',')||'no-favorites'}:{})},args.cursor):catalogWindow('catalog_products',{visible:'true',game_id:args.service,provider_id:args.provider,tab_group:args.tab,q:args.q,validity:args.validity},args.cursor)]);
+ const cat={...baseCat},wrap=node('div'),all=browsing?[]:window.rows,games=browsing?window.rows:cat.games;
+ if(browsing)cat.categories=Array.from(new Map(games.filter(g=>g.category).map(g=>[g.category.id,g.category])).values());
  const filter=form([field('q','جستجوی بسته',args.q||'',{max:100}),field('service','خدمت',args.service||'',{options:[['','همه خدمات'],...games.map(g=>[g.id,g.name])]}),field('provider','اپراتور',args.provider||'',{options:[['','همه اپراتورها'],...cat.providers.filter(p=>p.is_active).map(p=>[p.id,p.persian_name])]}),field('tab','بخش',args.tab||'',{options:[['','همه'],['PACKAGES','بسته‌ها'],['VARIETY','گزینه‌های دیگر']]})],'نمایش',d=>navigate('services',d,false));wrap.append(panel('',filter));
- if(!args.q&&!args.service&&!args.provider&&!args.tab&&!args.products){for(const category of cat.categories.filter(x=>x.is_active)){const group=games.filter(g=>g.category_id===category.id);if(!group.length)continue;const tiles=node('div',null,'service-grid');for(const game of group){const tile=button(game.name,()=>navigate('service',{id:game.id}),'service-tile'),img=node('img');img.src=safeArtwork(game);img.alt='';tile.prepend(img);tiles.append(tile);}wrap.append(panel(category.title,tiles));}wrap.append(controls(button('همه بسته‌ها',()=>navigate('services',{products:'true'})),button('علاقه‌مندی‌ها',()=>navigate('services',{favorites:'true'})),button('حواله',()=>navigate('hawala'))));if(!games.length)wrap.append(empty());return wrap;}
+ if(!args.q&&!args.service&&!args.provider&&!args.tab&&!args.products){for(const category of cat.categories.filter(x=>x.is_active)){const group=games.filter(g=>g.category_id===category.id);if(!group.length)continue;const tiles=node('div',null,'service-grid');for(const game of group){const tile=button(game.name,()=>navigate('service',{id:game.id}),'service-tile'),img=node('img');img.src=safeArtwork(game);img.alt='';tile.prepend(img);tiles.append(tile);}wrap.append(panel(category.title,tiles));}wrap.append(controls(button('همه بسته‌ها',()=>navigate('services',{products:'true'})),button('علاقه‌مندی‌ها',()=>navigate('services',{favorites:'true'})),button('حواله',()=>navigate('hawala'))));if(!games.length)wrap.append(empty());wrap.append(catalogControls('services',args,window.next));return wrap;}
  const filtered=all.filter(p=>(!args.service||p.game_id===args.service)&&(!args.provider||p.provider_id===args.provider)&&(!args.tab||p.tab_group===args.tab)&&(!args.validity||p.validity_label===args.validity)&&(!args.q||(p.title+' '+p.subtitle+' '+p.description).includes(args.q)));
  const grid=node('div',null,'catalog-grid');for(const p of filtered){const enabled=p.is_active&&BigInt(p[priceKey(profile.currency)]||0)>0n;const card=recordCard(p.title,[p.subtitle,p.amount_label,p.validity_label].filter(Boolean).join(' · '));const img=node('img');img.src=safeArtwork(p);img.alt='';img.className='product-art';card.prepend(img);card.append(text(enabled?money(p[priceKey(profile.currency)],profile.currency):'قیمت و خرید فعلاً در دسترس نیست',enabled?'price':'muted'),button('جزئیات بسته',()=>navigate('product',{id:p.id})));grid.append(card);}
- add(wrap,filtered.length?grid:empty(),button('حواله',()=>navigate('hawala'),'link'));return wrap;
+ add(wrap,filtered.length?grid:empty(),catalogControls('services',args,window.next),button('حواله',()=>navigate('hawala'),'link'));return wrap;
 }
 async function guestCatalog(args){
- const data=await read('storefront',{cache:true}),wrap=node('div'),currency=args.currency||'AFN';
+ const p=new URLSearchParams({kind:'product',q:args.q||'',service:args.service||''});if(args.cursor){p.set('after_at',args.cursor.at);p.set('after_id',args.cursor.id);}
+ const [window,services]=await Promise.all([read('storefront-page?'+p,{cache:true}),read('storefront-page?kind=service',{cache:true})]);
+ const data=[...services.rows,...window.rows],wrap=node('div'),currency=args.currency||'AFN';
  wrap.append(form([field('q','جستجو',args.q||''),field('service','خدمت',args.service||'',{options:[['','همه خدمات'],...data.filter(x=>x.kind==='service').map(x=>[x.id,x.title])]}),field('currency','ارز نمایش',currency,{options:Object.entries(units).filter(([u])=>['AFN','USD','TOMAN'].includes(u))})],'نمایش',d=>navigate('services',d,false)));
  const products=data.filter(x=>x.kind==='product'&&(!args.service||x.service_id===args.service)&&(!args.q||(x.title+' '+x.description).includes(args.q))),grid=node('div',null,'catalog-grid');
  for(const p of products){const price=p[priceKey(currency)];const card=recordCard(p.title,p.description,text(price&&BigInt(price)>0n?money(price,currency):'قیمت تأییدشده در دسترس نیست','price'),button('ورود برای خرید',()=>{display('login');guest=false;}));const img=node('img');img.src=safeArtwork(p);img.alt='';img.className='product-art';card.prepend(img);grid.append(card);}
- wrap.append(products.length?grid:empty());return wrap;
+ wrap.append(products.length?grid:empty(),catalogControls('services',args,window.next));return wrap;
 }
 async function productPage({id}){
- const [cat,wallets]=await Promise.all([catalog(),rows('wallets',{user_id:session.user.id},'id.asc')]),p=cat.products.find(x=>x.id===id);if(!p)throw new Error('بسته در دسترس نیست.');
- const service=cat.games.find(x=>x.id===p.game_id),price=p[priceKey(profile.currency)],enabled=p.catalog_visible&&p.is_active&&service?.is_active&&BigInt(price||0)>0n;
+ const [cat,wallets,page]=await Promise.all([catalog(),rows('wallets',{user_id:session.user.id},'id.asc'),catalogWindow('catalog_products',{id})]),p=page.rows.find(x=>x.id===id);if(!p)throw new Error('بسته در دسترس نیست.');
+ const service=p.game,price=p[priceKey(profile.currency)],enabled=p.catalog_visible&&p.is_active&&service?.is_active&&BigInt(price||0)>0n;
  const details=panel(p.title,text(p.subtitle),text(p.description),row('مقدار',p.amount_label),row('اعتبار',p.validity_label||'—'),row('قیمت',enabled?money(price,profile.currency):'خرید بسته فعال نیست'));
  const pending=getPending('purchase');
  if(pending){details.append(uncertainNotice(),button('بررسی سفارش‌ها',()=>navigate('orders')),button('پیگیری همان درخواست',async()=>{const result=await pendingMutation('purchase',pending.path,pending.payload);await navigate('order',{id:(Array.isArray(result)?result[0]:result).id});}));return details;}
@@ -217,10 +251,10 @@ async function productPage({id}){
  if(generic&&!selectedNetwork)throw new Error('شبکه دریافت‌کننده را انتخاب کنید.');
  if(inferred&&selectedNetwork&&selectedNetwork!==inferred&&!(inferred==='ATOMA'&&selectedNetwork==='MTN'))throw new Error('شماره با شبکه بسته مطابقت ندارد.');
  if(!telecom&&(recipient.length<5||recipient.length>128||/[\u0000-\u001f]/.test(recipient)))throw new Error('شناسه بازیکن معتبر نیست.');
- if(!wallets[0]||BigInt(wallets[0].balance_minor)<BigInt(quoted)){savePending('checkout',{product:id,...data});openDialog('موجودی کافی نیست',text('برای ادامه خرید، کیف پول را شارژ کنید.'),button('شارژ و بازگشت به خرید',()=>{closeDialog();return navigate('deposit');}));return;}
+ if(!wallets[0]||BigInt(wallets[0].balance_minor)<BigInt(quoted)){await savePending('checkout',{product:id,...data});openDialog('موجودی کافی نیست',text('برای ادامه خرید، کیف پول را شارژ کنید.'),button('شارژ و بازگشت به خرید',()=>{closeDialog();return navigate('deposit');}));return;}
  const notes=generic?'شبکه: '+selectedNetwork+'\n'+data.notes.trim():data.notes.trim();
  const payload={p_product_id:p.id,p_recipient_id:recipient,p_notes:notes,p_idempotency_key:crypto.randomUUID(),p_expected_currency:profile.currency,p_expected_price_minor:quoted,p_custom_amount_minor:custom};
- await confirmAction('تأیید سفارش',p.title+' · '+money(quoted,profile.currency)+' · '+payload.p_recipient_id,async()=>{const out=await pendingMutation('purchase','rpc/place_order_quoted_v2',payload);clearPending('checkout');await navigate('order',{id:(Array.isArray(out)?out[0]:out).id});});
+ await confirmAction('تأیید سفارش',p.title+' · '+money(quoted,profile.currency)+' · '+payload.p_recipient_id,async()=>{const out=await pendingMutation('purchase','rpc/place_order_quoted_v2',payload);await clearPending('checkout');await navigate('order',{id:(Array.isArray(out)?out[0]:out).id});});
  });details.append(f);return details;
 }
 async function walletPage(){
@@ -324,6 +358,7 @@ async function registrationsPage(){
  const data=await read('manager/registrations');
  return listPanel('درخواست‌های ثبت‌نام',data,x=>recordCard(x.name,x.phone+' · '+x.province,text(date(x.created_at),'muted'),button('بررسی',async()=>{
  const detail=await mutate('manager/registrations/'+x.id,{action:'inspect'});
+ await ensureIdentity();
  if(!window.registrationEvidence)throw new Error('آماده‌سازی بررسی تصاویر کامل نشده است. دوباره تلاش کنید.');
  const evidence=await window.registrationEvidence(x.id,detail);
  openDialog('بررسی ثبت‌نام',row('نام',x.name),row('شماره',x.phone),evidence.element,form([field('identity','هویت متقاضی و مدرک او را بررسی کردم',false,{type:'checkbox',required:true}),field('phoneVerified','مالکیت شماره را تأیید کردم',false,{type:'checkbox',required:true})],'تأیید ثبت‌نام',async d=>{await mutate('manager/registrations/'+x.id,{action:'approve',identityVerified:!!d.identity,phoneVerified:!!d.phoneVerified,verifiedPhone:x.phone,...evidence.approvalFields()});closeDialog();await navigate('registrations',{},false);}),form([field('reason','دلیل رد برای مشتری','',{required:true,max:300,multiline:true})],'رد با دلیل',async d=>{await mutate('manager/registrations/'+x.id,{action:'reject',reason:d.reason.trim()});closeDialog();await navigate('registrations',{},false);}));
@@ -359,7 +394,7 @@ async function adminDeposits(args){
 async function reportsPage(args){
  const type=args.type||'summary',wrap=node('div');wrap.append(controls(...[['summary','خلاصه مالی'],['ledger','دفتر مالی'],['audit','تاریخچه فعالیت‌ها']].map(([key,label])=>button(label,()=>navigate('reports',{type:key},false)))));
  if(type==='summary'){const data=await rpc('admin_financial_summary');wrap.append(...data.map(x=>panel(units[x.currency],row('سفارش تکمیل‌شده',x.completed_count),row('فروش',money(x.completed_sales_minor,x.currency)),row('شارژ حساب',money(x.wallet_credits_minor,x.currency)),row('برگشت',money(x.refunds_minor,x.currency)),row('بهای مستند',money(x.recorded_costs_minor,x.currency)),row('مفاد',x.gross_profit_minor===null?'بهای همه سفارش‌ها ثبت نشده':money(x.gross_profit_minor,x.currency)),text(date(x.as_of),'muted'))));}
- else{const payload=args.before?{p_before_at:args.before,p_before_id:args.beforeId}:{},data=await rpc(type==='ledger'?'admin_report_ledger':'admin_report_audit',payload),page=data.slice(0,50);wrap.append(listPanel(type==='ledger'?'دفتر مالی':'تاریخچه فعالیت‌ها',page,type==='ledger'?ledgerCard:x=>recordCard(x.action,x.actor_name,text(x.details),text(date(x.created_at),'muted'))));if(data.length>50){const last=page.at(-1);wrap.append(button('قدیمی‌تر',()=>navigate('reports',{type,before:last.created_at,beforeId:last.id},false)));}}return wrap;
+ else{const payload=args.before?{p_before_at:args.before,p_before_id:args.beforeId}:{},data=await rpc(type==='ledger'?'admin_report_ledger':'admin_report_audit',payload),page=data.slice(0,50);wrap.append(listPanel(type==='ledger'?'دفتر مالی':'تاریخچه فعالیت‌ها',page,type==='ledger'?ledgerCard:x=>recordCard(x.action,x.actor_name,text(x.details),text(date(x.created_at),'muted'))));if(data.length>50){const last=page.at(-1);wrap.append(button('قدیمی‌تر',()=>navigate('reports',{type,before:last.created_at,beforeId:last.id},false,'catalog')));}}return wrap;
 }
 async function treasuryPage(args){
  const currency=args.currency||'AFN',offset=Number(args.offset)||0,payload={p_currency:currency,p_offset:offset,p_from:args.from?new Date(args.from+'T00:00:00+04:30').toISOString():null,p_to:args.to?new Date(args.to+'T23:59:59+04:30').toISOString():null,p_customer:args.customer||null,p_manager:args.manager||null,p_kind:args.kind||null,p_amount:args.amount?minor(args.amount,currency,true):null},report=await rpc('jahan_treasury_report',payload),wrap=node('div');
@@ -386,7 +421,11 @@ async function catalogPage(args){
  const table=args.table||'products',titles={products:'بسته‌ها',games:'خدمات',telecom_providers:'اپراتورها',categories:'دسته‌بندی‌ها',banners:'بنرها'},data=await rows(table,{},'id.asc',Number(args.offset)||0),cat=await catalog(),wrap=node('div');
  wrap.append(controls(...Object.entries(titles).map(([key,title])=>button(title,()=>navigate('catalog',{table:key},false)))),button('افزودن '+titles[table],()=>catalogEditor(table,null,cat),'primary'),listPanel(titles[table],data,x=>recordCard(x.title||x.persian_name||x.name,x.subtitle||x.id,status(x.is_active?'approved':'rejected'),table==='products'?row('نمایش کاتالوگ',x.catalog_visible?'قابل نمایش':'پنهان'):null,button('ویرایش',()=>catalogEditor(table,x,cat)),table==='products'?button('قیمت خرید داخلی',async()=>openDialog('سند قیمت خرید',await costEditor({product:x.id,currency:args.costCurrency||'AFN'}))):null,table==='banners'?button('بایگانی',()=>confirmAction('بایگانی بنر',x.title,async()=>{await mutate('data/banners',{...x,is_active:false});await navigate('catalog',args,false);})) :null)),paging('catalog',{table},Number(args.offset)||0,data.length));return wrap;
 }
-function catalogEditor(table,old,cat){
+async function catalogEditor(table,old,baseCat){
+ const cat={...baseCat};
+ for(const [key,type,list]of [['game_id','games','games'],['target_game_id','games','games'],['provider_id','telecom_providers','providers'],['category_id','categories','categories']]){
+  if(old?.[key]&&!cat[list].some(x=>x.id===old[key])){const p=await catalogWindow(type,{id:old[key]});cat[list]=[...cat[list],...p.rows];}
+ }
  const defaults=table==='products'?{game_id:cat.games[0]?.id||'',provider_id:null,title:'',subtitle:'',tab_group:'PACKAGES',amount_label:'',validity_label:null,description:'',price_afn:'0',price_usd_minor:'0',price_toman:'0',is_active:false,catalog_visible:false,sort_order:0,image_key:''}:
  table==='games'?{category_id:cat.categories[0]?.id||'',name:'',subtitle:'',description:'',image_key:'np_digital',badge_text:'',service_type:'game_topup',requires_player_id:true,is_popular:false,is_active:false}:
  table==='categories'?{title:'',slug:'category_'+crypto.randomUUID().replace(/-/g,''),type:'other',sort_order:0,is_active:false}:
@@ -403,13 +442,31 @@ function catalogEditor(table,old,cat){
  else if(type==='integer'){opts.inputMode='numeric';opts.dir='ltr';}
  else if(type.startsWith('money')){const unit=type.slice(5);value=unit==='USD'?(BigInt(value||0)/100n).toString()+'.'+String(BigInt(value||0)%100n).padStart(2,'0'):String(value||0);opts.inputMode='decimal';opts.dir='ltr';}
  const input=field(key,label,value,opts);
+ const reference={game:['games','games','name'],provider:['telecom_providers','providers','persian_name'],category:['categories','categories','title']}[type];
+ if(reference){
+  const select=input.querySelector('select'),search=node('input');search.type='search';search.placeholder='جستجو در '+label;search.maxLength=100;search.setAttribute('aria-label','جستجو در '+label);
+  let cursor=null,epoch=0;
+  const load=async next=>{
+   const own=++epoch,owner=session?.user.id,page=await catalogWindow(reference[0],{q:search.value.trim()},next?cursor:null);
+   if(own!==epoch||owner!==session?.user.id||!input.isConnected)return;
+   const selected=cat[reference[1]].find(x=>x.id===select.value),kept=selected?[selected]:[];
+   cat[reference[1]]=Array.from(new Map([...kept,...page.rows].map(x=>[x.id,x])).values());
+   const prior=select.value;select.replaceChildren();
+   for(const [id,title]of [...(type==='provider'?[['','بدون اپراتور']]:[]),...cat[reference[1]].map(x=>[x.id,x[reference[2]]])]){
+    const o=node('option',title);o.value=id;select.append(o);
+   }
+   if([...select.options].some(o=>o.value===prior))select.value=prior;cursor=page.next;more.disabled=!cursor;
+  };
+  const more=button('صفحه بعد گزینه‌ها',()=>load(true));more.disabled=true;
+  input.append(search,controls(button('جستجوی گزینه‌ها',()=>load(false)),more));
+ }
  if(old&&((table==='games'&&['service_type','requires_player_id'].includes(key))||(table==='categories'&&['slug','type'].includes(key))||(table==='telecom_providers'&&key==='code')))input.querySelector('input,select').disabled=true;
  inputs.push(input);
  }
  let imagePath=original.image_key;
  if(catalogFields[table].some(x=>x[2]==='image'))inputs.push(panel('تصویر کاتالوگ',picker(async file=>{
- if(!file)return;const normalized=await jpeg(file);imagePath='np_media_'+crypto.randomUUID().replace(/-/g,'')+'.jpg';await rawFile('files/catalog-media/'+imagePath,{method:'POST',file:normalized});inputs.find(el=>el.querySelector('[name="image_key"]'))?.querySelector('input').setAttribute('value',imagePath);const imageInput=inputs.find(el=>el.querySelector('[name="image_key"]'))?.querySelector('input');if(imageInput)imageInput.value=imagePath;
- },false)));
+ if(!file)return;const normalized=file;imagePath='np_media_'+crypto.randomUUID().replace(/-/g,'')+'.jpg';await rawFile('files/catalog-media/'+imagePath,{method:'POST',file:normalized});inputs.find(el=>el.querySelector('[name="image_key"]'))?.querySelector('input').setAttribute('value',imagePath);const imageInput=inputs.find(el=>el.querySelector('[name="image_key"]'))?.querySelector('input');if(imageInput)imageInput.value=imagePath;
+ },false,'catalog')));
  const f=form(inputs,'مرور و ذخیره',async d=>{
  const payload={};for(const [key,,type]of catalogFields[table]){
  if(type==='boolean')payload[key]=Object.hasOwn(d,key);
@@ -425,17 +482,13 @@ function catalogEditor(table,old,cat){
  confirmAction('ذخیره کاتالوگ',(payload.title||payload.name||payload.persian_name)+' · '+(payload.is_active?'فعال':'غیرفعال'),async()=>{await mutate('data/'+table,payload);closeDialog();await navigate('catalog',{table},false);});
  });openDialog(old?'ویرایش کاتالوگ':'افزودن به کاتالوگ',f);
 }
-async function jpeg(file){
- checkFile(file,false);const bitmap=await createImageBitmap(file),scale=Math.min(1,1280/Math.max(bitmap.width,bitmap.height)),canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();
- const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.86));if(!blob)throw new Error('تصویر خوانده نشد.');checkFile(blob,false);return blob;
-}
 async function paymentMethodsPage(){
  const methods=await rows('payment_methods',{},'sort_order.asc,id.asc');
  return [panel('روش‌های پرداخت',button('افزودن روش پرداخت',()=>paymentEditor(null),'primary')),listPanel('روش‌های ثبت‌شده',methods,x=>recordCard(x.name,x.account_number,row('صاحب حساب',x.account_holder),row('ارز',units[x.currency]),status(x.is_active?'approved':'rejected'),text(x.instructions),x.image_path?button('تصویر خصوصی',()=>download('files/netplus-payment-media/'+x.image_path,'payment-method')):null,button('ویرایش',()=>paymentEditor(x)),!x.archived_at?button('بایگانی',()=>confirmAction('بایگانی روش پرداخت',x.name,async()=>{await rpc('admin_archive_payment_method',{p_id:x.id,p_expected_revision:x.revision});await navigate('paymentMethods',{},false);}),'danger'):null))];
 }
 function paymentEditor(old){
  let image=old?.image_path||null;
- const fields=[field('name','نام روش',old?.name||'',{required:true,max:100}),field('account_number','شماره حساب',old?.account_number||'',{required:true,max:120,dir:'ltr'}),field('account_holder','صاحب حساب',old?.account_holder||'',{required:true,max:120}),field('instructions','دستورالعمل',old?.instructions||'',{multiline:true,max:1500}),field('currency','ارز',old?.currency||'AFN',{options:[['AFN','افغانی'],['USD','دالر'],['TOMAN','تومان']]}),field('sort_order','ترتیب',old?.sort_order||0,{required:true,inputMode:'numeric'}),field('is_active','روش پرداخت فعال باشد',old?.is_active||false,{type:'checkbox'}),picker(async file=>{if(!file){image=null;return;}const normalized=await jpeg(file);image='payment/'+crypto.randomUUID()+'.jpg';await rawFile('files/netplus-payment-media/'+image,{method:'POST',file:normalized});},false)];
+ const fields=[field('name','نام روش',old?.name||'',{required:true,max:100}),field('account_number','شماره حساب',old?.account_number||'',{required:true,max:120,dir:'ltr'}),field('account_holder','صاحب حساب',old?.account_holder||'',{required:true,max:120}),field('instructions','دستورالعمل',old?.instructions||'',{multiline:true,max:1500}),field('currency','ارز',old?.currency||'AFN',{options:[['AFN','افغانی'],['USD','دالر'],['TOMAN','تومان']]}),field('sort_order','ترتیب',old?.sort_order||0,{required:true,inputMode:'numeric'}),field('is_active','روش پرداخت فعال باشد',old?.is_active||false,{type:'checkbox'}),picker(async file=>{if(!file){image=null;return;}const normalized=file;image='payment/'+crypto.randomUUID()+'.jpg';await rawFile('files/netplus-payment-media/'+image,{method:'POST',file:normalized});},false)];
  openDialog(old?'ویرایش روش پرداخت':'روش پرداخت جدید',form(fields,'مرور تنظیمات',d=>{const order=Number(ascii(d.sort_order));if(!Number.isInteger(order)||order<0||order>10000)throw new Error('ترتیب معتبر نیست.');
  confirmAction('ذخیره روش پرداخت',d.name+' · '+(d.is_active?'فعال‌سازی برای مشتری':'غیرفعال'),async()=>{await rpc('admin_save_payment_method',{p_id:old?.id||null,p_name:d.name.trim(),p_account_number:ascii(d.account_number).trim(),p_account_holder:d.account_holder.trim(),p_instructions:d.instructions.trim(),p_image_path:image,p_currency:d.currency,p_is_active:!!d.is_active,p_sort_order:order,p_expected_revision:old?.revision??null});await navigate('paymentMethods',{},false);});}));
 }
@@ -452,11 +505,11 @@ async function assistancePage(){
  wrap.append(listPanel('درخواست‌های کمک حساب',out.requests||[],x=>recordCard(x.full_name||x.name,x.phone_e164||x.phone,text(x.request_type||x.kind),controls(button('تأیید پس از بررسی هویت',()=>confirmAction('تأیید هویت متقاضی',x.full_name||x.name||'',async()=>{const reply=await mutate('assistance',{action:'review',id:x.id,approve:true,identityVerified:true});showCode(reply);})),button('رد درخواست',()=>confirmAction('رد درخواست کمک حساب',x.full_name||x.name||'',async()=>{await mutate('assistance',{action:'review',id:x.id,approve:false});await navigate('assistance',{},false);}), 'danger')))));return wrap;
 }
 function passwordPage(){
- return panel('تغییر رمز شخصی مدیر',form([field('current_password','رمز فعلی','',{type:'password',required:true}),field('password','رمز شخصی جدید','',{type:'password',required:true,min:12}),field('confirmation','تکرار رمز جدید','',{type:'password',required:true,min:12})],'تأیید با دستگاه',async(d,f)=>{
+ return panel('تغییر رمز شخصی مدیر',form([field('current_password','رمز فعلی','',{type:'password',required:true}),field('password','رمز شخصی جدید','',{type:'password',required:true,min:12}),field('confirmation','تکرار رمز جدید','',{type:'password',required:true,min:12}),field('code','کد تازه رمزساز','',{required:true,max:6,inputMode:'numeric',dir:'ltr'})],'تأیید تغییر رمز',async(d,f)=>{
  if(d.password===d.current_password||d.password!==d.confirmation)throw new Error('رمز جدید باید متفاوت و با تکرار آن یکسان باشد.');
- if(!window.PublicKeyCredential||!navigator.credentials||!window.isSecureContext)throw new Error('کلید ورود به مرورگر سازگار و اتصال امن نیاز دارد.');
- const begin=await mutate('auth/passkey/password/begin',{current_password:d.current_password,password:d.password});f.reset();const credential=await navigator.credentials.get({publicKey:publicOptions(begin.options,false)});await mutate('auth/passkey/password/finish',wire(credential));tell('رمز شخصی مدیر تغییر کرد.');
- }));
+ try{await mutate('auth/password/change',{current_password:d.current_password,password:d.password,code:ascii(d.code)});tell('رمز شخصی مدیر تغییر کرد.');}finally{f.reset();}
+ }),controls(button('ثبت رمزساز روی گوشی جدید',()=>showManagerCode(true))));
+
 }
 
 function pendingCards(){
@@ -477,16 +530,17 @@ function pendingCards(){
 function favorites(){
  try{return JSON.parse(localStorage.getItem('jahannet-favorites:'+session.user.id)||'[]').filter(x=>typeof x==='string');}catch{return [];}
 }
-async function servicePage({id,tab='packages'}){
- const cat=await catalog(),game=cat.games.find(x=>x.id===id);if(!game)throw new Error('خدمت در دسترس نیست.');
+async function servicePage(args){
+ const {id,tab='packages'}=args;
+ const [cat,service,products]=await Promise.all([catalog(),catalogWindow('games',{id}),catalogWindow('catalog_products',{game_id:id,visible:'true'},args.cursor)]),game=service.rows[0];if(!game)throw new Error('خدمت در دسترس نیست.');
  const favorite=favorites().includes(id),wrap=panel(game.name,text(game.subtitle),controls(button(favorite?'حذف از علاقه‌مندی‌ها':'افزودن به علاقه‌مندی‌ها',async()=>{const next=favorites().filter(x=>x!==id);if(!favorite)next.push(id);localStorage.setItem('jahannet-favorites:'+session.user.id,JSON.stringify(next));await navigate('service',{id,tab},false);}),button('بسته‌ها',()=>navigate('service',{id,tab:'packages'},false)),button('راهنما',()=>navigate('service',{id,tab:'guide'},false))));
  if(tab==='guide'){wrap.append(text(game.description||'راهنمای دیگری ثبت نشده است.'));return wrap;}
- const all=cat.products.filter(p=>p.game_id===id&&p.catalog_visible);
+ const all=products.rows;
  if(!all.length){wrap.append(empty());return wrap;}
  const filter=form([field('provider','اپراتور','',{options:[['','همه'],...cat.providers.filter(x=>x.is_active).map(x=>[x.id,x.persian_name])]}),field('validity','مدت اعتبار','',{options:[['','همه'],...Array.from(new Set(all.map(x=>x.validity_label).filter(Boolean))).map(x=>[x,x])]}),field('tab','بخش نمایش','',{options:[['','همه'],['PACKAGES','بسته‌ها'],['VARIETY','گزینه‌های دیگر']]})],'نمایش بسته‌ها',d=>navigate('services',{service:id,...d},false));
  wrap.append(filter);
  for(const p of all){const price=p[priceKey(profile.currency)],active=p.is_active&&BigInt(price||0)>0n;wrap.append(recordCard(p.title,[p.amount_label,p.validity_label].filter(Boolean).join(' · '),text(active?money(price,profile.currency):'خرید فعلاً فعال نیست','price'),button('جزئیات و سفارش',()=>navigate('product',{id:p.id}))));}
- return wrap;
+ wrap.append(catalogControls('service',args,products.next));return wrap;
 }
 function customerPasswordPage(){
  return panel('تغییر رمز عبور',form([field('current','رمز فعلی','',{type:'password',required:true}),field('password','رمز جدید','',{type:'password',required:true,min:12}),field('confirmation','تکرار رمز جدید','',{type:'password',required:true,min:12})],'تغییر رمز',async(d,f)=>{

@@ -251,7 +251,7 @@ android {
     minSdk = 24
     targetSdk = 36
     versionCode = providers.environmentVariable("ARIANAGAME_VERSION_CODE").map(String::toInt).orElse(22).get()
-    versionName = providers.environmentVariable("ARIANAGAME_VERSION_NAME").orElse("2.4.0").get()
+    versionName = providers.environmentVariable("ARIANAGAME_VERSION_NAME").orElse("2.4.1").get()
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -333,6 +333,7 @@ secrets {
 
 // Dependencies configured for Supabase + Room + DataStore + Coil + Navigation Compose
 dependencies {
+  implementation("androidx.exifinterface:exifinterface:1.3.7")
   implementation("androidx.credentials:credentials:1.5.0")
   implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
   implementation(platform(libs.androidx.compose.bom))

@@ -152,13 +152,13 @@ fun ArianaAppRoot(viewModel: ArianaViewModel) {
                 val operator = remember(auth.user.id) { AccountAssistanceOperator(auth.user.id) }
                 val session = remember(operator) { operator.observeVerifiedSession() }
                 val verified by session.collectAsStateWithLifecycle(initialValue = false)
-                if (verified && auth.user.isActive) {
+                if (verified && com.example.data.remote.JahanApi.managerCodeActive && auth.user.isActive) {
                     LaunchedEffect(auth.user.id, state.isOnline) {
                         if (state.isOnline) viewModel.refreshVerifiedAdminData(auth.user.id)
                     }
                     AuthenticatedNavShell(viewModel = viewModel, currentUser = auth.user)
                 } else {
-                    ManagerPasskeyScreen(
+                    ManagerCodeScreen(
                         firstLogin = com.example.data.remote.JahanApi.currentUserOrNull()?.appMetadata?.get("owner_bootstrap")?.toString() == "true",
                         onExit = viewModel::logout
                     )
@@ -212,28 +212,30 @@ private fun AuthenticatedNavShell(
         }
     }
 
-    CompositionLocalProvider(LocalReferenceMenu provides { if(currentUser.role==UserRole.ADMIN) navController.navigate(RouteAdminDashboard){launchSingleTop=true} else navController.navigate(RouteMenu) },
+    CompositionLocalProvider(com.example.ui.components.LocalBusinessPages provides viewModel.businessPages.takeIf { state.backendMode==com.example.data.repository.BackendMode.LiveSupabase },
+        LocalReferenceMenu provides { if(currentUser.role==UserRole.ADMIN) navController.navigate(RouteAdminDashboard){launchSingleTop=true} else navController.navigate(RouteMenu) },
         LocalCustomerHome provides { switchBottomTab(BottomNavTab.HOME) }) {
     Scaffold(
         containerColor = ArianaColors.Background,
         bottomBar = {
             if(currentUser.role!=UserRole.ADMIN) {
                 val tab = when {
-                    destination?.hasRoute<RouteHome>() == true || destination?.hasRoute<RouteServices>() == true -> 0
-                    destination?.hasRoute<RouteOrders>() == true -> 1
-                    destination?.hasRoute<RouteWallet>() == true -> 2
-                    destination?.hasRoute<RouteMenu>() == true -> 3
+                    destination?.hasRoute<RouteHome>() == true -> 0
+                    destination?.hasRoute<RouteServices>() == true -> 1
+                    destination?.hasRoute<RouteOrders>() == true -> 2
+                    destination?.hasRoute<RouteWallet>() == true -> 3
+                    destination?.hasRoute<RouteMenu>() == true -> 4
                     else -> null
                 }
                 if(tab != null) { LiveRail(tab) { index ->
-                    val route: Any = listOf(RouteServices, RouteOrders, RouteWallet, RouteMenu)[index]
+                    val route: Any = listOf(RouteHome, RouteServices, RouteOrders, RouteWallet, RouteMenu)[index]
                     navController.navigate(route) { launchSingleTop = true; popUpTo<RouteHome>() }
                 } }
             }
             if(currentUser.role == UserRole.ADMIN){
                 NavigationBar(containerColor=com.example.ui.theme.ArianaColors.Surface) {
-                    listOf("داشبورد" to RouteAdminDashboard, "سفارش‌ها" to RouteAdminOrders(),"پرداخت‌ها" to RouteAdminDeposits,"مشتریان" to RouteAdminUsers,"بیشتر" to RouteAdminBroadcastSettings).forEachIndexed { index,(label,route) ->
-                        NavigationBarItem(selected=destination?.route?.substringBefore("/")?.substringAfterLast(".")==route::class.simpleName,onClick={navController.navigate(route as Any){launchSingleTop=true;popUpTo<RouteAdminDashboard>()}},icon={Icon(listOf(Icons.Outlined.Dashboard,Icons.Outlined.ReceiptLong,Icons.Outlined.AccountBalanceWallet,Icons.Outlined.People,Icons.Outlined.Settings)[index],null)},label={Text(label,maxLines=1)})
+                    listOf("خانه" to RouteAdminDashboard, "سفارش‌ها" to RouteAdminOrders(),"پرداخت‌ها" to RouteAdminDeposits,"مشتریان" to RouteAdminUsers,"بیشتر" to RouteAdminBroadcastSettings).forEachIndexed { index,(label,route) ->
+                        NavigationBarItem(selected=destination?.route?.substringBefore("/")?.substringAfterLast(".")==route::class.simpleName,onClick={navController.navigate(route as Any){launchSingleTop=true;popUpTo<RouteAdminDashboard>()}},icon={Icon(listOf(Icons.Outlined.Home,Icons.Outlined.ReceiptLong,Icons.Outlined.AccountBalanceWallet,Icons.Outlined.People,Icons.Outlined.Settings)[index],null)},label={Text(label,maxLines=1)})
                     }
                 }
 
@@ -385,8 +387,9 @@ private fun AuthenticatedNavShell(
 
                 composable<RouteOrderConfirmation> { entry ->
                     val route = entry.toRoute<RouteOrderConfirmation>()
-                    val order = state.userOrders.firstOrNull { it.id == route.orderId }
-                        ?: state.lastCreatedOrder?.takeIf { it.id == route.orderId }
+                    val orderFlow=remember(route.orderId) { viewModel.observeOrderDetail(route.orderId) }
+                    val pair by orderFlow.collectAsStateWithLifecycle(initialValue = null to emptyList())
+                    val order = pair.first ?: state.lastCreatedOrder?.takeIf { it.id == route.orderId }
                     OrderConfirmationScreen(
                         order = order,
                         onViewOrder = { id ->
@@ -405,9 +408,10 @@ private fun AuthenticatedNavShell(
 
                 composable<RouteOrderDetails> { entry ->
                     val route = entry.toRoute<RouteOrderDetails>()
-                    val pair by viewModel.observeOrderDetail(route.orderId)
-                        .collectAsStateWithLifecycle(initialValue = null to emptyList())
+                    val detailFlow=remember(route.orderId) { viewModel.observeOrderDetail(route.orderId) }
+                    val pair by detailFlow.collectAsStateWithLifecycle(initialValue = null to emptyList())
                     OrderDetailsScreen(
+                        state = state,
                         order = pair.first,
                         history = pair.second,
                         onBack = { navController.popBackStack() }
@@ -570,7 +574,9 @@ private fun AuthenticatedNavShell(
 
                 composable<RouteAdminOrderDetail> { entry ->
                     val route = entry.toRoute<RouteAdminOrderDetail>()
-                    val order = state.allOrders.firstOrNull { it.id == route.orderId }
+                    val detailFlow=remember(route.orderId) { viewModel.observeOrderDetail(route.orderId) }
+                    val pair by detailFlow.collectAsStateWithLifecycle(initialValue = null to emptyList())
+                    val order = pair.first
                     AdminOrderDetailScreen(
                         state = state,
                         order = order,

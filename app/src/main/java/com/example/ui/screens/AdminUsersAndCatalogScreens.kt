@@ -50,7 +50,7 @@ fun AdminUsersScreen(
     LaunchedEffect(state.isOnline) { if (!state.isOnline) showAssistance = false }
 
     var query by remember { mutableStateOf("") }
-    val filtered = remember(state.allUsers, query) {
+    val cachedFiltered = remember(state.allUsers, query) {
         state.allUsers.filter {
             query.isBlank() ||
                 it.fullName.contains(query, true) ||
@@ -58,6 +58,14 @@ fun AdminUsersScreen(
                 it.email.contains(query, true)
         }
     }
+
+    val wallets=remember(state.allWallets) { state.allWallets.associateBy { it.userId } }
+    val page=rememberBusinessWindow(state,Pair("users",query),
+        cachedFiltered.map { com.example.data.repository.CustomerRow(it,wallets[it.id]) }) { source,cursor ->
+        source.users(mapOf("q" to query),cursor)
+    }
+    val filtered=page.rows.map { it.user }
+    val visibleWallets=remember(page.rows) { page.rows.associate { it.user.id to it.wallet } }
 
     Column(
         modifier = Modifier
@@ -80,13 +88,14 @@ fun AdminUsersScreen(
             Spacer(Modifier.height(12.dp))
         }
 
+        BusinessPageControls(page)
         LazyColumn(
             contentPadding = PaddingValues(horizontal = ArianaSpacing.ScreenHorizontal, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             
-            items(filtered, key = { it.id }) { user ->
-                val wallet = state.allWallets.firstOrNull { it.userId == user.id }
+            items(filtered, key = { it.id }, contentType = { "customer" }) { user ->
+                val wallet = visibleWallets[user.id]
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -138,8 +147,14 @@ fun AdminUserDetailScreen(
     ) -> Unit,
     onToggleActive: (Boolean) -> Unit
 ) {
-    val user = state.allUsers.firstOrNull { it.id == targetUserId }
-    val wallet = state.allWallets.firstOrNull { it.userId == targetUserId }
+    val cached=state.allUsers.firstOrNull { it.id==targetUserId }?.let {
+        com.example.data.repository.CustomerRow(it,state.allWallets.firstOrNull { w->w.userId==targetUserId })
+    }
+    val detail=rememberBusinessWindow(state,Pair("customer",targetUserId),listOfNotNull(cached)) { source,cursor ->
+        source.users(mapOf("id" to targetUserId),cursor)
+    }
+    val user=detail.rows.firstOrNull()?.user
+    val wallet=detail.rows.firstOrNull()?.wallet
     val amountFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     var amountText by remember { mutableStateOf("") }
     var reference by remember { mutableStateOf("") }
@@ -161,7 +176,12 @@ fun AdminUserDetailScreen(
         AppHeader(title = "جزئیات و شارژ دستی کاربر", showBack = true, onBack = onBack)
 
         if (user == null || wallet == null) {
-            Box(Modifier.padding(16.dp)) { ErrorState("کاربر یافت نشد.") }
+            Box(Modifier.padding(16.dp)) {
+                if(detail.loading)LoadingState() else Column {
+                    ErrorState(detail.error?:"کاربر یافت نشد.")
+                    TextButton(onClick=detail::refresh){Text("تلاش دوباره")}
+                }
+            }
             return
         }
 
@@ -298,6 +318,19 @@ fun AdminCatalogScreen(
     var editingCategory by remember { mutableStateOf<ServiceCategory?>(null) }
     var editingBanner by remember { mutableStateOf<Banner?>(null) }
     var retirement by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
+    val productsWindow=rememberCatalogWindow(state,"catalog_products",enabled=selectedTab==0)
+    val gamesWindow=rememberCatalogWindow(state,"games",enabled=selectedTab==1||editingProduct!=null)
+    val providersWindow=rememberCatalogWindow(state,"telecom_providers",enabled=selectedTab==2||editingProduct!=null)
+    val categoriesWindow=rememberCatalogWindow(state,"categories",enabled=selectedTab==3||editingService!=null)
+    val bannersWindow=rememberCatalogWindow(state,"banners",enabled=selectedTab==4)
+    val productContext=state.withCatalogRows(productsWindow.rows)
+    val catalogState=state.copy(
+        products=productsWindow.rows.mapNotNull{it.product},
+        games=if(selectedTab==1)gamesWindow.rows.mapNotNull{it.game} else (gamesWindow.rows.mapNotNull{it.game}+productContext.games).distinctBy{it.id},
+        providers=if(selectedTab==2)providersWindow.rows.mapNotNull{it.provider} else (providersWindow.rows.mapNotNull{it.provider}+productContext.providers).distinctBy{it.id},
+        categories=if(selectedTab==3)categoriesWindow.rows.mapNotNull{it.category} else (categoriesWindow.rows.mapNotNull{it.category}+productContext.categories).distinctBy{it.id},
+        banners=bannersWindow.rows.mapNotNull{it.banner}
+    )
     val canEdit = state.isOnline && !state.actionInProgress
 
     Column(
@@ -324,6 +357,7 @@ fun AdminCatalogScreen(
             }
         }
 
+        BusinessPageControls(when(selectedTab){0->productsWindow;1->gamesWindow;2->providersWindow;3->categoriesWindow;else->bannersWindow})
         LazyColumn(
             contentPadding = PaddingValues(horizontal = ArianaSpacing.ScreenHorizontal, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -333,7 +367,7 @@ fun AdminCatalogScreen(
                     item {
                         SecondaryButton(
                             text = "+ افزودن بسته جدید",
-                            enabled = canEdit && state.games.isNotEmpty(),
+                            enabled = canEdit && catalogState.games.isNotEmpty(),
                             onClick = {
                                 editingProduct = ProductPackage(
                                     id = "",
@@ -349,12 +383,12 @@ fun AdminCatalogScreen(
                                     priceUsdMinor = 0L,
                                     priceToman = 0L,
                                     isActive = false,
-                                    sortOrder = state.products.size + 1
+                                    sortOrder = catalogState.products.size + 1
                                 )
                             }
                         )
                     }
-                    items(state.products, key = { it.id }) { product ->
+                    items(catalogState.products, key = { it.id }) { product ->
                         if(canEdit) DocumentedCost(product=product.id)
                         Surface(
                             shape = RoundedCornerShape(18.dp),
@@ -371,7 +405,7 @@ fun AdminCatalogScreen(
                                         retirement = product.title to { onSaveProduct(product.copy(isActive = false, catalogVisible = false)) }
                                     }
                                 }
-                                val operator = state.providers.firstOrNull { it.id == product.providerId }?.persianName
+                                val operator = catalogState.providers.firstOrNull { it.id == product.providerId }?.persianName
                                 val details = listOfNotNull(operator, product.validityLabel?.takeIf { it.isNotBlank() }).joinToString(" • ")
                                 if (details.isNotBlank()) Text(details, style = ArianaTypography.Caption)
                                 Text(
@@ -391,10 +425,10 @@ fun AdminCatalogScreen(
                     }
                 }
                 1 -> {
-                    item { SecondaryButton(text = "+ افزودن بازی یا خدمت", enabled = canEdit && state.categories.any { it.isActive }, onClick = {
+                    item { SecondaryButton(text = "+ افزودن بازی یا خدمت", enabled = canEdit && catalogState.categories.any { it.isActive }, onClick = {
                         editingService = GameService("", "", "", "", "", "", "", ServiceType.GAME_TOPUP, true, false, false)
                     }) }
-                    items(state.games, key = { it.id }) { game ->
+                    items(catalogState.games, key = { it.id }) { game ->
                         Surface(
                             shape = RoundedCornerShape(18.dp),
                             color = ArianaColors.Surface,
@@ -425,7 +459,7 @@ fun AdminCatalogScreen(
                     item { SecondaryButton(text = "+ افزودن اپراتور", enabled = canEdit, onClick = {
                         editingProvider = TelecomProvider("", "", "", "", 0xFF1769CDL, false)
                     }) }
-                    items(state.providers, key = { it.id }) { prov ->
+                    items(catalogState.providers, key = { it.id }) { prov ->
                         Surface(
                             shape = RoundedCornerShape(18.dp),
                             color = ArianaColors.Surface,
@@ -454,9 +488,9 @@ fun AdminCatalogScreen(
                 }
                 3 -> {
                     item { SecondaryButton(text = "+ افزودن دسته‌بندی", enabled = canEdit, onClick = {
-                        editingCategory = ServiceCategory("", "", "", CategoryType.OTHER, state.categories.size + 1, false)
+                        editingCategory = ServiceCategory("", "", "", CategoryType.OTHER, catalogState.categories.size + 1, false)
                     }) }
-                    items(state.categories, key = { it.id }) { cat ->
+                    items(catalogState.categories, key = { it.id }) { cat ->
                         Surface(
                             shape = RoundedCornerShape(18.dp),
                             color = ArianaColors.Surface,
@@ -485,10 +519,10 @@ fun AdminCatalogScreen(
                         SecondaryButton(
                             text = "+ افزودن بنر جدید",
                             enabled = canEdit,
-                            onClick = { editingBanner = Banner("", "", "", "", "", "", state.banners.size + 1, false) }
+                            onClick = { editingBanner = Banner("", "", "", "", "", "", catalogState.banners.size + 1, false) }
                         )
                     }
-                    items(state.banners, key = { it.id }) { ban ->
+                    items(catalogState.banners, key = { it.id }) { ban ->
                         Surface(
                             shape = RoundedCornerShape(18.dp),
                             color = ArianaColors.Surface,
@@ -518,15 +552,17 @@ fun AdminCatalogScreen(
     }
 
     editingProduct?.let { product ->
-        CatalogProductEditor(product, state.games, state.providers, canEdit,
+        CatalogProductEditor(product, catalogState.games, catalogState.providers, canEdit,
             onDismiss = { editingProduct = null },
-            onSave = { updated -> editingProduct = null; onSaveProduct(updated) }
+            onSave = { updated -> editingProduct = null; onSaveProduct(updated) },
+            selectorControls = { Text("خدمات برای انتخاب");BusinessPageControls(gamesWindow);Text("اپراتورها برای انتخاب");BusinessPageControls(providersWindow) }
         )
     }
     editingService?.let { service ->
-        CatalogServiceEditor(service, state.categories, canEdit,
+        CatalogServiceEditor(service, catalogState.categories, canEdit,
             onDismiss = { editingService = null },
-            onSave = { updated -> editingService = null; onSaveGame(updated) }
+            onSave = { updated -> editingService = null; onSaveGame(updated) },
+            selectorControls = { BusinessPageControls(categoriesWindow) }
         )
     }
     editingProvider?.let { provider ->
@@ -542,7 +578,7 @@ fun AdminCatalogScreen(
         )
     }
     editingBanner?.let { banner ->
-        CatalogBannerEditor(banner, state.games, canEdit,
+        CatalogBannerEditor(banner, catalogState.games, canEdit,
             onDismiss = { editingBanner = null },
             onSave = { updated -> editingBanner = null; onSaveBanner(updated) }
         )

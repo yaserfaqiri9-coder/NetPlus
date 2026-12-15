@@ -15,7 +15,7 @@ export function database(connectionString) {
   async function transaction(claims, fn) {
     if (inFlight >= 20) throw new ApiError(503, 'server_busy');
     inFlight++;
-    let client;
+    let client,discard=false;
     try {
       client = await pool.connect(); await client.query('BEGIN');
       if (claims) {
@@ -25,8 +25,11 @@ export function database(connectionString) {
       const value = await fn(client);
       await client.query('COMMIT'); return value;
     } catch (e) {
-      if (client) await client.query('ROLLBACK').catch(() => {}); throw e;
-    } finally { if (client) client.release(); inFlight--; }
+      if (client) await client.query('ROLLBACK').catch(() => {discard=true;});
+      if(e.code==='57014'||e.code==='ECONNREFUSED'||e.code==='ETIMEDOUT'||e.message==='timeout exceeded when trying to connect')
+        throw new ApiError(503,'server_busy');
+      throw e;
+    } finally { if (client) client.release(discard); inFlight--; }
   }
   const dataTables = new Set(['profiles','wallets','categories','banners','games','telecom_providers','products','catalog_products',
     'orders','order_status_history','ledger_transactions','deposit_requests','notifications','app_settings','payment_methods']);

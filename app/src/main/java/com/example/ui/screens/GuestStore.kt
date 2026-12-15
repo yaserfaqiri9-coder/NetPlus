@@ -62,25 +62,43 @@ private fun shopArt(r:JSONObject):Int {
  return when{ "pubg" in text->R.drawable.ref_gamepubg; "free" in text->R.drawable.ref_gamefree; "duty" in text||"cod" in text->R.drawable.ref_gamecod;"internet" in text->R.drawable.ref_wifi;"social" in text->R.drawable.ref_social;"recharge" in text->R.drawable.ref_charge;else->R.drawable.ref_tools}
 }
 @Composable
-fun GuestStore(load:suspend ()->String={guestRequest("storefront")},back:(()->Unit)?=null,login:(String?)->Unit) {
+fun GuestStore(load:(suspend ()->String)?=null,back:(()->Unit)?=null,login:(String?)->Unit) {
     var rows by remember { mutableStateOf(emptyList<JSONObject>()) }
+    var bannerRows by remember { mutableStateOf(emptyList<JSONObject>()) }
     var service by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     var priceUnit by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(Currency.AFN) }
     var pending by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(true) }
     var failed by remember { mutableStateOf(false) }
     var retry by remember { mutableIntStateOf(0) }
-    LaunchedEffect(retry) {
+    var cursor by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    var previous by remember { mutableStateOf(emptyList<String?>()) }
+    var nextCursor by remember { mutableStateOf<String?>(null) }
+    var serviceTitle by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(retry,service,cursor) {
         busy=true
         failed=false
         try {
-            val result=JSONArray(load())
+            val page=withContext(Dispatchers.IO) {
+                if(load!=null) JSONObject().put("rows",JSONArray(load()))
+                else {
+                    val params=mutableListOf("kind="+if(service==null)"service" else "product")
+                    if(!service.isNullOrBlank())params+="service="+java.net.URLEncoder.encode(service,"UTF-8")
+                    cursor?.let { value->val c=JSONObject(value);params+="after_at="+java.net.URLEncoder.encode(c.getString("at"),"UTF-8");params+="after_id="+java.net.URLEncoder.encode(c.getString("id"),"UTF-8") }
+                    val page=JSONObject(guestRequest("storefront-page?"+params.joinToString("&")))
+                    if(service==null)page.put("banners",JSONObject(guestRequest("storefront-page?kind=banner")).getJSONArray("rows"))
+                    page
+                }
+            }
+            val result=page.getJSONArray("rows")
+            check(load!=null||result.length()<=50)
             rows=(0 until result.length()).map{result.getJSONObject(it)}
+            nextCursor=page.optJSONObject("next")?.toString()
+            bannerRows=page.optJSONArray("banners")?.let{ list->(0 until list.length()).map{list.getJSONObject(it)} }?:emptyList()
         } catch(e:kotlinx.coroutines.CancellationException) { throw e }
         catch(e:Exception) { failed=true }
         finally { busy=false }
-        kotlinx.coroutines.delay(30_000)
-        retry++
+        // Public catalog refresh is explicit; no polling while the app is in the background.
     }
     val units=Currency.entries.filter { unit ->
         val key=when(unit){Currency.AFN->"price_afn";Currency.USD->"price_usd_minor";Currency.TOMAN->"price_toman"}
@@ -95,12 +113,12 @@ fun GuestStore(load:suspend ()->String={guestRequest("storefront")},back:(()->Un
     }
     val services=rows.filter{it.optString("kind")=="service"}
     val products=rows.filter{it.optString("kind")=="product"}
-    val banners=rows.filter{it.optString("kind")=="banner"}
-    fun goBack() { if(service!=null)service=null else back?.invoke() }
+    val banners=bannerRows+rows.filter{it.optString("kind")=="banner"}
+    fun goBack() { cursor=null;previous=emptyList();if(service!=null){service=null;serviceTitle=null}else back?.invoke() }
     androidx.activity.compose.BackHandler(service!=null && pending==null){goBack()}
     ReferenceFrame(Modifier.safeDrawingPadding()) {
         Column(Modifier.fillMaxSize().then(if(pending!=null)Modifier.blur(4.ru) else Modifier)){
-            when {
+            Column(Modifier.weight(1f)) { when {
                 failed -> {
                     ReferenceTop("دسته بندی ها",::goBack,null)
                     Label("دریافت فروشگاه ممکن نشد.",Modifier.padding(24.ru))
@@ -109,13 +127,13 @@ fun GuestStore(load:suspend ()->String={guestRequest("storefront")},back:(()->Un
                 service==null -> {
                     val groups=buildList {
                         if(!busy) add(CatalogGroup("خدمات فروشگاه",services.map { row ->
-                            CatalogTile(row.getString("title"),shopArt(row),com.example.data.remote.catalogArtworkUrl(row.optString("image_key"))){service=row.getString("id")}
+                            CatalogTile(row.getString("title"),shopArt(row),com.example.data.remote.catalogArtworkUrl(row.optString("image_key"))){cursor=null;previous=emptyList();serviceTitle=row.getString("title");service=row.getString("id")}
                         }))
                         if(banners.isNotEmpty()) add(CatalogGroup("پیشنهادها",banners.map { row ->
                             CatalogTile(row.getString("title"),shopArt(row),com.example.data.remote.catalogArtworkUrl(row.optString("image_key"))){service=row.optString("service_id")}
                         }))
-                        if(products.isNotEmpty()) add(CatalogGroup("محصولات دیگر",listOf(
-                            CatalogTile("همهٔ بسته‌ها",null){service=""})))
+                        add(CatalogGroup("محصولات دیگر",listOf(
+                            CatalogTile("همهٔ بسته‌ها",null){cursor=null;previous=emptyList();service=""})))
                     }
                     CategoryPage(groups,busy,::goBack,null,null)
                 }
@@ -142,9 +160,14 @@ fun GuestStore(load:suspend ()->String={guestRequest("storefront")},back:(()->Un
                             priceUnit.symbolLabel,if(price>0)({pending=row.getString("id")})else null,
                             row.optString("description"),com.example.data.remote.catalogArtworkUrl(row.optString("image_key")))
                     }
-                    OffersPage(selected?.optString("title")?:"همهٔ بسته‌ها",units.map{it.symbolLabel},
+                    OffersPage(serviceTitle?:selected?.optString("title")?:"همهٔ بسته‌ها",units.map{it.symbolLabel},
                         units.indexOf(priceUnit),{priceUnit=units[it]},offers,::goBack,null)
                 }
+            } }
+            if(load==null)Row(Modifier.fillMaxWidth().padding(horizontal=16.dp),horizontalArrangement=Arrangement.SpaceBetween){
+                TextButton(enabled=!busy&&previous.isNotEmpty(),onClick={cursor=previous.last();previous=previous.dropLast(1)}){Text("قبلی")}
+                TextButton(enabled=!busy,onClick={retry++}){Text("تازه‌سازی")}
+                TextButton(enabled=!busy&&nextCursor!=null,onClick={previous=previous+listOf(cursor);cursor=nextCursor}){Text("بعدی")}
             }
         }
         pending?.let { id -> NativeReferenceModal({pending=null}) { LoginPrompt({pending=null}) {pending=null;login(id)} } }

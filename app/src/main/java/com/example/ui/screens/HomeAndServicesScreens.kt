@@ -241,8 +241,15 @@ fun GamesListScreen(
         )
     }
 
-    val filteredGames = remember(state.games, searchQuery, selectedCategoryId) {
-        state.games.filter { game ->
+    val categoryWindow=rememberCatalogWindow(state,"categories",mapOf("is_active" to "true"))
+    val categories=(categoryWindow.rows.mapNotNull{it.category}+state.categories).distinctBy{it.id}.filter{it.isActive}
+    val gameParams=mapOf("is_active" to "true","q" to searchQuery,
+        "category_id" to selectedCategoryId.takeUnless{it=="ALL"}.orEmpty(),
+        "category_slug" to if(selectedCategoryId=="ALL"&&initialCategorySlug!=null&&state.categories.none{it.slug==initialCategorySlug})initialCategorySlug else "")
+    val gameWindow=rememberCatalogWindow(state,"games",gameParams)
+    val gameRows=gameWindow.rows.mapNotNull{it.game}
+    val filteredGames = remember(gameRows, searchQuery, selectedCategoryId) {
+        gameRows.filter { game ->
             game.isActive &&
                 (selectedCategoryId == "ALL" || game.categoryId == selectedCategoryId) &&
                 (searchQuery.isBlank() ||
@@ -268,18 +275,20 @@ fun GamesListScreen(
                 placeholder = "جستجوی نام بازی یا خدمت..."
             )
             Spacer(Modifier.height(12.dp))
-            val tabs = listOf("همه") + state.categories.filter { it.isActive }.map { it.title }
-            val activeIds = listOf("ALL") + state.categories.filter { it.isActive }.map { it.id }
+            val tabs = listOf("همه") + categories.map { it.title }
+            val activeIds = listOf("ALL") + categories.map { it.id }
             val selIdx = activeIds.indexOf(selectedCategoryId).coerceAtLeast(0)
             SegmentedControl(
                 options = tabs,
                 selectedIndex = selIdx,
                 onSelect = { idx -> selectedCategoryId = activeIds.getOrElse(idx) { "ALL" } }
             )
+            BusinessPageControls(categoryWindow)
             Spacer(Modifier.height(14.dp))
         }
 
-        if (filteredGames.isEmpty()) {
+        BusinessPageControls(gameWindow)
+        if (filteredGames.isEmpty()&&!gameWindow.loading) {
             Box(modifier = Modifier.padding(ArianaSpacing.ScreenHorizontal)) {
                 EmptyState(
                     title = "خدمتی یافت نشد",
@@ -323,23 +332,29 @@ fun SearchScreen(
     val user = (state.authState as? com.example.ui.AuthUiState.Authenticated)?.user
     val currency = state.wallet?.currency ?: user?.currency ?: Currency.AFN
 
-    val matchedGames = remember(query, state.games) {
+    val gamesWindow=rememberCatalogWindow(state,"games",mapOf("q" to query,"is_active" to "true"),enabled=query.isNotBlank())
+    val providersWindow=rememberCatalogWindow(state,"telecom_providers",mapOf("q" to query,"is_active" to "true"),enabled=query.isNotBlank())
+    val productsWindow=rememberCatalogWindow(state,"catalog_products",mapOf("q" to query,"visible" to "true"))
+    val pageState=state.withCatalogRows(productsWindow.rows)
+    val gameRows=gamesWindow.rows.mapNotNull{it.game}
+    val providerRows=providersWindow.rows.mapNotNull{it.provider}
+    val matchedGames = remember(query, gameRows) {
         if (query.isBlank()) emptyList()
-        else state.games.filter {
+        else gameRows.filter {
             it.isActive && (it.name.contains(query, true) || it.subtitle.contains(query, true) || it.description.contains(query, true))
         }
     }
-    val matchedProviders = remember(query, state.providers) {
+    val matchedProviders = remember(query, providerRows) {
         if (query.isBlank()) emptyList()
-        else state.providers.filter {
+        else providerRows.filter {
             it.isActive && (it.name.contains(query, true) || it.persianName.contains(query, true) || it.code.contains(query, true))
         }
     }
-    val activeGames = state.games.filter { it.isActive }.associateBy { it.id }
-    val activeProviderIds = state.providers.filter { it.isActive }.map { it.id }.toSet()
-    val matchedProducts = remember(query, state.products, activeGames) {
+    val activeGames = (pageState.games+gameRows).distinctBy{it.id}.filter { it.isActive }.associateBy { it.id }
+    val activeProviderIds = (pageState.providers+providerRows).distinctBy{it.id}.filter { it.isActive }.map { it.id }.toSet()
+    val matchedProducts = remember(query, pageState.products, activeGames) {
         val term = query.trim()
-        state.products.filter {
+        pageState.products.filter {
             val game = activeGames[it.gameId]
             game != null && it.isVisibleInCatalog() &&
                 (term.isBlank() || it.title.contains(term, true) || it.subtitle.contains(term, true) || it.description.contains(term, true) ||
@@ -370,7 +385,12 @@ fun SearchScreen(
             OfflineIndicator(lastSyncEpochMs = state.localPrefs.lastSyncEpochMs)
         }
 
-        if (matchedGames.isEmpty() && matchedProviders.isEmpty() && matchedProducts.isEmpty()) {
+        if(query.isNotBlank()) {
+            Text("بازی‌ها و خدمات",Modifier.padding(horizontal=16.dp));BusinessPageControls(gamesWindow)
+            Text("اپراتورها",Modifier.padding(horizontal=16.dp));BusinessPageControls(providersWindow)
+        }
+        BusinessPageControls(productsWindow)
+        if (matchedGames.isEmpty() && matchedProviders.isEmpty() && matchedProducts.isEmpty() && !productsWindow.loading && !gamesWindow.loading && !providersWindow.loading) {
             Box(modifier = Modifier.padding(ArianaSpacing.ScreenHorizontal)) {
                 EmptyState(
                     title = if (query.isBlank()) "بسته‌ای برای نمایش نیست" else "نتیجه‌ای یافت نشد",

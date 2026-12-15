@@ -47,7 +47,9 @@ data class JahanSession(
     val aal: String,
     @SerialName("session_id") val sessionId: String,
     val expiresAt: Long = 0,
+    val amr: List<JahanAuthMethod> = emptyList(),
 )
+@Serializable data class JahanAuthMethod(val method:String)
 @Serializable
 data class JahanFactor(val id: String, @SerialName("friendly_name") val friendlyName: String? = null,
     @SerialName("factor_type") val factorType: String, val status: String) {
@@ -70,19 +72,34 @@ data class PendingPurchase(val product:String,val custom:Long?,val recipient:Str
 
 object JahanApi {
     fun pendingPurchase(user:String):PendingPurchase? =
-        if(currentUserOrNull()?.id!=user) null else readSecret("purchase-"+user)?.let { json.decodeFromString<PendingPurchase>(it) }
-    fun rememberPurchase(user:String,purchase:PendingPurchase) {
-        check(currentUserOrNull()?.id==user)
-        val old=pendingPurchase(user)
-        check(old==null || !old.submitted || old==purchase) { "ابتدا نتیجهٔ خرید قبلی را پیگیری کنید." }
-        storeSecret("purchase-"+user,json.encodeToString(PendingPurchase.serializer(),purchase))
+        if(currentUserOrNull()?.id!=user) null else drafts["purchase-"+user]?.let { json.decodeFromString<PendingPurchase>(it) }
+    suspend fun rememberPurchase(user:String,purchase:PendingPurchase) = withContext(Dispatchers.IO) {
+        draftLock.withLock {
+            check(currentUserOrNull()?.id==user)
+            val old=pendingPurchase(user)
+            check(old==null || !old.submitted || old==purchase) { "ابتدا نتیجهٔ خرید قبلی را پیگیری کنید." }
+            persistDraft("purchase-"+user,json.encodeToString(PendingPurchase.serializer(),purchase))
+        }
     }
-    fun finishPurchase(user:String,key:String) {
-        if(pendingPurchase(user)?.key==key) storeSecret("purchase-"+user,null)
+    suspend fun finishPurchase(user:String,key:String) = withContext(Dispatchers.IO) {
+        draftLock.withLock {
+            if(pendingPurchase(user)?.key==key) persistDraft("purchase-"+user,null)
+        }
     }
     val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
-    private lateinit var context: Context
+    private lateinit var context: android.app.Application
     private val lock = Mutex()
+    private val draftLock = Mutex()
+    @Volatile private var drafts: Map<String,String> = emptyMap()
+    private fun restoreDrafts(user: String?) {
+        drafts = if(user==null) emptyMap() else listOf("purchase-"+user,"hawala-"+user)
+            .mapNotNull { name -> readSecret(name)?.let { name to it } }.toMap()
+    }
+    // Update memory only after the encrypted write is durable. Never send a mutation first.
+    private fun persistDraft(name: String,value: String?) {
+        storeSecret(name,value)
+        drafts = if(value==null) drafts-name else drafts+(name to value)
+    }
     @Volatile private var session: JahanSession? = null
     private val persistenceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var initialization: Deferred<Unit>? = null
@@ -93,10 +110,11 @@ object JahanApi {
     }
     @Synchronized fun initialize(value: Context) {
         if (::context.isInitialized) return
-        context = value.applicationContext
+        context = value.applicationContext as android.app.Application
         // Keystore access and disk reads must not block Activity.onCreate.
         initialization = persistenceScope.async {
             session = runCatching { readSecret("session")?.let { json.decodeFromString<JahanSession>(it) } }.getOrNull()
+            restoreDrafts(session?.user?.id)
             sessionStatus.value++
         }
     }
@@ -112,7 +130,7 @@ object JahanApi {
     private fun storeSecret(name: String, value: String?) {
         if (!::context.isInitialized) return
         val prefs = context.getSharedPreferences("jahannet-private-v1", Context.MODE_PRIVATE)
-        if (value == null) { prefs.edit().remove(name).commit(); return }
+        if (value == null) { check(prefs.edit().remove(name).commit()); return }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()) }
         val encrypted = cipher.iv + cipher.doFinal(value.toByteArray(Charsets.UTF_8))
         check(prefs.edit().putString(name, Base64.encodeToString(encrypted, Base64.NO_WRAP)).commit())
@@ -128,15 +146,18 @@ object JahanApi {
     fun currentUserOrNull() = session?.user
     fun currentAccessTokenOrNull() = session?.accessToken
     val mfaActive get() = session?.aal == "aal2"
+    val managerCodeActive get() = mfaActive && session?.amr?.any { it.method=="totp" }==true
     suspend fun awaitInitialization() { initialization?.await() }
     suspend fun clearSession() = withContext(Dispatchers.IO) {
         awaitInitialization()
-        session = null; storeSecret("session", null); sessionStatus.value++
+        session = null; drafts = emptyMap(); storeSecret("session", null); sessionStatus.value++
     }
     private suspend fun save(result: JahanResult) = withContext(Dispatchers.IO) {
         val fresh = result.decodeAs<JahanSession>()
         val stored = fresh.copy(expiresAt = System.currentTimeMillis() + fresh.expiresIn * 1000L)
-        storeSecret("session", json.encodeToString(JahanSession.serializer(), stored)); session = stored; sessionStatus.value++
+        storeSecret("session", json.encodeToString(JahanSession.serializer(), stored))
+        if(session?.user?.id != stored.user.id) restoreDrafts(stored.user.id)
+        session = stored; sessionStatus.value++
     }
     private suspend fun validToken(): String = lock.withLock {
         val old = checkNotNull(session) { "Authentication required" }
@@ -146,7 +167,7 @@ object JahanApi {
         }
         checkNotNull(session).accessToken
     }
-    suspend fun request(method: HttpMethod, path: String, payload: JsonObject? = null, authenticated: Boolean = true): JahanResult {
+    suspend fun request(method: HttpMethod, path: String, payload: JsonObject? = null, authenticated: Boolean = true): JahanResult = withContext(Dispatchers.IO) {
         require(path.startsWith("/api/") && !path.contains(".."))
         awaitInitialization()
         val bearer = if (authenticated) validToken() else null
@@ -161,7 +182,7 @@ object JahanApi {
             throw JahanApiException(response.status.value, error?.get("code")?.jsonPrimitive?.content ?: "http_error",
                 error?.get("message")?.jsonPrimitive?.content ?: "Server request failed")
         }
-        return JahanResult(text)
+        JahanResult(text)
     }
     suspend fun select(table: String, filters: Map<String, String> = emptyMap(), order: String = "id.asc", limit: Int = 500, offset: Int = 0): JahanResult {
         require(table.matches(Regex("[a-z_]+")))
@@ -183,6 +204,9 @@ object JahanApi {
         return checkNotNull(session).user.id
     }
     suspend fun signOut() { try { request(HttpMethod.Post, "/api/auth/logout", buildJsonObject {}) } finally { clearSession() } }
+    suspend fun completeManagerCode(payload:JsonObject,activate:Boolean=false) {
+        save(request(HttpMethod.Post,"/api/auth/manager-code/"+if(activate)"activate" else "verify",payload))
+    }
     suspend fun completePasskey(response: JsonObject) {
         save(request(HttpMethod.Post, "/api/auth/passkey/verify", response))
     }
@@ -214,11 +238,13 @@ object JahanApi {
         return response.body()
     }
     fun pendingHawala(): JsonObject? = currentUserOrNull()?.id?.let { user ->
-        readSecret("hawala-" + user)?.let { json.parseToJsonElement(it).jsonObject }
+        drafts["hawala-" + user]?.let { json.parseToJsonElement(it).jsonObject }
     }
-    fun rememberHawala(value: JsonObject?) {
-        val user = checkNotNull(currentUserOrNull()).id
-        storeSecret("hawala-" + user, value?.toString())
+    suspend fun rememberHawala(value: JsonObject?) = withContext(Dispatchers.IO) {
+        draftLock.withLock {
+            val user = checkNotNull(currentUserOrNull()).id
+            persistDraft("hawala-" + user, value?.toString())
+        }
     }
     suspend fun uploadHawala(bytes: ByteArray, mime: String): JahanResult {
         require(bytes.size in 1..2_097_152)

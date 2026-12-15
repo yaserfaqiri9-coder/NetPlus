@@ -7,12 +7,33 @@ import java.util.UUID
 
 @Dao
 interface ArianaDao {
+    @RawQuery suspend fun userPage(query: androidx.sqlite.db.SupportSQLiteQuery): List<UserEntity>
+    @RawQuery suspend fun orderPage(query: androidx.sqlite.db.SupportSQLiteQuery): List<OrderEntity>
+    @RawQuery suspend fun ledgerPage(query: androidx.sqlite.db.SupportSQLiteQuery): List<LedgerTransactionEntity>
+    @RawQuery suspend fun depositPage(query: androidx.sqlite.db.SupportSQLiteQuery): List<DepositRequestEntity>
+    @RawQuery suspend fun notificationPage(query: androidx.sqlite.db.SupportSQLiteQuery): List<NotificationEntity>
+    @RawQuery suspend fun historyPage(query: androidx.sqlite.db.SupportSQLiteQuery): List<OrderStatusHistoryEntity>
+    @Query("SELECT * FROM wallets WHERE userId IN (:ids)")
+    suspend fun walletsForUsers(ids: List<String>): List<WalletEntity>
+
+    @RawQuery suspend fun catalogProductPage(query: androidx.sqlite.db.SupportSQLiteQuery): List<ProductPackageEntity>
+    @RawQuery suspend fun catalogGamePage(query: androidx.sqlite.db.SupportSQLiteQuery): List<GameServiceEntity>
+    @RawQuery suspend fun catalogProviderPage(query: androidx.sqlite.db.SupportSQLiteQuery): List<TelecomProviderEntity>
+    @RawQuery suspend fun catalogCategoryPage(query: androidx.sqlite.db.SupportSQLiteQuery): List<CategoryEntity>
+    @RawQuery suspend fun catalogBannerPage(query: androidx.sqlite.db.SupportSQLiteQuery): List<BannerEntity>
+    @Query("SELECT * FROM games WHERE id IN (:ids)") suspend fun catalogGamesByIds(ids:List<String>):List<GameServiceEntity>
+    @Query("SELECT * FROM providers WHERE id IN (:ids)") suspend fun catalogProvidersByIds(ids:List<String>):List<TelecomProviderEntity>
+    @Query("SELECT * FROM categories WHERE id IN (:ids)") suspend fun catalogCategoriesByIds(ids:List<String>):List<CategoryEntity>
+    @Transaction suspend fun cacheCatalogWindow(categories:List<CategoryEntity>,banners:List<BannerEntity>,games:List<GameServiceEntity>,providers:List<TelecomProviderEntity>,products:List<ProductPackageEntity>) {
+        insertCategories(categories);insertProviders(providers);insertGames(games);insertBanners(banners);insertProducts(products)
+    }
+
     // --- Users & Wallets ---
     @Query("SELECT * FROM users WHERE id = :userId LIMIT 1")
     fun observeUser(userId: String): Flow<UserEntity?>
 
-    @Query("SELECT * FROM users ORDER BY createdAtEpochMs DESC")
-    fun observeAllUsers(): Flow<List<UserEntity>>
+    @Query("SELECT * FROM users ORDER BY createdAtEpochMs DESC, id ASC LIMIT :limit")
+    fun observeAllUsers(limit: Int = Int.MAX_VALUE): Flow<List<UserEntity>>
 
     @Query("SELECT * FROM users WHERE id = :userId LIMIT 1")
     suspend fun getUserById(userId: String): UserEntity?
@@ -41,8 +62,8 @@ interface ArianaDao {
     @Query("SELECT * FROM wallets WHERE userId = :userId LIMIT 1")
     fun observeWallet(userId: String): Flow<WalletEntity?>
 
-    @Query("SELECT * FROM wallets")
-    fun observeAllWallets(): Flow<List<WalletEntity>>
+    @Query("SELECT * FROM wallets ORDER BY id ASC LIMIT :limit")
+    fun observeAllWallets(limit: Int = Int.MAX_VALUE): Flow<List<WalletEntity>>
 
     @Query("SELECT * FROM wallets WHERE userId = :userId LIMIT 1")
     suspend fun getWalletByUserId(userId: String): WalletEntity?
@@ -60,8 +81,8 @@ interface ArianaDao {
     suspend fun updateWalletCurrency(userId: String, currency: String, updatedAt: Long)
 
     // --- Catalog ---
-    @Query("SELECT * FROM categories ORDER BY sortOrder ASC")
-    fun observeCategories(): Flow<List<CategoryEntity>>
+    @Query("SELECT * FROM categories ORDER BY sortOrder ASC, id ASC LIMIT :limit")
+    fun observeCategories(limit:Int=Int.MAX_VALUE): Flow<List<CategoryEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertCategories(items: List<CategoryEntity>)
@@ -69,8 +90,8 @@ interface ArianaDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertCategory(item: CategoryEntity)
 
-    @Query("SELECT * FROM banners ORDER BY sortOrder ASC")
-    fun observeBanners(): Flow<List<BannerEntity>>
+    @Query("SELECT * FROM banners ORDER BY sortOrder ASC, id ASC LIMIT :limit")
+    fun observeBanners(limit:Int=Int.MAX_VALUE): Flow<List<BannerEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertBanners(items: List<BannerEntity>)
@@ -81,8 +102,8 @@ interface ArianaDao {
     @Query("DELETE FROM banners WHERE id = :id")
     suspend fun deleteBanner(id: String)
 
-    @Query("SELECT * FROM games ORDER BY isPopular DESC, name ASC")
-    fun observeGames(): Flow<List<GameServiceEntity>>
+    @Query("SELECT * FROM games ORDER BY isPopular DESC, name ASC, id ASC LIMIT :limit")
+    fun observeGames(limit:Int=Int.MAX_VALUE): Flow<List<GameServiceEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertGames(items: List<GameServiceEntity>)
@@ -90,8 +111,8 @@ interface ArianaDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertGame(item: GameServiceEntity)
 
-    @Query("SELECT * FROM providers ORDER BY name ASC")
-    fun observeProviders(): Flow<List<TelecomProviderEntity>>
+    @Query("SELECT * FROM providers ORDER BY name ASC, id ASC LIMIT :limit")
+    fun observeProviders(limit:Int=Int.MAX_VALUE): Flow<List<TelecomProviderEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertProviders(items: List<TelecomProviderEntity>)
@@ -99,8 +120,8 @@ interface ArianaDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertProvider(item: TelecomProviderEntity)
 
-    @Query("SELECT * FROM products ORDER BY sortOrder ASC")
-    fun observeProducts(): Flow<List<ProductPackageEntity>>
+    @Query("SELECT * FROM products ORDER BY sortOrder ASC, id ASC LIMIT :limit")
+    fun observeProducts(limit:Int=Int.MAX_VALUE): Flow<List<ProductPackageEntity>>
 
     @Query("SELECT * FROM products WHERE id = :id LIMIT 1")
     suspend fun getProductById(id: String): ProductPackageEntity?
@@ -143,11 +164,11 @@ interface ArianaDao {
     }
 
     // --- Orders & Status History ---
-    @Query("SELECT * FROM orders WHERE userId = :userId ORDER BY createdAtEpochMs DESC")
-    fun observeUserOrders(userId: String): Flow<List<OrderEntity>>
+    @Query("SELECT * FROM orders WHERE userId = :userId ORDER BY createdAtEpochMs DESC, id ASC LIMIT :limit")
+    fun observeUserOrders(userId: String, limit: Int = Int.MAX_VALUE): Flow<List<OrderEntity>>
 
-    @Query("SELECT * FROM orders ORDER BY createdAtEpochMs DESC")
-    fun observeAllOrders(): Flow<List<OrderEntity>>
+    @Query("SELECT * FROM orders ORDER BY createdAtEpochMs DESC, id ASC LIMIT :limit")
+    fun observeAllOrders(limit: Int = Int.MAX_VALUE): Flow<List<OrderEntity>>
 
     @Query("SELECT * FROM orders WHERE id = :orderId LIMIT 1")
     fun observeOrderById(orderId: String): Flow<OrderEntity?>
@@ -167,8 +188,8 @@ interface ArianaDao {
     @Query("UPDATE orders SET status = :status, rejectionReason = :rejectionReason, updatedAtEpochMs = :updatedAt WHERE id = :orderId")
     suspend fun updateOrderStatus(orderId: String, status: String, rejectionReason: String?, updatedAt: Long)
 
-    @Query("SELECT * FROM order_status_history WHERE orderId = :orderId ORDER BY createdAtEpochMs ASC")
-    fun observeOrderHistory(orderId: String): Flow<List<OrderStatusHistoryEntity>>
+    @Query("SELECT * FROM order_status_history WHERE orderId = :orderId ORDER BY createdAtEpochMs ASC, id ASC LIMIT :limit")
+    fun observeOrderHistory(orderId: String, limit: Int = Int.MAX_VALUE): Flow<List<OrderStatusHistoryEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertOrderHistory(item: OrderStatusHistoryEntity)
@@ -177,11 +198,11 @@ interface ArianaDao {
     suspend fun insertOrderHistories(items: List<OrderStatusHistoryEntity>)
 
     // --- Ledger & Deposit Requests ---
-    @Query("SELECT * FROM ledger_transactions WHERE userId = :userId ORDER BY createdAtEpochMs DESC")
-    fun observeUserLedger(userId: String): Flow<List<LedgerTransactionEntity>>
+    @Query("SELECT * FROM ledger_transactions WHERE userId = :userId ORDER BY createdAtEpochMs DESC, id ASC LIMIT :limit")
+    fun observeUserLedger(userId: String, limit: Int = Int.MAX_VALUE): Flow<List<LedgerTransactionEntity>>
 
-    @Query("SELECT * FROM ledger_transactions ORDER BY createdAtEpochMs DESC")
-    fun observeAllLedger(): Flow<List<LedgerTransactionEntity>>
+    @Query("SELECT * FROM ledger_transactions ORDER BY createdAtEpochMs DESC, id ASC LIMIT :limit")
+    fun observeAllLedger(limit: Int = Int.MAX_VALUE): Flow<List<LedgerTransactionEntity>>
 
     @Query("SELECT * FROM ledger_transactions WHERE idempotencyKey = :key LIMIT 1")
     suspend fun getLedgerByIdempotencyKey(key: String): LedgerTransactionEntity?
@@ -195,11 +216,11 @@ interface ArianaDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertLedgerEntries(entries: List<LedgerTransactionEntity>)
 
-    @Query("SELECT * FROM deposit_requests WHERE userId = :userId ORDER BY createdAtEpochMs DESC")
-    fun observeUserDeposits(userId: String): Flow<List<DepositRequestEntity>>
+    @Query("SELECT * FROM deposit_requests WHERE userId = :userId ORDER BY createdAtEpochMs DESC, id ASC LIMIT :limit")
+    fun observeUserDeposits(userId: String, limit: Int = Int.MAX_VALUE): Flow<List<DepositRequestEntity>>
 
-    @Query("SELECT * FROM deposit_requests ORDER BY createdAtEpochMs DESC")
-    fun observeAllDeposits(): Flow<List<DepositRequestEntity>>
+    @Query("SELECT * FROM deposit_requests ORDER BY createdAtEpochMs DESC, id ASC LIMIT :limit")
+    fun observeAllDeposits(limit: Int = Int.MAX_VALUE): Flow<List<DepositRequestEntity>>
 
     @Query("SELECT * FROM deposit_requests WHERE id = :id LIMIT 1")
     suspend fun getDepositById(id: String): DepositRequestEntity?
@@ -214,8 +235,8 @@ interface ArianaDao {
     suspend fun updateDepositStatus(id: String, status: String, adminNote: String?, reviewedAt: Long)
 
     // --- Notifications, Audit Logs, Settings ---
-    @Query("SELECT * FROM notifications WHERE userId = :userId ORDER BY createdAtEpochMs DESC")
-    fun observeNotifications(userId: String): Flow<List<NotificationEntity>>
+    @Query("SELECT * FROM notifications WHERE userId = :userId ORDER BY createdAtEpochMs DESC, id ASC LIMIT :limit")
+    fun observeNotifications(userId: String, limit: Int = Int.MAX_VALUE): Flow<List<NotificationEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertNotification(item: NotificationEntity)
@@ -229,8 +250,8 @@ interface ArianaDao {
     @Query("UPDATE notifications SET isRead = 1 WHERE userId = :userId")
     suspend fun markAllNotificationsRead(userId: String)
 
-    @Query("SELECT * FROM audit_logs ORDER BY createdAtEpochMs DESC")
-    fun observeAuditLogs(): Flow<List<AuditLogEntity>>
+    @Query("SELECT * FROM audit_logs ORDER BY createdAtEpochMs DESC, id ASC LIMIT :limit")
+    fun observeAuditLogs(limit: Int = Int.MAX_VALUE): Flow<List<AuditLogEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAuditLog(log: AuditLogEntity)

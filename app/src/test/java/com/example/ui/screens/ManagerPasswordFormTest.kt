@@ -21,15 +21,18 @@ class ManagerPasswordFormTest {
    compose.onNodeWithText("تأیید با دستگاه").performClick()
    compose.onNodeWithText("رمز شخصی باید تازه، حداقل ۱۲ نویسه و با تکرار آن یکسان باشد.").assertExists()
  }
- @Test fun passwordChangeRequiresCurrentPasswordAndMatchingNewPasswordBeforePasskey(){
+ @Test fun passwordChangeRequiresCurrentPasswordMatchingNewPasswordAndFreshTotp(){
    compose.setContent{MaterialTheme{androidx.compose.foundation.layout.Column{ManagerPasswordSettings()}}}
    compose.onNodeWithText("تغییر رمز مدیر").performClick()
-   val save=compose.onNodeWithText("تأیید با دستگاه")
+   val save=compose.onNodeWithText("تأیید تغییر رمز")
    save.assertIsNotEnabled()
    compose.onNodeWithText("رمز فعلی").performTextInput("old-password-fixture")
    compose.onNodeWithText("رمز جدید").performTextInput("new-personal-fixture")
    save.assertIsNotEnabled()
    compose.onNodeWithText("تکرار رمز جدید").performTextInput("new-personal-fixture")
+   save.assertIsNotEnabled()
+   compose.onNodeWithText("کد تازهٔ رمزساز").performTextInput("۱۲۳۴۵۶")
+   compose.onNodeWithText("123456").assertExists()
    save.assertIsEnabled()
  }
 }

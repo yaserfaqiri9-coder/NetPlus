@@ -3,10 +3,6 @@ package com.example.ui.screens
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.graphics.Matrix
-import android.media.ExifInterface
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -27,7 +23,6 @@ import coil.request.ImageRequest
 import com.example.data.remote.*
 import com.example.domain.model.AfghanPhoneUtils
 import io.ktor.http.HttpMethod
-import java.io.ByteArrayOutputStream
 import java.io.File
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
@@ -35,32 +30,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 internal class IdentityPhoto(val bytes: ByteArray)
-internal fun prepareIdentityPhoto(context: Context,uri: Uri): IdentityPhoto {
-    require(uri.scheme=="content")
-    val bytes=context.contentResolver.openInputStream(uri).use { input ->
-        requireNotNull(input);val out=ByteArrayOutputStream();val buffer=ByteArray(16384)
-        while(true){val n=input.read(buffer);if(n<0)break;require(out.size()+n<=12_000_000){"تصویر بسیار بزرگ است."};out.write(buffer,0,n)}
-        out.toByteArray()
-    }
-    val bounds=BitmapFactory.Options().apply{inJustDecodeBounds=true}
-    BitmapFactory.decodeByteArray(bytes,0,bytes.size,bounds)
-    require(bounds.outWidth in 1..16000&&bounds.outHeight in 1..16000){"تصویر معتبر انتخاب کنید."}
-    var sample=1
-    while(maxOf(bounds.outWidth,bounds.outHeight)/sample>2200)sample*=2
-    var bitmap=requireNotNull(BitmapFactory.decodeByteArray(bytes,0,bytes.size,BitmapFactory.Options().apply{inSampleSize=sample}))
-    val orientation=runCatching{ExifInterface(bytes.inputStream()).getAttributeInt(ExifInterface.TAG_ORIENTATION,ExifInterface.ORIENTATION_NORMAL)}.getOrDefault(1)
-    val matrix=Matrix().apply{when(orientation){2->setScale(-1f,1f);3->setRotate(180f);4->setScale(1f,-1f);5->{setRotate(90f);postScale(-1f,1f)};6->setRotate(90f);7->{setRotate(270f);postScale(-1f,1f)};8->setRotate(270f)}}
-    if(!matrix.isIdentity){val rotated=Bitmap.createBitmap(bitmap,0,0,bitmap.width,bitmap.height,matrix,true);if(rotated!==bitmap)bitmap.recycle();bitmap=rotated}
-    val scale=minOf(1f,1600f/maxOf(bitmap.width,bitmap.height))
-    if(scale<1){val scaled=Bitmap.createScaledBitmap(bitmap,(bitmap.width*scale).toInt().coerceAtLeast(1),(bitmap.height*scale).toInt().coerceAtLeast(1),true);if(scaled!==bitmap)bitmap.recycle();bitmap=scaled}
-    try {
-        for(quality in listOf(92,85,76,65)){
-            val out=ByteArrayOutputStream();check(bitmap.compress(Bitmap.CompressFormat.JPEG,quality,out))
-            if(out.size()<=1_572_864)return IdentityPhoto(out.toByteArray())
-        }
-        error("تصویر را با حجم کوچک‌تر انتخاب کنید.")
-    }finally{bitmap.recycle()}
-}
+internal suspend fun prepareIdentityPhoto(context: Context,uri: Uri,selfie: Boolean=false): IdentityPhoto =
+    IdentityPhoto(prepareUploadImage(context.contentResolver,uri,
+        if(selfie) UploadImagePurpose.SELFIE else UploadImagePurpose.DOCUMENT))
 @Composable internal fun PrivateIdentityPreview(bytes: ByteArray,label: String) {
     val context=LocalContext.current
     AsyncImage(ImageRequest.Builder(context).data(bytes).memoryCachePolicy(CachePolicy.DISABLED)
@@ -74,7 +46,7 @@ internal fun prepareIdentityPhoto(context: Context,uri: Uri): IdentityPhoto {
     fun selected(uri: Uri?,captured: Boolean=false) {
         if(uri==null){onBusy(false);return}
         scope.launch {
-            try{onPhoto(withContext(Dispatchers.IO){prepareIdentityPhoto(context,uri)});error=""}
+            try{onPhoto(withContext(Dispatchers.IO){prepareIdentityPhoto(context,uri,selfie)});error=""}
             catch(e:CancellationException){throw e}
             catch(_:Exception){error="تصویر خوانده نشد؛ تصویر روشن‌تر و کوچک‌تر انتخاب کنید."}
             finally{

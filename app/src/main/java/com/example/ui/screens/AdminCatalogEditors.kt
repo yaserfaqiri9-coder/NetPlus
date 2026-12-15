@@ -48,6 +48,7 @@ internal fun CatalogProductEditor(
     enabled: Boolean,
     onDismiss: () -> Unit,
     onSave: (ProductPackage) -> Unit,
+    selectorControls: @Composable () -> Unit = {},
 ) {
     var title by remember(product) { mutableStateOf(product.title) }
     var subtitle by remember(product) { mutableStateOf(product.subtitle) }
@@ -91,6 +92,7 @@ internal fun CatalogProductEditor(
             ))
         },
     ) {
+        selectorControls()
         AppTextField(title, { title = it }, label = "نام بسته", testTag = "catalog_product_title")
         CatalogChoice("خدمت", games.map { it.id to it.name }, gameId, enabled, "catalog_product_service") {
             if (it != gameId) {
@@ -132,6 +134,7 @@ internal fun CatalogProductEditor(
 internal fun CatalogServiceEditor(
     service: GameService, categories: List<ServiceCategory>, enabled: Boolean,
     onDismiss: () -> Unit, onSave: (GameService) -> Unit,
+    selectorControls: @Composable () -> Unit = {},
 ) {
     var name by remember(service) { mutableStateOf(service.name) }
     var subtitle by remember(service) { mutableStateOf(service.subtitle) }
@@ -154,6 +157,7 @@ internal fun CatalogServiceEditor(
             serviceType = type, requiresPlayerId = requiresId,
         ))
     }) {
+        selectorControls()
         AppTextField(name, { name = it }, label = "نام خدمت", testTag = "catalog_service_name")
         AppTextField(subtitle, { subtitle = it }, label = "زیرعنوان")
         AppTextField(description, { description = it }, label = "توضیحات خدمت")

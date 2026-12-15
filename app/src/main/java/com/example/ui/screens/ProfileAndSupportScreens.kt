@@ -39,6 +39,8 @@ fun NotificationsScreen(
     onMarkRead: (String) -> Unit,
     onMarkAllRead: () -> Unit
 ) {
+    val owner=(state.authState as? AuthUiState.Authenticated)?.user?.id.orEmpty()
+    val page=rememberBusinessWindow(state,Pair("notifications",owner),state.notifications){source,cursor->source.notifications(mapOf("user_id" to owner),cursor)}
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -51,7 +53,7 @@ fun NotificationsScreen(
             showBack = true,
             onBack = onBack,
             trailingContent = {
-                if (state.notifications.any { !it.isRead }) {
+                if (page.active || state.notifications.any { !it.isRead }) {
                     TextButton(onClick = onMarkAllRead) {
                         Text("خواندن همه", color = ArianaColors.PrimaryBlue)
                     }
@@ -59,7 +61,8 @@ fun NotificationsScreen(
             }
         )
 
-        if (state.notifications.isEmpty()) {
+        BusinessPageControls(page)
+        if (page.rows.isEmpty() && !page.loading) {
             Box(Modifier.padding(ArianaSpacing.ScreenHorizontal)) {
                 EmptyState(
                     title = "اعلانی وجود ندارد",
@@ -72,7 +75,7 @@ fun NotificationsScreen(
                 contentPadding = PaddingValues(horizontal = ArianaSpacing.ScreenHorizontal, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                items(state.notifications, key = { it.id }) { item ->
+                items(page.rows, key = { it.id },contentType = { "notification" }) { item ->
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()

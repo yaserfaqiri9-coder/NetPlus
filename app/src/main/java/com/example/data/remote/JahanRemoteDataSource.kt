@@ -35,9 +35,13 @@ class JahanRemoteDataSource(private val client: JahanApi? = JahanConfig.client) 
         api().update("profiles", "id", userId, buildJsonObject { put("full_name", fullName); put("phone", phoneE164) })
     }
     private suspend inline fun <reified T> catalog(table: String): List<T> {
-        val sb = client ?: return emptyList(); val out = ArrayList<T>(); var offset = 0
-        do { val page = sb.select(table, limit = 250, offset = offset).decodeList<T>(); out.addAll(page); offset += 250 } while (page.size == 250)
-        return out
+        val sb = client ?: return emptyList()
+        val session=sb.currentSessionOrNull()?.sessionId
+        val result=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            sb.select(table,limit=50).decodeList<T>()
+        }
+        check(sb.currentSessionOrNull()?.sessionId==session) { "Account changed during catalog synchronization" }
+        return result
     }
     suspend fun fetchCategories(): List<SupabaseCategoryDto> = catalog("categories")
     suspend fun fetchBanners(): List<SupabaseBannerDto> = catalog("banners")
@@ -53,17 +57,15 @@ class JahanRemoteDataSource(private val client: JahanApi? = JahanConfig.client) 
     suspend fun deleteCatalogBanner(id: String) { api().request(HttpMethod.Delete, "/api/data/banners/$id") }
     suspend fun fetchAppSettings(): SupabaseSettingsDto? = api().select("app_settings", mapOf("id" to "global")).decodeSingleOrNull()
     suspend fun saveAppSettings(value: SupabaseSettingsDto) = save("app_settings", value)
+    // A bounded preview; full lists are opened through BusinessPages rather than synchronized wholesale.
     private suspend inline fun <reified T> rows(table: String, filter: Map<String, String> = emptyMap(), order: String = "created_at.desc"): List<T> {
         val api=client ?: return emptyList()
         val owner=api.currentUserOrNull()?.id
-        val out=mutableListOf<T>()
-        do {
-            check(api.currentUserOrNull()?.id == owner) { "Account changed during synchronization" }
-            val page=api.select(table,filter,"$order,id.asc",250,out.size).decodeList<T>()
-            check(api.currentUserOrNull()?.id == owner) { "Account changed during synchronization" }
-            out.addAll(page)
-        } while(page.size==250)
-        return out
+        val result=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            api.select(table,filter,if(order.startsWith("id."))order else "$order,id.asc",50,0).decodeList<T>()
+        }
+        check(api.currentUserOrNull()?.id==owner) { "Account changed during synchronization" }
+        return result
     }
     suspend fun fetchUserOrders(userId: String): List<SupabaseOrderDto> = rows("orders", mapOf("user_id" to userId))
     suspend fun fetchAllOrders(): List<SupabaseOrderDto> = rows("orders")

@@ -9,6 +9,10 @@ import coil.compose.AsyncImage
 import com.example.R
 import com.example.domain.model.*
 import com.example.ui.ArianaAppUiState
+import com.example.ui.components.BusinessPageControls
+import com.example.ui.components.rememberCatalogWindow
+import com.example.ui.components.withCatalogRows
+import com.example.ui.components.rememberBusinessWindow
 import com.example.ui.components.OfflineIndicator
 import com.example.ui.components.formatPersianDateTime
 import com.example.ui.components.TransactionRow
@@ -48,16 +52,21 @@ internal fun LiveHome(state:ArianaAppUiState,user:UserProfile,navigate:(Any)->Un
 
 @Composable
 internal fun LiveCategories(state:ArianaAppUiState,back:()->Unit,navigate:(Any)->Unit,refresh:()->Unit){
-    val services=state.games.filter{it.isActive}
-    val categories=state.categories.filter{it.isActive}.sortedBy{it.sortOrder}
+    val gameWindow=rememberCatalogWindow(state,"games",mapOf("is_active" to "true"))
+    val pageState=state.withCatalogRows(gameWindow.rows)
+    val services=gameWindow.rows.mapNotNull{it.game}.filter{it.isActive}
+    val categories=pageState.categories.filter{it.isActive}.sortedBy{it.sortOrder}
     val grouped=categories.mapNotNull { category ->
         services.filter{it.categoryId==category.id}.takeIf{it.isNotEmpty()}?.let{CatalogGroup(category.title,it.map{g->g.tile(navigate)})}
     }
-    val remaining=services.filter{game->state.categories.none{it.id==game.categoryId}}
+    val remaining=services.filter{game->pageState.categories.none{it.id==game.categoryId}}
     val groups=listOf(CatalogGroup("حواله",listOf(CatalogTile("حواله",R.drawable.ref_transfer){navigate(RouteHawala)}))) + grouped + if(remaining.isEmpty())emptyList() else listOf(CatalogGroup("محصولات دیگر",remaining.map{it.tile(navigate)}))
     ReferenceFrame(Modifier.safeDrawingPadding()) {
-        CategoryPage(groups,state.actionInProgress&&groups.isEmpty(),back,LocalCustomerHome.current,
-            null, refresh=refresh)
+        Column {
+            BusinessPageControls(gameWindow)
+            CategoryPage(groups,(state.actionInProgress||gameWindow.loading)&&groups.isEmpty(),back,LocalCustomerHome.current,
+                null,refresh={gameWindow.refresh();refresh()})
+        }
     }
 }
 
@@ -85,11 +94,14 @@ internal fun LiveMenu(back:()->Unit,navigate:(Any)->Unit,onLogout:(()->Unit)?=nu
 internal fun LiveWallet(state:ArianaAppUiState,user:UserProfile,back:()->Unit,charge:()->Unit,history:()->Unit){
     val wallet=state.wallet
     val currency=wallet?.currency?:user.currency
+    val params=mapOf("user_id" to user.id)
+    val deposits=rememberBusinessWindow(state,Pair("wallet-deposits",user.id),state.userDeposits){source,cursor->source.deposits(params,cursor)}
     ReferenceFrame(Modifier.safeDrawingPadding()) {
         WalletOverview(currency.symbolLabel,wallet?.let{formatCurrencyAmount(it.balanceMinor,currency)}?:"—",
             wallet?.balanceMinor==0L,charge.takeIf{state.isOnline},null,null,history,back,LocalCustomerHome.current){
             if(!state.isOnline) OfflineIndicator(lastSyncEpochMs=state.localPrefs.lastSyncEpochMs)
-            state.userDeposits.forEach{request ->
+            BusinessPageControls(deposits)
+            deposits.rows.forEach{request ->
                 Label(formatCurrencyAmount(request.amountMinor,request.currency)+" · "+request.status.persianLabel)
                 Label(request.paymentReference,size=14)
                 request.adminNote?.takeIf { it.isNotBlank() }?.let { Label(it,size=14) }

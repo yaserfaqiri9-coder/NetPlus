@@ -2,30 +2,43 @@ package com.example.data.repository
 
 internal data class ManagerOrderArrival(val id: String, val createdAtEpochMs: Long, val isOpen: Boolean)
 
-/** Foreground signal only. Never alerts on history already present in the first confirmed snapshot. */
+/** Commit a snapshot only after all its compact pages succeed; history never triggers the first alert. */
 internal class ManagerOrderArrivalTracker {
     private var managerId: String? = null
     private var confirmedThrough: Long = Long.MIN_VALUE
     private var idsAtBoundary = emptySet<String>()
 
-    fun confirmedSnapshot(manager: String, orders: List<ManagerOrderArrival>): Int {
-        val firstSnapshot = managerId != manager
-        if (firstSnapshot) {
-            managerId = manager
-            confirmedThrough = Long.MIN_VALUE
-            idsAtBoundary = emptySet()
+    fun boundaryFor(manager: String): Long? =
+        if(managerId!=manager)null else confirmedThrough.takeUnless { it==Long.MIN_VALUE } ?: 0L
+
+    fun begin(manager: String)=Snapshot(manager)
+
+    inner class Snapshot internal constructor(private val manager: String) {
+        private val first=managerId!=manager
+        private val boundary=if(first)Long.MIN_VALUE else confirmedThrough
+        private val known=if(first)emptySet() else idsAtBoundary
+        private var newest=Long.MIN_VALUE
+        private var atNewest=mutableSetOf<String>()
+        private var count=0
+        fun add(orders: List<ManagerOrderArrival>) {
+            for(order in orders) {
+                if(order.createdAtEpochMs>boundary || order.createdAtEpochMs==boundary&&order.id !in known) {
+                    if(order.isOpen)count++
+                }
+                if(order.createdAtEpochMs>newest) {newest=order.createdAtEpochMs;atNewest=mutableSetOf()}
+                if(order.createdAtEpochMs==newest)atNewest.add(order.id)
+            }
         }
-        // IDs at exactly the same server millisecond are kept separately.
-        val fresh = orders.asSequence().filter {
-            it.createdAtEpochMs > confirmedThrough ||
-                (it.createdAtEpochMs == confirmedThrough && it.id !in idsAtBoundary)
-        }.distinctBy { it.id }.toList()
-        val newest = fresh.maxOfOrNull { it.createdAtEpochMs } ?: return 0
-        if (newest > confirmedThrough) {
-            confirmedThrough = newest
-            idsAtBoundary = emptySet()
+        fun finish(): Int {
+            managerId=manager
+            if(first){confirmedThrough=Long.MIN_VALUE;idsAtBoundary=emptySet()}
+            if(newest!=Long.MIN_VALUE) {
+                if(newest>confirmedThrough){confirmedThrough=newest;idsAtBoundary=atNewest}
+                else if(newest==confirmedThrough)idsAtBoundary=idsAtBoundary+atNewest
+            }
+            return if(first)0 else count
         }
-        idsAtBoundary = idsAtBoundary + fresh.filter { it.createdAtEpochMs == newest }.map { it.id }
-        return if (firstSnapshot) 0 else fresh.count { it.isOpen }
     }
+    fun confirmedSnapshot(manager: String, orders: List<ManagerOrderArrival>): Int =
+        begin(manager).also { it.add(orders.distinctBy { row->row.id }) }.finish()
 }
