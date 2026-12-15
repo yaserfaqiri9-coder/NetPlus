@@ -137,8 +137,13 @@ export function createApp(db, config) {
       JOIN public.profiles p ON p.id=n.user_id JOIN auth.users u ON u.id=n.user_id
       WHERE n.access_hash=$1 AND n.access_expires>now() AND a.not_after>now()`,[digest(auth.slice(7))])).rows[0];
     assert(s && s.is_active && (!s.banned_until || new Date(s.banned_until)<new Date()),401,'session_expired');
-    if(config.managerSecondary && s.profile_role==='admin' && (/^\/api\/auth\/(mfa|passkey|manager-code)\//.test(c.req.path))) throw new ApiError(403,'manager_policy_upgrade_required');
-    if(config.managerPasskeys && !config.managerCodes && (c.req.path.startsWith('/api/auth/mfa/') ||
+    if(config.managerSecondary && s.profile_role==='admin' && (/^\/api\/auth\/(mfa|passkey|manager-code)\//.test(c.req.path))){
+      const enrolled=(await db.pool.query('SELECT 1 FROM jahannet_native.manager_secondary_credentials WHERE user_id=$1',[s.user_id])).rowCount>0;
+      const existingProof=(c.req.method==='GET'&&['/api/auth/mfa/factors','/api/auth/manager-code/status'].includes(c.req.path))||
+        (c.req.method==='POST'&&['/api/auth/mfa/verify','/api/auth/manager-code/verify','/api/auth/passkey/begin','/api/auth/passkey/verify'].includes(c.req.path));
+      assert(!enrolled&&existingProof,403,'manager_policy_upgrade_required');
+    }
+    if(config.managerPasskeys && !config.managerCodes && !config.managerSecondary && (c.req.path.startsWith('/api/auth/mfa/') ||
       c.req.path==='/api/manager/owner-bootstrap' || (c.req.path==='/api/auth/password/change' && s.raw_app_meta_data?.owner_bootstrap))) {
       throw new ApiError(403,'passkey_required');
     }
@@ -159,7 +164,7 @@ export function createApp(db, config) {
   businessPages(app,db,{withUser,manager});
   catalogPages(app,db,{withUser});
   if(config.managerSecondary||config.managerSecondaryEnrollment) managerSecondaryRoutes(app,db,{body,writes,sessionResponse,allowPrimaryChange:config.managerSecondary===true});
-  if(config.managerCodes) managerCodeRoutes(app,db,{body,writes,sessionResponse});
+  if(config.managerCodes||config.managerSecondary) managerCodeRoutes(app,db,{body,writes,sessionResponse});
   if(config.managerPasskeys) managerPasskeys(app,db,{body,writes,sessionResponse});
   reviewRequests(app,db,{body,writes,manager,withUser,config});
   managerAssistance(app,db,{body,writes,config,withUser,manager});

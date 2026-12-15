@@ -4,7 +4,8 @@ import {readFile,writeFile} from 'node:fs/promises';
 const root=new URL('../../',import.meta.url),cfg=JSON.parse(await readFile(new URL('build/recovery/phone-secondary23-review-port.json',root),'utf8'));
 assert(!cfg.forwardClosed&&cfg.serial==='R9JNC07XWYJ');
 const tabs=await fetch('http://127.0.0.1:'+cfg.port+'/json/list').then(r=>r.json());
-const pages=tabs.filter(t=>{const u=new URL(t.url);return u.origin==='https://netplus.novatechsoft.com'&&u.pathname==='/manager-private-setup.html';});
+const requestedId=process.argv.find(x=>x.startsWith('--tab-id='))?.slice(9);
+const pages=tabs.filter(t=>{const u=new URL(t.url);return u.origin==='https://netplus.novatechsoft.com'&&(u.pathname==='/manager-private-setup.html'||(requestedId&&u.pathname==='/'))&&(!requestedId||t.id===requestedId);});
 assert(pages.length===1,'Select a single private owner tab before inspecting');
 const url=new URL(pages[0].webSocketDebuggerUrl);assert(['localhost','127.0.0.1'].includes(url.hostname)&&Number(url.port)===cfg.port);
 const ws=new WebSocket(url);const waiting=new Map();let id=0;const errors=[];
@@ -21,7 +22,7 @@ try{
  const result=await call('Runtime.evaluate',{returnByValue:true,expression:`(()=>{
  const n=document.querySelector('#status'),text=n?.textContent||'';
  const paths=['/api/auth/password','/api/auth/manager-secret/status','/api/auth/manager-secret/enroll','/api/auth/manager-secret/verify','/api/data/profiles','/api/rpc/admin_dashboard_counts','/api/rpc/admin_financial_summary'];
- return {visibility:document.visibilityState,privateForm:true,primaryVisible:(!!document.querySelector('#primary')&&!document.querySelector('#primary').hidden)||(!!document.querySelector('#login')&&!document.querySelector('#login').hidden),
+ return {visibility:document.visibilityState,privateForm:location.pathname==='/manager-private-setup.html',primaryVisible:(!!document.querySelector('#primary')&&!document.querySelector('#primary').hidden)||(!!document.querySelector('#login')&&!document.querySelector('#login').hidden),
  successNoticeVisible:text.includes('تأیید سروری انجام شد'),againVisible:!!document.querySelector('#again')&&!document.querySelector('#again').hidden,
  dashboardShellPresent:!!document.querySelector('#portal'),dashboardVisible:!!document.querySelector('#portal')&&!document.querySelector('#portal').hidden,
  dashboardTitle:document.querySelector('#page-title')?.textContent==='داشبورد مدیریت',startPortalAvailable:typeof window.startPortal==='function',

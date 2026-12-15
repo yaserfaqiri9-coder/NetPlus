@@ -169,3 +169,39 @@ Checkpoint rules: append a dated entry after each significant stage; retain prio
 - Root cause is the private form implementation: successful login only displayed a confirmation notice and never loaded/navigated to the real dashboard. This is a client navigation defect, not incorrect passwords or missing enrollment.
 - Local correction started: private page now reuses the real complete application shell; shared app loader selects a scoped private copy of the real portal module and restricts this route to the owner. Public root files are not yet published. No credential, grant, auth-policy or server-service change is needed for this correction.
 - Next: targeted browser regression test (primary-only/wrong secondary denied, valid secondary shows real dashboard; owner isolation; no password/session logging), then publish only private UI assets with retained originals and Nginx/API untouched. Ask owner to retry login. Final web/APK publication remains held until actual dashboard entry is verified.
+
+## 2026-12-15T16:35Z — private dashboard navigation repaired; owner retest required
+
+- Local commit `9610ddb7ace71b24a1c7eefbfa0a76ce2777f78a` replaces the standalone confirmation-only private page with the actual application shell and shared real dashboard renderer. Scoped private app loading remains owner-only; credentials and sessions remain in memory.
+- Targeted browser regression passed **7 checks** with synthetic localhost-only API: primary-only denial, wrong-secondary denial, real dashboard render after valid proof, owner isolation, no token/password persistence, and server denial not treated as dashboard success. Evidence: `private-dashboard23-browser.json`.
+- Published only `manager-private-setup.html`, `manager-private-app.js` and `manager-private-portal.mjs`. These are scoped private aliases/copies of the shared application code; public root `index.html`/`app.js`/`portal.js` were verified unchanged.
+- Old private HTML and exact reviewed inputs retained at `/opt/netplus/native-private/private-dashboard-fix23-20261215T163507Z`; no account/credential/financial writes, no API or Nginx restart/configuration change. API revision/PID/start timestamp unchanged. Receipt: `private-dashboard-fix23-latest.json`.
+- Retest URL (cache-busted, no secret): `https://netplus.novatechsoft.com/manager-private-setup.html?privateFix=20261215T163507Z`.
+- Owner's secondary password is already enrolled and subsequent two-password authentication was server-verified. Do not re-enroll, reset passwords or issue another grant. Owner should use existing username, primary password and secondary password for this retest.
+- Current open page may still be the old confirmation-only document; do not infer acceptance from it. Owner must open the retest URL and reach the real dashboard. Inspect only safe UI state/API status and SQL proof afterward; no personal password/session-value capture.
+- Final general web and signed APK publication remain explicitly stopped pending actual dashboard acceptance, per the owner's latest instruction.
+
+## 2026-12-15T16:45Z — owner accepted dashboard; final release authorized
+
+- Owner explicitly confirmed successful dashboard entry and authorized final online/APK publication and data-preserving handset update.
+- Server Audit confirms a subsequent normal secondary-password login at `2026-12-15T16:40:58.004165Z`, after the private-dashboard repair. Existing live-session SQL manager/hawala gates passed earlier. Record owner-reported UI acceptance as such; old hidden-tab snapshots are not fresh dashboard observations.
+- A fresh backup/independent restore verified **93 tables**, including the new secondary credential/proof schema. Backup `/opt/netplus/native-private/before-secondary23-20261215T164558Z`; manifest SHA256 `3ecdd2183b9c80d832ab407b3d63a8144cf847eb2267f0beb19e23c6fa51a1d5`. Restore retained; no old backup/DB deleted.
+- Handset still package `com.aistudio.arianagame.k7m2px`, code 22, permanent installed UID 10288 and original first-install timestamp. Latest inspected CI candidate is still v22; select v23 unless a newer code appears before signing.
+- Permanent encrypted signer artifact exists and is not expired. Sign only in the established private CI using its existing sealed secret; do not download/copy signing keys into source.
+- Safety finding: 2 active managers, only 1 enrolled. Do not globally disable all legacy manager access before the other manager's personal enrollment. Preserve approved transitional compatibility for unenrolled managers; require secondary proof for enrolled managers and disallow new TOTP enrollment. Do not invent a password or modify another account.
+- Next: record actual owner/server acceptance, build signed v23 through the V2 release guard with real evidence, validate scoped transition behavior in isolation, activate only JahanNet online changes, verify exact-artifact upgrade and handset retention, then publish the verified APK and confirm direct-download bytes.
+
+## 2026-12-15T16:53Z — official v23 CI submitted; input-hash correction
+
+- Real owner/server acceptance saved in `owner-secondary23-acceptance.json`; fresh 93-table backup is used in V2 release evidence. No TOTP/AAL2 evidence copied or asserted.
+- Exact Android source archive SHA256 `f6489cea90988f96d4fe3704ed24cffd553bb9c9028d95a278b3cb8effd49fd3`; source revision `9610ddb7ace71b24a1c7eefbfa0a76ce2777f78a`.
+- Private CI branch `codex/jahannet-2.4.1-v23-20261215`; submission details in `build/release23-private/ci-submission.json`.
+- Run `49594966822` stopped in input verification before signer retrieval, Gradle build or APK creation. Exact cause: Windows `git hash-object` normalized CRLF in the local evidence while the uploaded blob retained raw CRLF.
+- Confirmed actual evidence blob hash `edb76c0d07d0b489247844af70a3222177755268` matches GitHub. Correct only workflow byte verification to `git hash-object --no-filters` and that exact hash; preserve source archive, all release guards and signer. Do not retry the same uncorrected run or claim a v23 signed artifact yet.
+
+## 2026-12-15 — scoped final transition verified; signing in progress
+
+- Corrected CI run `49595531025` (commit `82f121d1774d18e5508e7c53e50c6b8b9ad4268f`) is the current official v23 build. Do not trigger another build while it is running; inspect jobs/artifacts on resume.
+- The 2-manager/1-enrolled safety finding is handled by the already-approved safe-transition policy: enrolled managers must use valid versioned secondary proof; existing valid legacy proof for the other unenrolled manager remains until personal enrollment. New TOTP enrollment is denied. No other manager password/factor is invented/reset.
+- Added versioned `20261215-manager-secondary-transition.sql` and scoped API legacy-proof checks. Local isolated Docker verification passed **26 checks**, including enrolled legacy denial, unenrolled legacy preservation, and denial of new TOTP enrollment; **36 backend unit tests passed**.
+- No production transition SQL or final API/public web cutover has been applied yet at this checkpoint. The current successful private path remains operational. Next: commit exact reviewed transition source, activate only JahanNet with fresh 93-table backup/protected-data checks, then finish the exact signed artifact acceptance and handset upgrade.

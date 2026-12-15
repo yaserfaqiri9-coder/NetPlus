@@ -20,6 +20,11 @@ try{
  await admin.query("INSERT INTO jahannet_native.synthetic_lab_marker VALUES('local-docker-only-20261214'); INSERT INTO public.hawala_settings(id) VALUES(true); INSERT INTO public.app_settings(id) VALUES('global'); INSERT INTO storage.buckets(id,name,public) VALUES('receipts','receipts',false),('catalog-media','catalog-media',true),('netplus-payment-media','netplus-payment-media',false)");
  await admin.query("SET jahannet.manager_secondary_migration='owner-approved-v2'; SET jahannet.manager_secondary_review_sha256='"+'1'.repeat(64)+"'");
  await admin.query(await readFile(new URL('../sql/20261215-manager-secondary.sql',import.meta.url),'utf8'));
+ const transition=process.argv.includes('--transition');
+ if(transition){
+  await admin.query("SET jahannet.manager_secondary_transition='owner-approved-v2'");
+  await admin.query(await readFile(new URL('../sql/20261215-manager-secondary-transition.sql',import.meta.url),'utf8'));
+ }
  await admin.query('UPDATE jahannet_native.manager_auth_policy SET enforce_secondary=true');
  const url=new URL('postgresql://127.0.0.1:55492/'+target);url.username=conf.user;url.password=conf.password;url.searchParams.set('options','-c role=jahannet_api');
  db=database(url.toString());await db.initialize();
@@ -109,7 +114,24 @@ try{
  const staleGrant=await grant(peer);await admin.query("UPDATE jahannet_native.manager_secondary_grants SET expires_at=now()-interval '1 second' WHERE token_hash=$1",[digest(staleGrant)]);
  await send(peer,'auth/manager-secret/enroll',{second_password:second,grant:staleGrant},403);checks++;
  await login(a);await send(a,'auth/manager-secret/enroll',{second_password:second,grant:rg},403);checks++;
+ if(transition){
+  await admin.query('UPDATE jahannet_native.manager_auth_policy SET enforce_secondary=false');
+  const legacy=await account();await login(legacy);
+  const methods=[{method:'password'},{method:'totp'}];
+  // Synthetic DB fixtures only: exercise legacy compatibility, never real release MFA evidence.
+  await admin.query("UPDATE jahannet_native.sessions SET aal='aal2',amr=$2 WHERE id=$1",[legacy.session,JSON.stringify(methods)]);
+  await admin.query("UPDATE auth.sessions SET aal='aal2' WHERE id=$1",[legacy.session]);
+  assert.deepEqual(await managerProof(legacy),{ok:true,hawala:true});checks++;
+  await send(legacy,'auth/mfa/enroll',{label:'must-not-enable-new-totp'},403);checks++;
+  await login(a);await send(a,'auth/mfa/factors',undefined,403);checks++;
+  const fake={sub:a.id,role:'authenticated',session_id:a.session,aal:'aal2',amr:methods};
+  const denied=await db.transaction(fake,async q=>(await q.query('SELECT public.is_admin() ok,public.jahan_hawala_is_manager() hawala')).rows[0]);
+  assert.deepEqual(denied,{ok:false,hawala:false});checks++;
+  await send(a,'auth/manager-secret/verify',{second_password:second}).then(s=>{a.access=s.access_token;a.session=s.session_id;});
+  assert.deepEqual(await managerProof(a),{ok:true,hawala:true});assert.deepEqual(await managerProof(legacy),{ok:true,hawala:true});checks++;
+ }
  const totals=(await admin.query("SELECT count(*)::int n FROM public.ledger_transactions")).rows[0];assert.equal(totals.n,0);
  const evidence={result:'pass',checks,synthetic:true,productionModified:false,enrollmentOnly,publicPolicyPreserved:enrollmentOnly,freshSchemaOnlyDatabase:true,originalLabPreserved:true,independentSaltedHash:true,honestAal1:true,serverSessionProofRequired:true,primaryOnlyDenied:true,customerUnchanged:true,persistentFailureBudget:true,persistentIpBudget:true,ipBudgetCrossAccount:true,ipAndAccountBudgetSurvivesAppRestart:true,expiredIpWindowResets:true,atomicIpReservations:true,expiredAndReplayedGrantsDenied:true,successDoesNotConsumeFailureBudget:true,grantSingleUseAccountBound:true,recoveryAndRotation:true,financialGateAndHawalaVerified:true};
- await writeFile(new URL(enrollmentOnly?'manager-secondary-enrollment-23.json':'manager-secondary-23.json',dir),JSON.stringify(evidence,null,2));console.log(JSON.stringify(evidence));
+ Object.assign(evidence,{scopedTransition:transition,enrolledLegacyDenied:transition,unenrolledLegacyPreserved:transition,newTotpEnrollmentDenied:transition});
+ await writeFile(new URL(transition?'manager-secondary-transition-23.json':enrollmentOnly?'manager-secondary-enrollment-23.json':'manager-secondary-23.json',dir),JSON.stringify(evidence,null,2));console.log(JSON.stringify(evidence));
 }finally{if(db)await db.pool.end();if(admin)await admin.end();if(created)docker(['exec',container,'dropdb','-U','postgres','--force',target]);await rm(files,{recursive:true,force:true});}

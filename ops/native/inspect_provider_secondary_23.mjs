@@ -7,6 +7,8 @@ assert(cfg.serial==='R9JNC07XWYJ'&&!cfg.forwardClosed&&Number.isInteger(cfg.port
 const origins=['https://my.contabo.com','https://new.contabo.com'];
 const tabs=await fetch('http://127.0.0.1:'+cfg.port+'/json/list').then(r=>r.json());
 let candidates=tabs.filter(t=>origins.includes(new URL(t.url).origin));
+const selectedId=process.argv.find(x=>x.startsWith('--tab-id='))?.slice(9);
+if(selectedId)candidates=candidates.filter(t=>t.id===selectedId);
 if(candidates.length>1){
  const visible=[];
  for(const candidate of candidates){
@@ -92,7 +94,7 @@ try{
  if(networkProof)facts.response=networkProof;
  if(process.argv.includes('--fresh-network'))facts.serverResponses=serverResponses;
  const verified=facts.trustedOrigin&&facts.secureContext&&!facts.loginFormVisible&&!facts.captchaVisible&&facts.targetIpVisible&&facts.targetHostVisible&&facts.response?.observed&&facts.response.status===200&&facts.response.trustedOrigin&&facts.response.targetIp&&facts.response.targetHost;
- const receipt={result:verified?'verified':'pending',user_id:'df3f392f-36e7-4fe7-bd4b-a92eb399e035',method:'dual-static-password-v2',scope:'manager-secondary-enrollment-only',channel:'owner-interactive-authenticated-contabo-panel',targetIp:'157.173.109.255',targetHost:'vmi2995128',verified_at:new Date().toISOString(),readOnly:true,credentialsCaptured:false,serverSettingsChanged:false,device:'SM-A025F',facts};
+ const receipt={result:verified?'verified':'pending',user_id:'df3f392f-36e7-4fe7-bd4b-a92eb399e035',method:'dual-static-password-v2',scope:'manager-secondary-enrollment-only',channel:'owner-interactive-authenticated-contabo-panel',targetIp:'157.173.109.255',targetHost:'vmi2995128',verified_at:new Date().toISOString(),readOnly:true,credentialsCaptured:false,serverSettingsChanged:false,device:'SM-A025F',providerTabId:tab.id,backgroundInspection:!!selectedId,facts};
  const name='provider-secondary23-'+receipt.verified_at.replace(/[:.]/g,'-')+'.json';
  await writeFile(new URL('build/recovery/'+name,root),JSON.stringify(receipt,null,2),{flag:'wx'});
  if(verified)await writeFile(new URL('build/recovery/provider-secondary23-latest.json',root),JSON.stringify({receipt:name,...receipt},null,2));
