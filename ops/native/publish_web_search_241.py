@@ -73,6 +73,8 @@ PY
 '''
 mapping={'SOURCE_SHA':sha,'ARCHIVE':remote,'ARCHIVE_HASH':hashlib.sha256(archive.read_bytes()).hexdigest(),'OLD_ROOT':activation['release'],'MANIFEST':manifest,'BEFORE':before,'BACKUP':activation['backup'],'API_REVISION':activation['revision']}
 for k,v in mapping.items():script=re.sub(r'\b'+k+r'\b',lambda m:repr(v),script)
-r=run(script,capture=True,timeout=240)
+try:r=run(script,capture=True,timeout=240)
+except subprocess.CalledProcessError as e:
+ print((e.stderr or b'').decode('utf-8',errors='replace')[-1400:]);raise SystemExit(e.returncode) from None
 (root/'build/recovery/web-search-publication-241.json').write_bytes(r.stdout)
 print(r.stdout.decode().strip())
