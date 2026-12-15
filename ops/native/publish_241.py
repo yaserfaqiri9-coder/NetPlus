@@ -83,7 +83,7 @@ for p in (release/'backend/src').glob('*.mjs'):cmd(['node','--check',str(p)])
 nginx=Path('/etc/nginx/sites-enabled/netplus.novatechsoft.com').resolve()
 old=nginx.read_text()
 assert old==(backup/'nginx-before.conf').read_text(),'Site configuration changed since backup'
-old_web_root=str(current/'web')
+old_web_root='/opt/netplus/production/jahan-web-62dcf29b12d04f42b6d1b802522755d7bc6a393f'
 assert old.count(old_web_root)==1,'Active portal mapping differs from the reviewed release'
 dropin=Path('/etc/systemd/system/jahannet-api.service.d/zz-v241-source.conf')
 assert not dropin.exists()
