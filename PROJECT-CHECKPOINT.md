@@ -225,3 +225,20 @@ Checkpoint rules: append a dated entry after each significant stage; retain prio
 
 - Source/report commit 8188d5fd360316fe3d7928fe28b8563de7108946 pushed WITHOUT force to existing origin feature/hawala-web-parity-20261213. Independent git ls-remote matched the local commit; first transient network failure did not publish, retry succeeded. Three earlier valid commits preserved. Explicit source/docs only; staged secret-pattern and diff checks passed. No APK, credentials, backup or signing key committed.
 - Handset remains absent from ADB. No physical update or public APK publication performed; only necessary owner action is connecting the known Samsung USB device and authorizing debugging. Continue with guarded device upgrade, then verified fresh backup and limited exact-APK publication.
+
+## Owner deferred physical handset acceptance
+
+- Owner explicitly authorized official publication of the existing verified APK23 using successful exact-artifact emulator upgrade and essential release checks. Physical handset test NOT performed and deferred; no fabricated evidence. No rebuild or reenrollment. Fresh backup and restricted public APK publisher being prepared.
+
+## Official APK23 published
+
+- Stable and versioned downloads now serve exact SHA256 2fb82d67590e1332e443727475d139b24cea2d77ffed3c0a7a6b9d2a6d903cd2. Previous21 preserved; no DB writes, service restart or unrelated change. Receipt apk-publication-secondary23.json. Physical handset test explicitly deferred by owner; successful isolated exact-artifact upgrade used honestly. Next: independent external download/signature/version verification and final docs/source push.
+
+## 2026-12-16T16:27Z - public release complete and independently verified
+
+- Fresh backup/independent restore PASS: 93 tables, before-secondary23-20261216T162425Z, manifest 5fb4f94c449e2a9d6ff553b34fbf43e0cc8ef505f87bcb40caac4f71ec7a5d2b. Restore retained; no production writes.
+- Stable public URL serves official23. Downloaded again externally; SHA256 2fb82d67590e1332e443727475d139b24cea2d77ffed3c0a7a6b9d2a6d903cd2, permanent signature, package and code23/name2.4.1 verified. Receipt secondary23-final-public-verification.json.
+- Initial post-publication check found versioned URL 404 under existing Nginx allowlist, AFTER both APK files were correctly written. Read-only inspection confirmed successful writes; resumed receipt verification without rewriting identical files or changing Nginx. Use only stable public URL; versioned server file retained. Old APK21 and previous-stable rollback retained.
+- Public web three assets match exact local reviewed source; API dba6601 and dual-static-password-v2 healthy. Current credential presence, successful post-dashboard-fix login audit and scoped server predicate verified read-only. No password collection/new login. Previous real owner dashboard acceptance remains basis.
+- Post-publication other-service comparison PASS: no unrelated service/config changes or new failures, same boot, Nginx unchanged. No service restart or database write in APK publication.
+- Physical handset acceptance NOT performed, explicitly deferred by owner; isolated exact-artifact upgrade PASS. Remaining nonblocking: future handset check and other manager personal secondary enrollment. Do not repeat deployment, signing, migration or APK publication on resume.
