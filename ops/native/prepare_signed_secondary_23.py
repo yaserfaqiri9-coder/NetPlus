@@ -22,7 +22,7 @@ old=api('GET','actions/artifacts/16866339114');assert not old['expired']
 old_digest=old['digest'].removeprefix('sha256:');assert re.fullmatch('[0-9a-f]{64}',old_digest)
 sha=subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip()
 paths=subprocess.check_output(['git','ls-files','-z'],cwd=root).decode().split('\0')
-selected=[p for p in paths if p and (p.startswith(('app/','gradle/')) or p in ['gradlew','gradlew.bat','build.gradle.kts','settings.gradle.kts','gradle.properties'])]
+selected=[p for p in paths if p and (p.startswith(('app/','gradle/')) or p in ['gradlew','gradlew.bat','build.gradle.kts','settings.gradle.kts','gradle.properties','.env.example'])]
 assert selected and 'app/build.gradle.kts' in selected
 archive=work/'android-source.zip';assert not archive.exists(),'Preserve existing reviewed source archive'
 with zipfile.ZipFile(archive,'w',zipfile.ZIP_DEFLATED,compresslevel=6) as z:

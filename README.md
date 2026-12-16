@@ -1,5 +1,7 @@
 # جهان‌نت / NetPlus
 
+Current status: [2026-12-16 delivery report](docs/DELIVERY-20261216.fa.md). Dual-password web/API is live; official APK code 23 built and verified. Handset upgrade and public APK publication await USB connection. Statements below are historical.
+
 وضعیت بازیابی CLI و نامزد دو رمز ثابت کد 23 در [گزارش ادامه کار](docs/RECOVERY-SECONDARY-23-20261215.fa.md) و [Checkpoint](PROJECT-CHECKPOINT.md) ثبت شده است. سیاست مصوب در محیط محلی پیاده‌سازی و بررسی شده؛ فعال‌سازی Production و انتشار رسمی جدید هنوز نیازمند پذیرش واقعی مالک و کنترل‌های انتشار است. گزارش‌های زیر سابقهٔ مراحل قبلی را نیز نگه می‌دارند.
 
 ادامهٔ بازیابی 2026-12-15، TOTP و صفحه‌بندی تکمیل‌شده در [گزارش تازه](docs/RECOVERY-2.4.1-20261215.fa.md) و [راهنمای مدیر](docs/MANAGER-TOTP-2.4.1.fa.md) ثبت است. وضعیت انتشار رسمی از گزارش تحویل نهایی خوانده شود؛ گزارش توقف قبلی سابقه است.

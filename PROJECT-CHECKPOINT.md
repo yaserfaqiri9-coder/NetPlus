@@ -205,3 +205,18 @@ Checkpoint rules: append a dated entry after each significant stage; retain prio
 - The 2-manager/1-enrolled safety finding is handled by the already-approved safe-transition policy: enrolled managers must use valid versioned secondary proof; existing valid legacy proof for the other unenrolled manager remains until personal enrollment. New TOTP enrollment is denied. No other manager password/factor is invented/reset.
 - Added versioned `20261215-manager-secondary-transition.sql` and scoped API legacy-proof checks. Local isolated Docker verification passed **26 checks**, including enrolled legacy denial, unenrolled legacy preservation, and denial of new TOTP enrollment; **36 backend unit tests passed**.
 - No production transition SQL or final API/public web cutover has been applied yet at this checkpoint. The current successful private path remains operational. Next: commit exact reviewed transition source, activate only JahanNet with fresh 93-table backup/protected-data checks, then finish the exact signed artifact acceptance and handset upgrade.
+
+## 2026-12-16 ? read-only outage recovery confirmed
+
+- Current Git HEAD dba660169a1ad09793eecafda00b72374224562a; three preserved local commits ahead of the existing feature remote. Remaining source changes: signing preparation, default-config repair and final online publisher.
+- Yesterday final online activation SUCCEEDED after a fresh coordinated 93-table backup at /opt/netplus/native-private/before-secondary23-20261215T170513Z (manifest d42a9879b39be61a3da4f885dd476e4d4af0fa01fb3be3d0bff59daa3e218417). Receipt secondary23-online-activation.json confirms protected data unchanged, only own API restarted, Nginx unchanged. Today public /api/version and active service working directory independently confirm dba6601 and dual-static-password-v2. Do not repeat deployment or migration.
+- CI 49595531025 failed because .env.example was omitted; corrected run 49596754878 at 911945f2b66a142d9b43e2b8acd17ecd3b8a68e1 has SUCCESS for signed-apk AND upgrade-acceptance. Official artifact 16908800724; isolated acceptance artifact 16907732912. Do not rebuild or retrieve signer again.
+- Public stable APK is still code21 baseline SHA256 3039560beb9a68bc97c7f302963f296b88ed072a10b650e672579162e693d424, 20942925 bytes. No new public APK publication yet.
+- USB phone currently absent from ADB; owner asked to reconnect. Owner real dashboard acceptance remains valid; no credential reset, enrollment or new grant needed.
+
+## 2026-12-16T15:32Z - exact APK and infrastructure verification complete
+
+- Official APK downloaded once; SHA256 2fb82d67590e1332e443727475d139b24cea2d77ffed3c0a7a6b9d2a6d903cd2; 21172613 bytes, code23/name2.4.1, permanent certificate 4e04b6a20893d9ed7c2e0cf2ccca4cacd4e4c66ea1f6869dbcfc6104bc792847. Signature/package/non-debuggable/zipalign verified. CI log links exact hash to successful isolated 22-to-23 upgrade retaining UID, first-install time and private marker. Receipt official-secondary23-verification.json.
+- Final infrastructure comparison PASS: same server boot, no unexpected configuration or other-service changes, no new failures; Nginx unchanged. Only own approved API override differs from pre-cutover snapshot. Evidence secondary23-final-services-after.json.
+- Phone still absent from ADB after environment restart; no install attempted. Prepared guarded resumable upgrade_secondary_device_23.py. Owner has been asked to connect USB and authorize debugging. Public APK still21; do not claim23 published.
+- Remaining: physical update, fresh verified backup before guarded APK publication, versioned+stable public byte verification, final delivery update. Successful web deployment, SQL and official build must not be repeated.
