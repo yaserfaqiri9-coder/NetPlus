@@ -1,3 +1,4 @@
+import {pushRoutes} from './push.mjs';
 import { Readable } from 'node:stream';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
@@ -5,6 +6,7 @@ import { secureHeaders } from 'hono/secure-headers';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { open, mkdir, readFile, unlink } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import {pinRoutes,purchase,purchaseNames} from './purchase.mjs';
 import bcrypt from 'bcryptjs';
 import { managerPasskeys } from './passkeys.mjs';
 import { registerRequests, reviewRequests } from './registration.mjs';
@@ -74,7 +76,7 @@ export function createApp(db, config) {
     const u=(await client.query('SELECT id,email,phone,raw_app_meta_data FROM auth.users WHERE id=$1',[userId])).rows[0];
     return {access_token:access,refresh_token:refresh,expires_in:900,user:{id:u.id,email:u.email,phone:u.phone,app_metadata:u.raw_app_meta_data},aal,session_id:id,amr};
   }
-  app.get('/api/version', c => json(c,{version:'2.4.1',revision:/^[0-9a-f]{40}$/.test(config.revision??'')?config.revision:null}));
+  app.get('/api/version', c => json(c,{version:'2.5.8',revision:/^[0-9a-f]{40}$/.test(config.revision??'')?config.revision:null}));
   app.get('/api/manager-auth-policy', c=>json(c,{policy:config.managerSecondary?'dual-static-password-v2':config.managerCodes?'password-totp-v1':'legacy-mfa'}));
   app.get('/health', async c => {
     await db.pool.query('SELECT 1'); return json(c,{status:'ok',architecture:'postgresql-node-hono',write_authority:config.writeAuthority===true});
@@ -82,13 +84,13 @@ export function createApp(db, config) {
   app.post('/api/auth/password',async c => {
     const b=await body(c); assert(typeof b.login==='string' && b.login.length<=254 && typeof b.password==='string' && b.password.length<=128);
     const login=b.login.trim().toLowerCase();
-    assert(/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(login)||/^\+?937[0-9]{8}$/.test(login)||/^[a-z][a-z0-9_]{2,31}$/.test(login),400,'invalid_login');
+    assert(/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(login)||/^(?:\+?937[0-9]{8}|\+(?!93)[1-9][0-9]{7,14})$/.test(login)||/^[a-z][a-z0-9_]{2,31}$/.test(login),400,'invalid_login');
     authBudget('password:'+digest(login));
     return json(c,await db.transaction(null,async client => {
       const u=(await client.query(`SELECT u.id,u.encrypted_password,u.banned_until,p.is_active,u.raw_app_meta_data,
         (u.email_confirmed_at IS NOT NULL OR u.phone_confirmed_at IS NOT NULL) confirmed FROM auth.users u JOIN public.profiles p ON p.id=u.id
         WHERE CASE WHEN position('@' in $1)>0 THEN (p.role='admin' AND lower(u.email)=$1) WHEN $1 ~ '^[a-z][a-z0-9_]{2,31}$' THEN (p.role='admin' AND u.id='df3f392f-36e7-4fe7-bd4b-a92eb399e035' AND u.raw_app_meta_data->>'login_username'=$1) ELSE (u.phone_confirmed_at IS NOT NULL AND ltrim(u.phone,'+')=ltrim($1,'+')) END LIMIT 1 FOR SHARE OF u`,[login])).rows[0];
-      if(!u && /^\+?937[0-9]{8}$/.test(login)){
+      if(!u && /^(?:\+?937[0-9]{8}|\+(?!93)[1-9][0-9]{7,14})$/.test(login)){
         const request=(await client.query("SELECT password_hash,status,rejection_reason FROM jahannet_native.registrations WHERE phone=$1 ORDER BY created_at DESC LIMIT 1",['+'+login.replace(/^\+/, '')])).rows[0];
         if(request?.password_hash && await bcrypt.compare(b.password,request.password_hash)){
           if(request.status==='pending')return {registration_status:'pending'};
@@ -161,6 +163,63 @@ export function createApp(db, config) {
     const live=await db.transaction(claims,async client => (await client.query('SELECT public.arianagame_has_live_session() ok')).rows[0].ok);
     assert(live,401,'session_revoked'); c.set('claims',claims); await next();
   });
+  // Authenticated sessions only. No user-supplied path or static public URL.
+  app.get('/api/android/update',async c=>{
+    assert(config.androidUpgrade===true,404,'not_found');
+    const fd=await open(config.androidUpgradePath??'/opt/netplus/distribution/release33/JahanNet-2.5.8-v33-release.apk','r');
+    const st=await fd.stat();
+    c.header('Content-Type','application/vnd.android.package-archive');
+    c.header('Content-Disposition','attachment; filename="JahanNet-2.5.8-v33-release.apk"');
+    c.header('Content-Length',String(st.size));
+    if(c.req.method==='HEAD'){await fd.close();return c.body(null);}
+    return c.body(Readable.toWeb(fd.createReadStream()));
+  });
+  // A bounded, single-process wakeup. No order, phone or device token leaves this channel.
+  const signals=new Map();
+  const wake=owner=>{for(const notify of [...(signals.get(owner)||[])])notify(true);};
+  app.get('/api/order-events',c=>{
+    const owner=actor(c),listeners=signals.get(owner)||new Set();
+    assert(listeners.size<5&&signals.size<32,429,'busy');
+    let release;
+    const stream=new ReadableStream({
+      start(controller){
+        const signal=c.req.raw.signal;
+        const finish=changed=>{
+          if(!listeners.delete(finish))return;
+          if(!listeners.size)signals.delete(owner);
+          clearTimeout(timer);signal.removeEventListener('abort',abort);
+          if(changed!==null&&!signal.aborted){controller.enqueue(new TextEncoder().encode(JSON.stringify({changed})));controller.close();}
+        };
+        const abort=()=>finish(null);
+        const timer=setTimeout(()=>finish(false),9000);
+        release=abort;
+        signals.set(owner,listeners);listeners.add(finish);signal.addEventListener('abort',abort,{once:true});
+      },cancel(){release();}
+    });
+    c.header('Content-Type','application/json');return c.body(stream);
+  });
+  pushRoutes(app,db,{body,writes,config,authBudget});
+  pinRoutes(app,db,{body,writes,authBudget});
+  app.get('/api/ledger-summary',async c=>{
+    const {from,until}=c.req.query();
+    for(const date of [from,until])if(date!==undefined)
+      assert(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:[.]\d{1,9})?(?:Z|[+-]\d\d:\d\d)$/.test(date)&&Number.isFinite(Date.parse(date)),400,'invalid_date');
+    assert(!from||!until||Date.parse(from)<Date.parse(until),400,'invalid_range');
+    return json(c,await withUser(c,async q=>(await q.query(
+     `SELECT currency,count(*)::text AS count,
+      coalesce(sum(amount_minor) FILTER(WHERE direction='credit'),0)::text AS credit,
+      coalesce(sum(amount_minor) FILTER(WHERE direction='debit'),0)::text AS debit
+      FROM public.ledger_transactions WHERE user_id=$1 AND ($2::timestamptz IS NULL OR created_at >= $2)
+      AND ($3::timestamptz IS NULL OR created_at < $3) GROUP BY currency ORDER BY currency`,
+      [actor(c),from??null,until??null])).rows));
+  });
+  app.get('/api/receipts/:id',async c=>{
+    const id=c.req.param('id');assert(uuidPattern.test(id));
+    const value=await withUser(c,async q=>(await q.query('SELECT public.jahan_receipt_info($1) info',[id])).rows[0].info);
+    assert(value,404,'not_found');return json(c,value);
+  });
+  app.get('/api/recharges/summary',async c=>json(c,await withUser(c,async q=>(await q.query(
+    "SELECT currency,count(*)::text AS count,sum(price_minor)::text AS debit,info->>'unit' AS unit,sum((info->>'face')::numeric)::text AS face FROM public.orders o CROSS JOIN LATERAL public.jahan_receipt_info(o.id) info WHERE user_id=$1 AND service_type='mobile_recharge' AND status='completed' GROUP BY currency,info->>'unit' ORDER BY currency,unit",[actor(c)])).rows)));
   businessPages(app,db,{withUser,manager});
   catalogPages(app,db,{withUser});
   if(config.managerSecondary||config.managerSecondaryEnrollment) managerSecondaryRoutes(app,db,{body,writes,sessionResponse,allowPrimaryChange:config.managerSecondary===true});
@@ -270,7 +329,8 @@ export function createApp(db, config) {
       const searchColumns={profiles:['full_name','phone','email'],orders:['order_number','product_title','recipient_id'],ledger_transactions:['reference_id','description','amount_minor']};
       const term=params.get('q'); assert(Object.hasOwn(searchColumns,table) && term.length<=100,400,'unsupported_search');
       if(term.trim()) {
-        values.push('%'+term.trim().replace(/[\\%_]/g,x=>'\\'+x)+'%');
+        const digits=term.trim().replace(/[۰-۹٠-٩]/g,d=>String(d.charCodeAt(0)&15)).replace(/[\s()-]/g,'').replace(/^(?:[+]?93|0)(?=7[0-9]{8}$)/,'');
+        values.push('%'+(table==='profiles'&&/^7[0-9]{8}$/.test(digits)?digits:term.trim()).replace(/[\\%_]/g,x=>'\\'+x)+'%');
         filters.push('('+searchColumns[table].map(key=>db.column(table,key)+'::text ILIKE $'+values.length).join(' OR ')+')');
       }
     }
@@ -293,13 +353,26 @@ export function createApp(db, config) {
     });
     const limit=boundedInteger(params.get('limit')??undefined,500,250),offset=boundedInteger(params.get('offset')??undefined,100000,0);
     values.push(limit,offset);
-    const result=await withUser(c,client=>client.query(`SELECT * FROM public.${db.identifier(table)} ${filters.length?'WHERE '+filters.join(' AND '):''}
+    const result=await withUser(c,client=>client.query(`SELECT *${table==='orders'?',public.jahan_receipt_info(orders.id) AS receipt':''} FROM public.${db.identifier(table)} ${filters.length?'WHERE '+filters.join(' AND '):''}
       ORDER BY ${order.join(',')} LIMIT $${values.length-1} OFFSET $${values.length}`,values)); return json(c,result.rows);
   });
   app.post('/api/rpc/:name',async c => {
     const name=c.req.param('name'),payload=await body(c);
-    if(!['jahan_treasury_report','admin_dashboard_counts','admin_financial_summary','admin_report_ledger','admin_report_audit','admin_fulfillment_cost'].includes(name) && !(name==='jahan_order_execution' && payload.p_action==='read'))writes();
-    const out=await withUser(c,client=>db.rpc(client,name,payload)); return json(c,out);
+    if(!['afghan_recharge_rate','jahan_treasury_report','admin_sales_week','admin_dashboard_counts','admin_financial_summary','admin_report_ledger','admin_report_audit','admin_fulfillment_cost'].includes(name) && !(name==='jahan_order_execution' && payload.p_action==='read'))writes();
+    if(purchaseNames.has(name)){
+      writes();authBudget('purchase:'+actor(c),20);
+      return json(c,await purchase(db,c.get('claims'),name,payload));
+    }
+    const out=await withUser(c,client=>db.rpc(client,name,payload));
+    // No financial retry. Inactive devices reconcile through the persistent inbox.
+    if(signals.size&&['admin_update_order_status','jahan_completed_order_change','jahan_open_order_change','jahan_order_execution'].includes(name)&&payload.p_action!=='read'){
+      const id=payload.p_order_id??payload.p_order;
+      if(uuidPattern.test(id))try{
+        const row=await withUser(c,async q=>(await q.query('SELECT user_id FROM public.orders WHERE id=$1',[id])).rows[0]);
+        if(row)wake(row.user_id);
+      }catch{ /* next inbox refresh reconciles missed events */ }
+    }
+    return json(c,out);
   });
   app.post('/api/data/:table',async c => {
     writes(); const table=c.req.param('table'),b=await body(c); assert(db.catalog.has(table),403,'direct_write_forbidden');
@@ -324,11 +397,15 @@ export function createApp(db, config) {
   });
   app.post('/api/notifications/broadcast',async c => {
     writes(); const b=await body(c); assert(typeof b.title==='string'&&b.title.trim().length>=1&&b.title.length<=200&&typeof b.body==='string'&&b.body.length<=2000);
-    await withUser(c,async client=>{
-      await manager(client); const r=await client.query("SELECT id FROM public.profiles WHERE role='customer' AND is_active AND ($1::uuid IS NULL OR id=$1) LIMIT 501",[b.user_id||null]);
+    assert(b.user_id === null || (typeof b.user_id==='string' && uuidPattern.test(b.user_id)),400,'invalid_recipient');
+    const recipients=await withUser(c,async client=>{
+      await manager(client); const r=await client.query("SELECT id FROM public.profiles WHERE role='customer' AND is_active AND ($1::uuid IS NULL OR id=$1) LIMIT 501",[b.user_id??null]);
       assert(r.rowCount>0&&r.rowCount<=500,400,'invalid_recipient_count');
       await client.query("INSERT INTO public.notifications(user_id,title,body,type) SELECT unnest($1::uuid[]),$2,$3,'admin_broadcast'",[r.rows.map(x=>x.id),b.title,b.body]);
-    }); return json(c,{ok:true});
+      return r.rows.map(row=>row.id);
+    });
+    for(const id of recipients)wake(id);
+    return json(c,{ok:true});
   });
   app.post('/api/files/:bucket/*',async c=>{
     writes(); const bucket=c.req.param('bucket'),name=c.req.path.split(`/api/files/${bucket}/`)[1]; const relative=mediaPath(bucket,name);
@@ -361,6 +438,7 @@ export function createApp(db, config) {
     return c.body(await readFile(join(config.filesRoot,relative)));
   });
   app.onError((e,c)=>{
+    if(e instanceof ApiError&&e.status===426)return json(c,{code:e.code,message:'نسخهٔ تازهٔ جهان نت را از حساب کاربری در وب دریافت کنید. برنامهٔ قبلی را حذف نکنید.'},426);
     if(e instanceof ApiError){if(e.status===503)c.header('Retry-After','1');return json(c,{code:e.code,message:e.code},e.status);}
     if(e.code==='ENOENT')return json(c,{code:'not_found'},404);
     if(e.code==='EEXIST'||e.code==='23505')return json(c,{code:e.code==='23505'?'23505':'conflict'},409);

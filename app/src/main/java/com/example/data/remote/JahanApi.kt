@@ -69,7 +69,7 @@ class JahanResult(val data: String) {
 
 /** One bounded HTTP client; persisted credentials are encrypted by the Android Keystore. */
 @Serializable
-data class PendingPurchase(val product:String,val custom:Long?,val recipient:String,val notes:String,val key:String,val currency:String,val price:Long,val submitted:Boolean=true)
+data class PendingPurchase(val product:String,val custom:Long?,val recipient:String,val notes:String,val key:String,val currency:String,val price:Long,val submitted:Boolean=true,val finalCustomer:String?=null)
 
 object JahanApi {
     fun pendingPurchase(user:String):PendingPurchase? =
@@ -155,33 +155,45 @@ object JahanApi {
     suspend fun awaitInitialization() { initialization?.await() }
     suspend fun clearSession() = withContext(Dispatchers.IO) {
         awaitInitialization()
+        if(::context.isInitialized) com.example.OrderAlerts.clear(context)
         session = null; drafts = emptyMap(); storeSecret("session", null); sessionStatus.value++
     }
     private suspend fun save(result: JahanResult) = withContext(Dispatchers.IO) {
         val fresh = result.decodeAs<JahanSession>()
         val stored = fresh.copy(expiresAt = System.currentTimeMillis() + fresh.expiresIn * 1000L)
+        if (session != null && session?.sessionId != stored.sessionId) com.example.OrderAlerts.clear(context)
         storeSecret("session", json.encodeToString(JahanSession.serializer(), stored))
         if(session?.user?.id != stored.user.id) restoreDrafts(stored.user.id)
         session = stored; sessionStatus.value++
     }
-    private suspend fun validToken(): String = lock.withLock {
+    private suspend fun validToken(expired: String? = null): String = lock.withLock {
         val old = checkNotNull(session) { "Authentication required" }
-        if (old.expiresAt <= System.currentTimeMillis() + 30_000) {
+        if (old.accessToken == expired || old.expiresAt <= System.currentTimeMillis() + 60_000) {
             try { save(request(HttpMethod.Post, "/api/auth/refresh", buildJsonObject { put("refresh_token", old.refreshToken) }, false)) }
-            catch (e: JahanApiException) { if (e.statusCode in setOf(401, 403)) clearSession(); throw e }
+            catch (e: JahanApiException) { if (session === old && e.statusCode in setOf(401, 403)) clearSession(); throw e }
         }
         checkNotNull(session).accessToken
     }
     suspend fun request(method: HttpMethod, path: String, payload: JsonObject? = null, authenticated: Boolean = true): JahanResult = withContext(Dispatchers.IO) {
         require(path.startsWith("/api/") && !path.contains(".."))
         awaitInitialization()
+        val ownerSession = session?.sessionId
         val bearer = if (authenticated) validToken() else null
-        val response = http.request(JahanConfig.url.trimEnd('/') + path) {
+        if (authenticated) check(session?.sessionId == ownerSession)
+        suspend fun send(bearer: String?) = http.request(JahanConfig.url.trimEnd('/') + path) {
             this.method = method
             if (bearer != null) header(HttpHeaders.Authorization, "Bearer $bearer")
             if (payload != null) { contentType(ContentType.Application.Json); setBody(payload.toString()) }
         }
-        val text = response.bodyAsText()
+        var response = send(bearer)
+        var text = response.bodyAsText()
+        if (bearer != null && response.status.value == 401 && session?.sessionId == ownerSession &&
+            runCatching { json.parseToJsonElement(text).jsonObject["code"]?.jsonPrimitive?.content }.getOrNull() == "session_expired") {
+            val renewed = validToken(bearer)
+            check(session?.sessionId == ownerSession)
+            response = send(renewed)
+            text = response.bodyAsText()
+        }
         if (response.status.value !in 200..299) {
             val error = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull()
             throw JahanApiException(response.status.value, error?.get("code")?.jsonPrimitive?.content ?: "http_error",

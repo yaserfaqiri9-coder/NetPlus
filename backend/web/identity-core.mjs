@@ -1,4 +1,5 @@
-import {afghanPhone} from './core.mjs';
+import {accountPhone} from './account-country.mjs';
+import {ascii} from './core.mjs';
 
 export const evidenceLimit = 1536 * 1024;
 export const evidenceMimes = ['image/jpeg','image/png','image/webp'];
@@ -11,7 +12,14 @@ export function registrationPayload(data,intake,assets) {
  if(name.length<3||name.length>100||province.length>60)throw new Error('نام کامل و ولایت را بررسی کنید.');
  if(password!==confirmation||password.length<12||new TextEncoder().encode(password).length>72)throw new Error('رمز باید حداقل 12 نویسه و با تکرار آن یکسان باشد.');
  if(!intake?.id||!intake?.token||!assets.document?.id||!assets.selfie?.id)throw new Error('تصویر تذکره و سلفی را کامل کنید.');
- return {name,phone:afghanPhone(data.phone),province,password,confirmation,
+ const fields={};
+ if(data.pin!==undefined){
+  const pin=ascii(data.pin),document_number=ascii(data.document_number||'').replace(/[\s-]/g,'');
+  if(!/^[0-9]{4}$/.test(pin)||pin!==ascii(data.pin_confirmation||''))throw new Error('پین چهاررقمی و تکرار آن را بررسی کنید.');
+  if(!/^[0-9]{5,32}$/.test(document_number))throw new Error('شماره تذکره را بررسی کنید.');
+  Object.assign(fields,{pin,pin_confirmation:pin,document_number,currency:data.currency});
+ }
+ return {...fields,name,phone:accountPhone(data.phone,data.country),...(data.country?{country:data.country}:{}),province,password,confirmation,
   intake_id:intake.id,intake_token:intake.token,document_id:assets.document.id,selfie_id:assets.selfie.id};
 }
 /** Stable id ordering, no silently truncated catalog; caller supplies current-session guard. */

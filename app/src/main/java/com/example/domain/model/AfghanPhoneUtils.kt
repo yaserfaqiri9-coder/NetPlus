@@ -36,7 +36,7 @@ object AfghanPhoneUtils {
     }
 
     fun tryNormalizeToE164(rawInput: String): String? {
-        val ascii = toAsciiDigits(rawInput).trim()
+        val ascii = toAsciiDigits(rawInput).filterNot { it.isWhitespace() }
         val stripped = ascii.replace(Regex("[\\s\\-().]"), "")
         if (stripped.isEmpty()) return null
 
@@ -57,11 +57,13 @@ object AfghanPhoneUtils {
     fun operatorCode(input: String): String? {
         val digits = toAsciiDigits(input).filterNot { it.isWhitespace() || it in "-()." }
         val local = when {
+            digits.startsWith("93") -> "0" + digits.drop(2).removePrefix("0")
+            digits.startsWith("7") -> "0" + digits
             digits.startsWith("+93") -> "0" + digits.drop(3).removePrefix("0")
             digits.startsWith("0093") -> "0" + digits.drop(4).removePrefix("0")
             else -> digits
         }
-        if (local.length !in 4..10 || !local.all { it in '0'..'9' }) return null
+        if (local.length !in 3..10 || !local.all { it in '0'..'9' }) return null
         return when (local.take(4)) {
             "0711" -> "AWCC"
             "0728", "0729" -> "ROSHAN"

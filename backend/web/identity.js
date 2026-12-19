@@ -1,4 +1,4 @@
-import {afghanPhone} from './core.mjs';
+import {accountPhone} from './account-country.mjs';
 import {prepareImage} from './upload-image.mjs';
 import {evidenceLimit,evidenceMimes,registrationPayload,validateEvidenceFile} from './identity-core.mjs';
 
@@ -45,7 +45,7 @@ window.registrationIdentity={
  hasPending:()=>!!pending,
  submit:async(form,data)=>{
   if(!pending){
-   const normalizedPhone=afghanPhone(data.phone);
+   const normalizedPhone=accountPhone(data.phone,data.country);
    if(!selections.document||!selections.selfie)throw new Error('تصویر تذکره و عکس سلفی را انتخاب کنید.');
    // Validate all text before allocating an intake or uploading private bytes.
    registrationPayload(data,{id:'validation',token:'validation'},{document:{id:'validation'},selfie:{id:'validation'}});
@@ -72,7 +72,7 @@ window.registrationIdentity={
    await request('auth/register',pending);
    clearRegistration();form.reset();display('login');tell('درخواست همراه با تصویر تذکره و سلفی ثبت شد. پس از بررسی مدیر می‌توانید وارد شوید.');
   }catch(e){
-   if(e.status&&e.status>=400&&e.status<500&&![408,409,429].includes(e.status)){
+   if(e.code==='registration_already_exists'||e.status&&e.status>=400&&e.status<500&&![408,409,429].includes(e.status)){
     pending=null;element('registration-details').disabled=false;
     if([401,403,410].includes(e.status)){intake=null;assets={};}
     progress('درخواست ثبت نشد. مورد اعلام‌شده را اصلاح کنید و دوباره بفرستید.');
@@ -112,6 +112,9 @@ window.registrationEvidence=async(id,detail)=>{
    const img=document.createElement('img');img.src=url;img.alt=caption.textContent;await img.decode();
    if(disposed){URL.revokeObjectURL(url);return;}
    state.remove();figure.append(img);ready[kind]=true;
+   img.tabIndex=0;img.onclick=()=>figure.classList.toggle('evidence-zoom');
+   img.onkeydown=e=>{if(e.key==='Enter')img.click();};
+   if(detail.readOnly)return;
    const label=document.createElement('label'),check=document.createElement('input');check.type='checkbox';check.name=kind==='document'?'documentReviewed':'selfieReviewed';check.required=true;checks[kind]=check;label.className='check';
    label.append(check,document.createTextNode(kind==='document'?'تصویر تذکره را خواندم و بررسی کردم.':'چهره سلفی را با تصویر تذکره تطبیق دادم.'));figure.append(label);
   }catch(e){state.textContent=e.name==='AbortError'?'دریافت تصویر کامل نشد. درخواست را دوباره باز کنید.':'تصویر دریافت یا باز نشد. تأیید حساب تا بررسی هر دو تصویر بسته است.';}

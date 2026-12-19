@@ -13,7 +13,7 @@ import org.robolectric.annotation.Config
 class ExampleRobolectricTest {
 
   @Test
-  fun `launcher and app label use NetPlus`() {
+  fun `launcher and app label use Jahan Net`() {
     val context = ApplicationProvider.getApplicationContext<Context>()
     val appName = context.getString(R.string.app_name)
     assertEquals("جهان نت", appName)

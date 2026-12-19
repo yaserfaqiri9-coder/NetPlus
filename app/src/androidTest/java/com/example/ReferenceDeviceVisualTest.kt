@@ -67,31 +67,44 @@ class ReferenceDeviceVisualTest {
             hostView = LocalView.current
             ArianaTheme {
                 Scaffold(containerColor = ArianaColors.Background, bottomBar = {
-                    BottomNavigation(when(screen) { "orders" -> BottomNavTab.ORDERS; "transactions" -> BottomNavTab.TRANSACTIONS; "wallet" -> BottomNavTab.WALLET; else -> BottomNavTab.HOME }, { })
+                    val tab = listOf("home","services","orders","wallet","menu").indexOf(if(screen=="offline") "home" else screen)
+                    if (tab >= 0) LiveRail(tab) {}
+                    else if(screen.startsWith("admin-")) AdminBottomNavigation(when(screen) {
+                        "admin-dashboard" -> 0
+                        "admin-orders", "admin-order-detail" -> 1
+                        "admin-users", "admin-user-detail" -> 3
+                        "admin-catalog", "admin-settings" -> 4
+                        else -> 2
+                    }) {}
                 }) { padding ->
                     Box(Modifier.fillMaxSize().padding(bottom = padding.calculateBottomPadding()).consumeWindowInsets(PaddingValues(bottom = padding.calculateBottomPadding()))) {
                         when(screen) {
-                            "home" -> HomeDashboardScreen(state, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+                            "services" -> LiveCategories(state,{},{},{})
+                            "welcome" -> WelcomePage({},{},{},com.example.R.drawable.jahan_orbit,androidx.compose.ui.res.stringResource(com.example.R.string.app_name))
+                            "identity" -> ReferenceFrame { IdentityPage("","کاربر آزمایشی",{}, {}) }
+                            "about" -> SettingsAndSupportScreen(state,"about",{}, { _,_ -> },{ _,_ -> },{}, {})
+                            "language" -> SettingsAndSupportScreen(state,"language",{}, { _,_ -> },{ _,_ -> },{}, {})
+                            "home" -> LiveHome(state,user,{})
                             "countries" -> InternetPackagesScreen(state, {}, {})
-                            "direct" -> MobileRechargeScreen(state, {}, { _,_,_ -> })
+                            "direct" -> MobileRechargeScreen(state, {}, { _,_,_,_ -> })
                             "uc" -> GameDetailsScreen(if(disabled) state.copy(products = products.map { it.copy(isActive = false, catalogVisible = true) }) else state, pubg.id, {}, {}, {})
                             "orders" -> OrdersScreen(state, {})
-                            "wallet" -> WalletScreen(state, {}, {})
+                            "wallet" -> LiveWallet(state,user,{},{},{})
                             "deposit" -> AddBalanceRequestScreen(state, {}, { _,_,_,_,_,_,_ -> })
-                            "transactions" -> TransactionHistoryScreen(state, {})
+                            "transactions" -> ReferenceFrame { HistoryPage(state,{}, {}) }
                             "products" -> GamesListScreen(state,"games",{}, {})
                             "search" -> SearchScreen(state,{}, {}, {}, {}, {})
-                            "profile" -> ProfileScreen(state,{}, {}, {}, {}, {})
+                            "profile" -> ProfileScreen(state,{}, {}, {}, {}, {}, onBack = {})
                             "notifications" -> NotificationsScreen(state,{}, {}, {})
                             "checkout" -> CheckoutScreen(state,products[0].id,null,null,{}, { _,_,_,_,_ -> confirmations++ })
                             "dialog" -> ConfirmationDialog("تأیید سفارش","جزئیات سفارش آزمایشی",onConfirm = {},onDismiss = {})
                             "error" -> ErrorState("ارتباط برقرار نشد.")
                             "loading" -> LoadingState()
-                            "offline" -> HomeDashboardScreen(state.copy(isOnline = false), {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+                            "offline" -> LiveHome(state.copy(isOnline = false),user,{})
                             "login" -> LoginScreen(backendMode = state.backendMode, isOnline = true, isLoading = false,
                                 errorMessage = null, infoMessage = null, onLogin = { _,_ -> }, onQuickDemoLogin = {},
-                                onRecoverAccount = {}, onNavigateToRegister = {}, onClearMessages = {})
-                            "register" -> RegisterScreen(isLoading = false, errorMessage = null, onRegister = { _,_,_,_ -> }, onBack = {})
+                                onRecoverAccount = {}, onNavigateToRegister = {}, onClearMessages = {}, onBack = {})
+                            "register" -> CustomerApplication {}
                             "currency" -> CurrencySelectionScreen(user,false,null,{})
                             "settings" -> SettingsAndSupportScreen(state,"account",{}, { _,_ -> },{ _,_ -> },{}, {})
                             "support" -> SettingsAndSupportScreen(state,"support",{}, { _,_ -> },{ _,_ -> },{}, {})
@@ -108,7 +121,7 @@ class ReferenceDeviceVisualTest {
                             "admin-reports" -> AdminReportsScreen(admin,{})
                             "admin-settings" -> AdminBroadcastAndSettingsScreen(admin,{}, { _,_ -> },{})
                             "admin-payments" -> AdminPaymentMethodsScreen(admin,{})
-                            "menu" -> ReferenceMenuScreen({}, {})
+                            "menu" -> LiveMenu({}, {}, {})
                             "finance" -> ReferenceFinanceScreen(state,{}, {})
                         }
                     }
@@ -127,15 +140,15 @@ class ReferenceDeviceVisualTest {
             println("Captured $name ${bitmap.width}x${bitmap.height}")
         }
         val requested = InstrumentationRegistry.getArguments().getString("visual.only").orEmpty().split(",").filter { it.isNotBlank() }
-        listOf("home","countries","direct","uc","orders","wallet","deposit","transactions","products","search","profile","notifications","checkout","dialog","error","loading","offline","menu","finance",
+        listOf("home","services","welcome","identity","about","language","countries","direct","uc","orders","wallet","deposit","transactions","products","search","profile","notifications","checkout","dialog","error","loading","offline","menu","finance",
             "login","register","currency","settings","support","security","order-details","order-confirmation","admin-dashboard","admin-users","admin-user-detail","admin-orders","admin-order-detail","admin-deposits","admin-catalog","admin-reports","admin-settings","admin-payments").filter { requested.isEmpty() || it in requested }.forEach {
             compose.runOnIdle { screen = it }
             capture(it)
             if(it == "countries") {
-                compose.onNodeWithTag("country_0").performClick()
+                compose.onNodeWithTag("internet_show_packages").performClick()
                 capture("packages")
                 compose.onNodeWithTag("back_button").performClick()
-                compose.onNodeWithTag("country_0").assertExists()
+                compose.onNodeWithTag("internet_show_packages").assertExists()
             }
             if(it == "checkout") {
                 compose.onNodeWithTag("checkout_recipient_input").performTextInput("123")

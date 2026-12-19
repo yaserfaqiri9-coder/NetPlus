@@ -5,6 +5,8 @@ import com.example.data.local.*
 import com.example.data.remote.*
 import com.example.domain.model.*
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.*
 import java.util.UUID
 
@@ -212,7 +214,7 @@ class ArianaRepository(
                 } else if (cleanId.matches(Regex("[A-Za-z][A-Za-z0-9_]{2,31}"))) {
                     remote.signInWithEmail(cleanId.lowercase(java.util.Locale.ROOT), password)
                 } else {
-                    val e164Phone = AfghanPhoneUtils.normalizeToE164(cleanId)
+                    val e164Phone = requireNotNull(com.example.domain.model.accountMobile(cleanId)) { "شماره را با پیش‌شماره کشور وارد کنید." }
                     remote.signInWithPhone(e164Phone, password)
                 }
             } catch (e: Throwable) {
@@ -294,7 +296,7 @@ class ArianaRepository(
                 id = UUID.randomUUID().toString(),
                 userId = uid,
                 title = "حساب شما ایجاد شد",
-                body = "به NetPlus خوش آمدید! برای شروع، موجودی حساب خود را شارژ کنید.",
+                body = "به جهان نت خوش آمدید! برای شروع، موجودی حساب خود را شارژ کنید.",
                 type = "welcome",
                 isRead = false,
                 createdAtEpochMs = now
@@ -472,7 +474,7 @@ class ArianaRepository(
         idempotencyKey: String,
         expectedCurrency: Currency,
         expectedPriceMinor: Long,
-        customAmountMinor: Long? = null
+        customAmountMinor: Long? = null, purchasePin:String="", finalCustomer:String?=null
     ): Result<Order> = runCatching {
         requireOnlineForFinancialAction()
         require(expectedPriceMinor > 0) { "قیمت معتبر نیست. سفارش به سرور ارسال نشد." }
@@ -480,7 +482,8 @@ class ArianaRepository(
         require(cleanRecipient.length >= 4) { "شناسه بازیکن یا شماره موبایل معتبر وارد کنید." }
 
         if (remote.isReady) {
-            com.example.data.remote.JahanApi.rememberPurchase(userId,com.example.data.remote.PendingPurchase(productId,customAmountMinor,cleanRecipient,notes.trim(),idempotencyKey,expectedCurrency.code,expectedPriceMinor))
+            val retrying=com.example.data.remote.JahanApi.pendingPurchase(userId)?.submitted==true
+            com.example.data.remote.JahanApi.rememberPurchase(userId,com.example.data.remote.PendingPurchase(productId,customAmountMinor,cleanRecipient,notes.trim(),idempotencyKey,expectedCurrency.code,expectedPriceMinor,finalCustomer=finalCustomer))
             val dto = try {
                 remote.placeOrderRpc(
                     PlaceOrderRpcParams(
@@ -491,11 +494,18 @@ class ArianaRepository(
                         expectedCurrency = expectedCurrency.code,
                         expectedPriceMinor = expectedPriceMinor,
                         customAmountMinor = customAmountMinor
-                    )
+                    ),purchasePin,finalCustomer
                 )
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
+                if (!retrying && e is com.example.data.remote.JahanApiException && e.code in setOf("pin_incorrect","pin_required","pin_setup_required","pin_blocked","purchase_upgrade_required"))
+                    com.example.data.remote.JahanApi.finishPurchase(userId,idempotencyKey)
+                if (e is com.example.data.remote.JahanApiException) when(e.code) {
+                    "pin_incorrect","pin_required","pin_setup_required" -> error("پین خرید معتبر نیست. دوباره وارد کنید یا پین را بازیابی کنید.")
+                    "pin_blocked" -> error("تلاش‌های ناموفق زیاد است. پس از 15 دقیقه دوباره تلاش کنید.")
+                    "purchase_upgrade_required" -> error("برای خرید نسخهٔ تازه را نصب کنید.")
+                }
                 val conflict = (e as? com.example.data.remote.JahanApiException)
                     ?.takeIf { it.code == "PT409" }?.message.orEmpty()
                 if(e is com.example.data.remote.JahanApiException && e.statusCode in listOf(400,409) && !conflict.contains("ORDER_RETRY_MISMATCH"))
@@ -518,7 +528,7 @@ class ArianaRepository(
                 dto.id, dto.orderNumber, dto.userId, dto.productId, dto.productTitle, dto.packageLabel,
                 dto.serviceType, dto.recipientId, dto.notes, dto.currency, dto.priceMinor, dto.status,
                 dto.rejectionReason, dto.idempotencyKey, dto.imageKey,
-                dto.createdAt.serverEpochMs(), dto.updatedAt.serverEpochMs()
+                dto.createdAt.serverEpochMs(), dto.updatedAt.serverEpochMs(), dto.receipt?.toString()
             )
             // A successful RPC is authoritative even when the subsequent refresh fails.
             dao.upsertOrders(listOf(confirmed))
@@ -534,7 +544,9 @@ class ArianaRepository(
             recipientId = cleanRecipient,
             notes = notes,
             idempotencyKey = idempotencyKey,
-            customAmountMinor = customAmountMinor
+            customAmountMinor = customAmountMinor,
+            expectedCurrency = expectedCurrency,
+            expectedPriceMinor = expectedPriceMinor
         )
         prefs.setLastSync(System.currentTimeMillis())
         orderEntity.toDomain()
@@ -789,10 +801,21 @@ class ArianaRepository(
         if (remote.isReady) {
             try {
                 remote.adminReviewDepositRpc(AdminReviewDepositRpcParams(depositId, approve, adminNote))
-                syncAdminDatasets()
-            } catch (e: Throwable) {
-                throw IllegalStateException(AuthErrorTranslator.toDariMessage(e, "بررسی درخواست شارژ انجام نشد."))
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) {
+                val reason = when ((e as? com.example.data.remote.JahanApiException)?.message) {
+                    "DEPOSIT_DUPLICATE_CREDIT" -> "این مرجع برای همین مقصد قبلاً منظور شده است. سند بانکی را تطبیق دهید. پرداخت جداگانه به مرجع واقعی و یکتای خودش نیاز دارد."
+                    "documented opening required" -> "برای این ارز ابتدا ماندهٔ افتتاحیهٔ مستند خزانه را بررسی کنید."
+                    "insufficient treasury balance" -> "موجودی خزانه برای این شارژ کافی نیست. اعتبار جدیدی ثبت نشد."
+                    "DEPOSIT_ALREADY_REVIEWED" -> "این درخواست قبلاً بررسی شده است. فهرست را تازه کنید."
+                    "DEPOSIT_CURRENCY_CHANGED" -> "ارز درخواست با ارز کیف پول یکسان نیست."
+                    else -> AuthErrorTranslator.toDariMessage(e, "بررسی درخواست شارژ انجام نشد.")
+                }
+                throw IllegalStateException(reason,e)
             }
+            try { syncAdminDatasets() }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { throw IllegalStateException("نتیجه ثبت شد. فهرست را دوباره بارگیری کنید.",e) }
             return@runCatching
         }
         dao.adminReviewDepositRequest(adminId, depositId, approve, adminNote)
@@ -909,7 +932,7 @@ class ArianaRepository(
         if (remote.isReady) {
             commerceWrite("ذخیره در سرور انجام نشد.") { remote.saveCatalogGame(SupabaseGameDto(
                     id, game.categoryId, game.name, game.subtitle, game.description, game.imageKey,
-                    game.badgeText, game.serviceType.dbValue, game.requiresPlayerId, game.isPopular, game.isActive
+                    game.badgeText, game.serviceType.dbValue, game.requiresPlayerId, game.isPopular, game.isActive, game.homeOrder, game.marketKind, game.countryName, game.dialPrefix, game.nationalLength, game.deliveryVerified
             )) }
             syncCatalogFromSupabase()
             return@runCatching
@@ -926,6 +949,12 @@ class ArianaRepository(
                 serviceType = game.serviceType.dbValue,
                 requiresPlayerId = game.requiresPlayerId,
                 isPopular = game.isPopular,
+                homeOrder = game.homeOrder,
+                marketKind = game.marketKind,
+                countryName = game.countryName,
+                dialPrefix = game.dialPrefix,
+                nationalLength = game.nationalLength,
+                deliveryVerified = game.deliveryVerified,
                 isActive = game.isActive
             )
         )
@@ -938,7 +967,7 @@ class ArianaRepository(
         val id = provider.id.ifBlank { "prov_${UUID.randomUUID()}" }
         if (remote.isReady) {
             commerceWrite("ذخیره در سرور انجام نشد.") { remote.saveCatalogProvider(SupabaseProviderDto(
-                    id, provider.code, provider.name, provider.persianName, provider.brandColorHex, provider.isActive
+                    id, provider.code, provider.name, provider.persianName, provider.brandColorHex, provider.isActive, provider.logoKey
             )) }
             syncCatalogFromSupabase()
             return@runCatching
@@ -950,6 +979,7 @@ class ArianaRepository(
                 name = provider.name,
                 persianName = provider.persianName,
                 brandColorHex = provider.brandColorHex,
+                logoKey = provider.logoKey,
                 isActive = provider.isActive
             )
         )
@@ -1180,7 +1210,8 @@ class ArianaRepository(
             throw e
         } catch (e: Exception) {
             val statusCode = (e as? com.example.data.remote.JahanApiException)?.statusCode
-            if (allowCachedOnError && statusCode != 401 && statusCode != 403) {
+            if (statusCode != 401 && statusCode != 403) {
+                if (!allowCachedOnError) throw e
                 return dao.getUserById(uid)?.toDomain()
             }
             null
@@ -1228,9 +1259,13 @@ class ArianaRepository(
         ) {
             prefs.updateVerifiedHostedCurrencyState(uid, completion = true)
         }
-        syncUserLedger(uid)
-        syncUserDeposits(uid)
-        syncNotifications(uid)
+        coroutineScope {
+            val ledger = async { syncUserLedger(uid) }
+            val deposits = async { syncUserDeposits(uid) }
+            syncNotifications(uid)
+            ledger.await()
+            deposits.await()
+        }
         if (includeAdmin && UserRole.fromDb(dto.role) == UserRole.ADMIN && dto.isActive && AccountAssistanceOperator(uid).hasVerifiedSession()) {
             syncAdminDatasets()
         }
@@ -1239,33 +1274,39 @@ class ArianaRepository(
 
     private suspend fun syncCatalogFromSupabase() {
         runCatching {
+            coroutineScope {
+            val bannersFetch = async { remote.fetchBanners() }
+            val gamesFetch = async { remote.fetchGames() }
+            val providersFetch = async { remote.fetchProviders() }
+            val productsFetch = async { remote.fetchProducts() }
+            val settingsFetch = async { remote.fetchAppSettings() }
             val cats = remote.fetchCategories().map {
                 CategoryEntity(it.id, it.slug, it.title, it.type, it.sortOrder, it.isActive)
             }
 
-            val bans = remote.fetchBanners().map {
+            val bans = bannersFetch.await().map {
                 BannerEntity(it.id, it.title, it.subtitle, it.badge, it.imageKey, it.targetGameId, it.sortOrder, it.isActive)
             }
 
-            val games = remote.fetchGames().map {
-                GameServiceEntity(it.id, it.categoryId, it.name, it.subtitle, it.description, it.imageKey, it.badgeText, it.serviceType, it.requiresPlayerId, it.isPopular, it.isActive)
+            val games = gamesFetch.await().map {
+                GameServiceEntity(it.id, it.categoryId, it.name, it.subtitle, it.description, it.imageKey, it.badgeText, it.serviceType, it.requiresPlayerId, it.isPopular, it.isActive, it.homeOrder, it.marketKind, it.countryName, it.dialPrefix, it.nationalLength, it.deliveryVerified)
             }
 
-            val provs = remote.fetchProviders().map {
-                TelecomProviderEntity(it.id, it.code, it.name, it.persianName, it.brandColorHex, it.isActive)
+            val provs = providersFetch.await().map {
+                TelecomProviderEntity(it.id, it.code, it.name, it.persianName, it.brandColorHex, it.isActive, it.logoKey)
             }
 
-            val prods = remote.fetchProducts().map {
+            val prods = productsFetch.await().map {
                 ProductPackageEntity(it.id, it.gameId, it.providerId, it.title, it.subtitle, it.tabGroup, it.amountLabel, it.validityLabel, it.description, it.priceAfn, it.priceUsdMinor, it.priceToman, it.isActive, it.sortOrder, it.catalogVisible, it.imageKey)
             }
 
-            val settings = remote.fetchAppSettings()
+            val settings = settingsFetch.await()
             dao.cacheCatalogWindow(cats, bans, games, provs, prods)
             if (settings != null) dao.upsertSettings(settings.toCacheEntity())
             prefs.setLastSync(System.currentTimeMillis())
+            }
         }
     }
-
 
     suspend fun refreshForegroundData(includeCatalog: Boolean): Int {
         if (!remote.isReady || !isOnline.first()) return 0
@@ -1327,7 +1368,8 @@ class ArianaRepository(
                     idempotencyKey = o.idempotencyKey,
                     imageKey = o.imageKey,
                     createdAtEpochMs = o.createdAt.serverEpochMs(),
-                    updatedAtEpochMs = o.updatedAt.serverEpochMs()
+                    updatedAtEpochMs = o.updatedAt.serverEpochMs(),
+                    receiptInfo = o.receipt?.toString()
                 )
             }
             if (orders.isNotEmpty()) dao.upsertOrders(orders)

@@ -52,9 +52,10 @@ class NetPlusCatalogPreviewTest {
         assertFalse(live.copy(providerId = "telecom").isAvailableForPurchase(Currency.AFN, internet, emptySet()))
         assertTrue(live.copy(providerId = "telecom").isAvailableForPurchase(Currency.AFN, internet, setOf("telecom")))
     }
-    @Test fun allocatedNetworkOnlyAfterFourLocalDigits() {
+    @Test fun allocatedNetworkAtFirstUnambiguousPrefix() {
         val lookup = com.example.domain.model.AfghanPhoneUtils::operatorCode
-        assertEquals(null,lookup("۰۷۰"))
+        assertEquals("AWCC",lookup("۰۷۰"))
+        assertEquals(null,lookup("۰۷۲"))
         assertEquals("AWCC",lookup("۰۷۰۱"))
         assertEquals("ROSHAN",lookup("+93728"))
         assertEquals("ATOMA",lookup("۰۰۹۳۷۶۶"))

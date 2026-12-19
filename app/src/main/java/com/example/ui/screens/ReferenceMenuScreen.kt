@@ -42,15 +42,8 @@ fun ReferenceMenuScreen(onBack: () -> Unit, onSelect: (String) -> Unit, showAdmi
 }
 
 @Composable
-fun ReferenceFinanceScreen(state: ArianaAppUiState, onBack: () -> Unit, onTransactions: () -> Unit) {
-    val user = (state.authState as? AuthUiState.Authenticated)?.user
-    val currency = state.wallet?.currency ?: user?.currency ?: Currency.AFN
-    Column(Modifier.fillMaxSize().background(ArianaColors.Background).statusBarsPadding()) {
-        AppHeader(title = "گزارش مالی", showBack = true, onBack = onBack)
-        Box(Modifier.padding(16.dp)) { ReferencePanel {
-            Text("موجودی کیف پول",style = ArianaTypography.BodyMedium)
-            Text(state.wallet?.let { formatCurrencyAmount(it.balanceMinor,currency) } ?: "—",style = ArianaTypography.ScreenTitle.copy(fontSize = 28.sp),modifier = Modifier.padding(vertical = 14.dp))
-            PrimaryButton("مشاهده تراکنش‌ها",onTransactions)
-        } }
-    }
+fun ReferenceFinanceScreen(state: ArianaAppUiState, onBack: () -> Unit, onTransactions: () -> Unit,
+    onCharge: () -> Unit = onTransactions) {
+    val user = (state.authState as? AuthUiState.Authenticated)?.user ?: return
+    CustomerFinanceReport(state, user.id, onBack, onCharge, onTransactions)
 }

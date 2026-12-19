@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import com.example.ui.components.LocalReferenceMenu
 import com.example.ui.components.ReferenceDialog
-import com.example.ui.components.AppHeader
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.Composable
@@ -30,11 +29,10 @@ import com.example.data.remote.AccountAssistanceOperator
 import com.example.data.remote.JahanConfig
 import com.example.data.repository.BackendMode
 import com.example.domain.model.CategoryType
+import com.example.domain.model.Currency
 import com.example.domain.model.UserRole
 import com.example.ui.ArianaViewModel
 import com.example.ui.AuthUiState
-import com.example.ui.components.BottomNavTab
-import com.example.ui.components.BottomNavigation
 import com.example.ui.screens.*
 import com.example.ui.theme.ArianaColors
 import kotlinx.serialization.Serializable
@@ -47,6 +45,8 @@ import kotlinx.serialization.Serializable
 @Serializable data object RouteLogin
 @Serializable data object RouteRegister
 
+@Serializable data object RouteDomesticRecharge
+@Serializable data object RouteActions
 @Serializable data object RouteHome
 @Serializable data object RouteServices
 @Serializable data object RouteWallet
@@ -58,7 +58,8 @@ import kotlinx.serialization.Serializable
 @Serializable data class RouteCheckout(
     val productId: String,
     val customAmountMinor: Long? = null,
-    val initialRecipient: String? = null
+    val initialRecipient: String? = null,
+    val networkCode: String? = null
 )
 @Serializable data class RouteOrderConfirmation(val orderId: String)
 @Serializable data class RouteOrderDetails(val orderId: String)
@@ -70,20 +71,26 @@ import kotlinx.serialization.Serializable
 @Serializable data object RouteSearch
 @Serializable data object RouteMenu
 @Serializable data object RouteFinance
-@Serializable data object RouteNetwork
 @Serializable data object RouteNotifications
 @Serializable data class RouteSettingsSupport(val section: String = "account")
 
 // --- Admin Routes ---
 @Serializable data object RouteAdminDashboard
 @Serializable data object RouteAdminUsers
-@Serializable data class RouteAdminUserDetail(val userId: String)
+@Serializable data object RouteAdminFinance
+@Serializable data object RouteAdminMore
+@Serializable data class RouteAdminTreasury(val currency: String)
+@Serializable data object RouteAdminServices
+@Serializable data object RouteAdminCredit
+@Serializable data object RouteAdminRegistrations
+@Serializable data object RouteAdminNotifications
+@Serializable data class RouteAdminUserDetail(val userId: String, val startCredit: Boolean = false)
 @Serializable data object RouteAdminDeposits
 @Serializable data class RouteAdminOrders(val initialFilter: String = "ALL")
 @Serializable data class RouteAdminOrderDetail(val orderId: String)
-@Serializable data object RouteAdminCatalog
-@Serializable data object RouteAdminReports
-@Serializable data object RouteAdminBroadcastSettings
+@Serializable data class RouteAdminCatalog(val tab: Int = 0)
+@Serializable data class RouteAdminReports(val tab: Int = 0)
+@Serializable data class RouteAdminBroadcastSettings(val section: String = "settings")
 @Serializable data object RouteHawala
 @Serializable data object RouteAdminHawala
 @Serializable data object RouteAdminPaymentMethods
@@ -108,12 +115,13 @@ fun ArianaAppRoot(viewModel: ArianaViewModel) {
                 composable<RouteWelcome> {
                     Box(Modifier.safeDrawingPadding()) {
                         WelcomePage({ authNavController.navigate(RouteLogin) }, { authNavController.navigate(RouteRegister) },
-                            { authNavController.navigate(RouteGuestStore) }, com.example.R.drawable.jahan_orbit, "جهان نت")
+                            { authNavController.navigate(RouteGuestStore) }, com.example.R.drawable.jahan_orbit, androidx.compose.ui.res.stringResource(com.example.R.string.app_name))
                     }
                 }
                 composable<RouteGuestStore> { GuestStore(back={authNavController.popBackStack()}) { id -> pendingProduct=id; authNavController.navigate(RouteLogin) } }
                 composable<RouteLogin> {
                     LoginScreen(
+                        onBack = { viewModel.clearFeedback(); authNavController.popBackStack() },
                         backendMode = state.backendMode,
                         privateManagerOnboarding = false,
                         isOnline = state.isOnline,
@@ -177,6 +185,43 @@ private fun AuthenticatedNavShell(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val navController = rememberNavController()
+    val alert by com.example.OrderAlerts.destination.collectAsState()
+    val alertContext=androidx.compose.ui.platform.LocalContext.current
+    val askPrefs=remember { alertContext.getSharedPreferences("alert_permission",android.content.Context.MODE_PRIVATE) }
+    var explain by remember { mutableStateOf(false) }
+    var grantEpoch by remember { mutableIntStateOf(0) }
+    val permission=androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()){ grantEpoch++ }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { grantEpoch++ }
+    LaunchedEffect(currentUser.id,state.localPrefs.notificationsEnabled,grantEpoch){
+        if(currentUser.role==UserRole.CUSTOMER){
+            com.example.OrderAlerts.channel(alertContext)
+            if(state.localPrefs.notificationsEnabled && android.os.Build.VERSION.SDK_INT>=33 &&
+                !com.example.OrderAlerts.allowed(alertContext) && !askPrefs.getBoolean("asked",false)) explain=true
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { com.example.OrderAlerts.configure(alertContext,state.localPrefs.notificationsEnabled) }
+            }
+        }
+    }
+    if (explain) {
+        fun close() { explain=false;askPrefs.edit().putBoolean("asked",true).apply() }
+        AlertDialog(onDismissRequest={close()},title={Text("اعلان‌های جهان نت")},
+            text={Text("برای شنیدن صدای پیام‌ها و تغییر وضعیت سفارش‌ها، اجازهٔ اعلان را فعال کنید. جزئیات حساب روی صفحهٔ قفل نمایش داده نمی‌شود.")},
+            confirmButton={ TextButton(onClick={close();if(android.os.Build.VERSION.SDK_INT>=33)permission.launch(android.Manifest.permission.POST_NOTIFICATIONS)}) { Text("ادامه") } },
+            dismissButton={ TextButton(onClick={close()}) { Text("فعلاً نه") } })
+    }
+    LaunchedEffect(alert,currentUser.id){
+        val request=alert?:return@LaunchedEffect
+        if(request.first==currentUser.id){
+            val owned=request.second.isNotEmpty() && runCatching{
+                com.example.data.remote.JahanApi.select("orders",mapOf("id" to request.second,"user_id" to currentUser.id),order="id.asc",limit=1)
+                    .decodeList<com.example.data.remote.SupabaseOrderDto>().singleOrNull()?.userId==currentUser.id
+            }.getOrDefault(false)
+            if(owned)navController.navigate(RouteOrderDetails(request.second)){launchSingleTop=true}
+            else navController.navigate(RouteNotifications){launchSingleTop=true}
+        }
+        com.example.OrderAlerts.destination.value=null
+    }
     LaunchedEffect(currentUser.id,pendingProduct){
         val draft=com.example.data.remote.JahanApi.pendingPurchase(currentUser.id)
         if(draft!=null) {navController.navigate(RouteCheckout(draft.product,draft.custom,draft.recipient)){launchSingleTop=true}; if(pendingProduct!=null) consumed()}
@@ -193,52 +238,70 @@ private fun AuthenticatedNavShell(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val destination = backStackEntry?.destination
 
-    fun switchBottomTab(tab: BottomNavTab) {
-        val targetRoute: Any = when (tab) {
-            BottomNavTab.HOME -> RouteHome
-            BottomNavTab.SERVICES -> RouteServices
-            BottomNavTab.WALLET -> RouteAddBalance
-            BottomNavTab.TRANSACTIONS -> RouteTransactions
-            BottomNavTab.NETWORK -> RouteNetwork
-            BottomNavTab.ORDERS -> RouteOrders
-            BottomNavTab.PROFILE -> RouteProfile
-        }
-        navController.navigate(targetRoute) {
-            popUpTo(navController.graph.findStartDestination().id) {
-                saveState = true
-            }
+    val customerTabs = remember { listOf<Any>(RouteHome, RouteActions, RouteMenu, RouteOrders, RouteServices) }
+    var menuOpen by remember(currentUser.id) { mutableStateOf(false) }
+    val customerMessages = remember(currentUser.id) { SnackbarHostState() }
+    val messageScope = rememberCoroutineScope()
+    fun openCustomer(route: Any) {
+        if (currentUser.role != UserRole.CUSTOMER) return
+        if (route == RouteMenu) { menuOpen = true; return }
+        viewModel.clearFeedback()
+        navController.navigate(route) {
             launchSingleTop = true
-            restoreState = true
+            if (route in customerTabs) {
+                // Do not restore a nested checkout or operation when reselecting a tab.
+                popUpTo<RouteHome> {
+                    saveState = destination?.hasRoute<RouteActions>() == true ||
+                        destination?.hasRoute<RouteOrders>() == true || destination?.hasRoute<RouteServices>() == true
+                }
+                restoreState = route != RouteHome
+            }
+        }
+    }
+
+    if (currentUser.role == UserRole.CUSTOMER && currentUser.isActive) {
+        com.example.ui.screens.CustomerDecisionAlert(currentUser.id, state.notifications,
+            state.localPrefs.notificationsEnabled) {
+            if (destination?.hasRoute<RouteNotifications>() != true) openCustomer(RouteNotifications)
         }
     }
 
     CompositionLocalProvider(com.example.ui.components.LocalBusinessPages provides viewModel.businessPages.takeIf { state.backendMode==com.example.data.repository.BackendMode.LiveSupabase },
-        LocalReferenceMenu provides { if(currentUser.role==UserRole.ADMIN) navController.navigate(RouteAdminDashboard){launchSingleTop=true} else navController.navigate(RouteMenu) },
-        LocalCustomerHome provides { switchBottomTab(BottomNavTab.HOME) }) {
+        LocalReferenceMenu provides { if(currentUser.role==UserRole.ADMIN) navController.navigate(RouteAdminDashboard){launchSingleTop=true} else menuOpen = true },
+        LocalCustomerBack provides { navController.popBackStack() },
+        LocalCustomerHome provides { openCustomer(RouteHome) }) {
+    Box(Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = ArianaColors.Background,
+        snackbarHost = { if (currentUser.role == UserRole.CUSTOMER) SnackbarHost(customerMessages) },
         bottomBar = {
             if(currentUser.role!=UserRole.ADMIN) {
                 val tab = when {
                     destination?.hasRoute<RouteHome>() == true -> 0
-                    destination?.hasRoute<RouteServices>() == true -> 1
-                    destination?.hasRoute<RouteOrders>() == true -> 2
-                    destination?.hasRoute<RouteWallet>() == true -> 3
-                    destination?.hasRoute<RouteMenu>() == true -> 4
-                    else -> null
+                    destination?.hasRoute<RouteActions>() == true -> 1
+                    destination?.hasRoute<RouteOrders>() == true -> 3
+                    destination?.hasRoute<RouteServices>() == true -> 4
+                    else -> -1
                 }
-                if(tab != null) { LiveRail(tab) { index ->
-                    val route: Any = listOf(RouteHome, RouteServices, RouteOrders, RouteWallet, RouteMenu)[index]
-                    navController.navigate(route) { launchSingleTop = true; popUpTo<RouteHome>() }
-                } }
+                LiveRail(tab) { index ->
+                    if (index == 2) menuOpen = true else if (index != tab) openCustomer(customerTabs[index])
+                }
             }
             if(currentUser.role == UserRole.ADMIN){
-                NavigationBar(containerColor=com.example.ui.theme.ArianaColors.Surface) {
-                    listOf("خانه" to RouteAdminDashboard, "سفارش‌ها" to RouteAdminOrders(),"پرداخت‌ها" to RouteAdminDeposits,"مشتریان" to RouteAdminUsers,"بیشتر" to RouteAdminBroadcastSettings).forEachIndexed { index,(label,route) ->
-                        NavigationBarItem(selected=destination?.route?.substringBefore("/")?.substringAfterLast(".")==route::class.simpleName,onClick={navController.navigate(route as Any){launchSingleTop=true;popUpTo<RouteAdminDashboard>()}},icon={Icon(listOf(Icons.Outlined.Home,Icons.Outlined.ReceiptLong,Icons.Outlined.AccountBalanceWallet,Icons.Outlined.People,Icons.Outlined.Settings)[index],null)},label={Text(label,maxLines=1)})
-                    }
+                val selected = when {
+                    destination?.hasRoute<RouteAdminOrders>() == true || destination?.hasRoute<RouteAdminOrderDetail>() == true -> 1
+                    destination?.hasRoute<RouteAdminUsers>() == true || destination?.hasRoute<RouteAdminUserDetail>() == true ||
+                        destination?.hasRoute<RouteAdminRegistrations>() == true -> 3
+                    destination?.hasRoute<RouteAdminMore>() == true || destination?.hasRoute<RouteAdminServices>() == true ||
+                        destination?.hasRoute<RouteAdminCatalog>() == true || destination?.hasRoute<RouteAdminBroadcastSettings>() == true -> 4
+                    destination?.hasRoute<RouteAdminDashboard>() == true || destination?.hasRoute<RouteAdminNotifications>() == true -> 0
+                    else -> 2
                 }
-
+                AdminBottomNavigation(selected) { index ->
+                    val route: Any = listOf(RouteAdminDashboard, RouteAdminOrders(), RouteAdminFinance, RouteAdminUsers, RouteAdminMore)[index]
+                    viewModel.clearFeedback()
+                    navController.navigate(route) { launchSingleTop = true; popUpTo<RouteAdminDashboard>() }
+                }
             }
         }
     ) { innerPadding ->
@@ -252,6 +315,15 @@ private fun AuthenticatedNavShell(
                 navController = navController,
                 startDestination = if(currentUser.role==UserRole.ADMIN) RouteAdminDashboard else RouteHome
             ) {
+                composable<RouteActions> {
+                    CustomerActions({ navController.popBackStack() }, ::openCustomer)
+                }
+                composable<RouteDomesticRecharge> {
+                    MobileRechargeScreen(state, { navController.popBackStack() }, { product, amount, phone, network ->
+                        viewModel.clearFeedback()
+                        navController.navigate(RouteCheckout(product, amount, phone.ifBlank { null }, network))
+                    })
+                }
                 composable<RouteHawala> {
                     if(currentUser.role == UserRole.CUSTOMER) HawalaScreen(currentUser) { navController.popBackStack() }
                 }
@@ -259,17 +331,17 @@ private fun AuthenticatedNavShell(
                     if(currentUser.role == UserRole.ADMIN) HawalaScreen(currentUser) { navController.popBackStack() }
                 }
                 composable<RouteHome> {
-                    LiveHome(state, currentUser, { navController.navigate(it) })
+                    LiveHome(state, currentUser, ::openCustomer)
                 }
 
                 composable<RouteReferenceCategory> { entry ->
                     ReferenceCategoryScreen(state, entry.toRoute<RouteReferenceCategory>().index,
                         { navController.popBackStack() }, { navController.navigate(RouteGameDetails(it)) },
                         { product, recipient -> navController.navigate(RouteCheckout(product.id, initialRecipient = recipient)) },
-                        { productId, amount, recipient -> navController.navigate(RouteCheckout(productId, amount, recipient)) })
+                        { productId, amount, recipient, network -> navController.navigate(RouteCheckout(productId, amount, recipient, network)) })
                 }
                 composable<RouteMenu> {
-                    LiveMenu({ navController.popBackStack() }, { navController.navigate(it) },viewModel::logout)
+                    LiveMenu({ navController.popBackStack() }, ::openCustomer,viewModel::logout)
                 }
                 composable<RouteIdentity> {
                     ReferenceFrame(Modifier.safeDrawingPadding()) {
@@ -278,18 +350,11 @@ private fun AuthenticatedNavShell(
                     }
                 }
                 composable<RouteFinance> {
-                    ReferenceFinanceScreen(state,{ navController.popBackStack() },{ navController.navigate(RouteTransactions) })
-                }
-                composable<RouteNetwork> {
-                    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-                        AppHeader(title = "شبکه", showBack = true, onBack = { navController.popBackStack() })
-                        com.example.ui.components.EmptyState("موردی برای نمایش نیست", "")
-                        TextButton(onClick = { navController.navigate(RouteProfile) }) { Text("حساب کاربری") }
-                    }
+                    ReferenceFinanceScreen(state,{ navController.popBackStack() },{ navController.navigate(RouteTransactions) }, { openCustomer(RouteAddBalance) })
                 }
                 composable<RouteServices> {
                     val scope = androidx.compose.runtime.rememberCoroutineScope()
-                    LiveCategories(state, { navController.popBackStack() }, { navController.navigate(it) }, { scope.launch { viewModel.refreshForegroundData(true) } })
+                    LiveCategories(state, { navController.popBackStack() }, ::openCustomer, { scope.launch { viewModel.refreshForegroundData(true) } })
                 }
 
                 composable<RouteWallet> {
@@ -310,6 +375,7 @@ private fun AuthenticatedNavShell(
 
                 composable<RouteProfile> {
                     ProfileScreen(
+                        onBack = { navController.popBackStack() },
                         state = state,
                         onOpenNotifications = { navController.navigate(RouteNotifications) },
                         onOpenSettings = { section ->
@@ -345,7 +411,14 @@ private fun AuthenticatedNavShell(
 
                 composable<RouteGameDetails> { entry ->
                     val route = entry.toRoute<RouteGameDetails>()
-                    GameDetailsScreen(
+                    val service=com.example.ui.components.rememberCatalogWindow(state,"games",mapOf("id" to route.gameId)).rows.firstOrNull{it.game?.id==route.gameId}?.game
+                    if(service?.packageMarket() in listOf("voice","sms")){
+                        ServiceMarket(state,checkNotNull(service).packageMarket(),{navController.popBackStack()},
+                            {product,phone->viewModel.clearFeedback();navController.navigate(RouteCheckout(product.id,initialRecipient=phone.ifBlank{null}))},
+                            {viewModel.toggleFavorite(it)},legacyId=service.id.takeIf{service.marketKind.isBlank()}){reset->
+                                GameDetailsScreen(state,service.id,reset,{viewModel.toggleFavorite(service.id)},{navController.navigate(RouteCheckout(it.id))})
+                            }
+                    } else GameDetailsScreen(
                         state = state,
                         gameId = route.gameId,
                         onBack = { navController.popBackStack() },
@@ -363,10 +436,11 @@ private fun AuthenticatedNavShell(
                         state = state,
                         productId = route.productId,
                         customAmountMinor = route.customAmountMinor,
-                        initialRecipient = route.initialRecipient,
-                        onCharge = { navController.navigate(RouteAddBalance) },
+                        initialRecipient = route.initialRecipient, initialNetwork = route.networkCode,
+                        onCharge = { openCustomer(RouteAddBalance) },
                         onBack = { navController.popBackStack() },
-                        onConfirmOrder = { recipientId, notes, idempotencyKey, expectedCurrency, expectedPriceMinor ->
+                        onConfirmOrder = { _,_,_,_,_ -> error("Purchase verification required") },
+                        secureConfirm = { recipientId, notes, idempotencyKey, expectedCurrency, expectedPriceMinor, pin, finalCustomer ->
                             viewModel.placeOrder(
                                 userId = currentUser.id,
                                 productId = route.productId,
@@ -374,7 +448,7 @@ private fun AuthenticatedNavShell(
                                 notes = notes,
                                 idempotencyKey = idempotencyKey,
                                 expectedCurrency = expectedCurrency,
-                                expectedPriceMinor = expectedPriceMinor,
+                                expectedPriceMinor = expectedPriceMinor, purchasePin = pin, finalCustomer = finalCustomer,
                                 customAmountMinor = route.customAmountMinor
                             ) { createdOrder ->
                                 navController.navigate(RouteOrderConfirmation(createdOrder.id)) {
@@ -418,7 +492,7 @@ private fun AuthenticatedNavShell(
                     )
                 }
 
-                composable<RouteAddBalance> {
+                composable<RouteAddBalance> { depositEntry ->
                     AddBalanceRequestScreen(
                         state = state,
                         onBack = { navController.popBackStack() },
@@ -433,7 +507,13 @@ private fun AuthenticatedNavShell(
                                 paymentMethodId = methodId,
                                 methodRevision = methodRevision
                             ) {
-                                navController.popBackStack()
+                                // A delayed response must not pop a different screen.
+                                if (navController.currentBackStackEntry === depositEntry) {
+                                    navController.popBackStack()
+                                }
+                                messageScope.launch {
+                                    customerMessages.showSnackbar("درخواست شارژ ثبت شد و در انتظار بررسی است.")
+                                }
                             }
                         }
                     )
@@ -446,26 +526,33 @@ private fun AuthenticatedNavShell(
                 }
 
                 composable<RouteMobileRecharge> {
+                    ServiceMarket(state,"recharge",{navController.popBackStack()},
+                        {product,phone->viewModel.clearFeedback();navController.navigate(RouteCheckout(product.id,initialRecipient=phone.ifBlank{null}))},
+                        {viewModel.toggleFavorite(it)}) { leave ->
                     MobileRechargeScreen(
                         state = state,
-                        onBack = { navController.popBackStack() },
-                        onProceedToCheckout = { productId, customAmountMinor, phone ->
+                        onBack = leave,
+                        onProceedToCheckout = { productId, customAmountMinor, phone, network ->
                             viewModel.clearFeedback()
                             navController.navigate(
                                 RouteCheckout(
                                     productId = productId,
                                     customAmountMinor = customAmountMinor,
-                                    initialRecipient = phone.ifBlank { null }
+                                    initialRecipient = phone.ifBlank { null }, networkCode = network
                                 )
                             )
                         }
                     )
+                    }
                 }
 
                 composable<RouteInternetPackages> {
+                    ServiceMarket(state,"internet",{navController.popBackStack()},
+                        {product,phone->viewModel.clearFeedback();navController.navigate(RouteCheckout(product.id,initialRecipient=phone.ifBlank{null}))},
+                        {viewModel.toggleFavorite(it)}) { leave ->
                     InternetPackagesScreen(
                         state = state,
-                        onBack = { navController.popBackStack() },
+                        onBack = leave,
                         onBuyPackage = { product ->
                             viewModel.clearFeedback()
                             navController.navigate(RouteCheckout(productId = product.id))
@@ -474,11 +561,12 @@ private fun AuthenticatedNavShell(
                             viewModel.clearFeedback()
                             navController.navigate(RouteCheckout(productId = product.id, initialRecipient = recipient))
                         },
-                        onRecharge = { product, amount, recipient ->
+                        onRecharge = { product, amount, recipient, network ->
                             viewModel.clearFeedback()
-                            navController.navigate(RouteCheckout(product,amount,recipient.ifBlank { null }))
+                            navController.navigate(RouteCheckout(product,amount,recipient.ifBlank { null },network))
                         }
                     )
+                    }
                 }
 
                 composable<RouteSearch> {
@@ -518,156 +606,186 @@ private fun AuthenticatedNavShell(
                 }
 
                 // --- Admin Module (Strict Role Check on every route) ---
-                composable<RouteAdminDashboard> {
-                    AdminDashboardScreen(
-                        state = state,
-                        onLogout=viewModel::logout,
-                        onBack = { navController.popBackStack() },
-                        onOpenOrders = { filter ->
-                            viewModel.clearFeedback()
-                            navController.navigate(RouteAdminOrders(filter))
-                        },
-                        onOpenUsers = {
-                            viewModel.clearFeedback()
-                            navController.navigate(RouteAdminUsers)
-                        },
-                        onOpenDeposits = {
-                            viewModel.clearFeedback()
-                            navController.navigate(RouteAdminDeposits)
-                        },
-                        onOpenCatalog = {
-                            viewModel.clearFeedback()
-                            navController.navigate(RouteAdminCatalog)
-                        },
-                        onOpenReports = {
-                            viewModel.clearFeedback()
-                            navController.navigate(RouteAdminReports)
-                        },
-                        onOpenBroadcastAndSettings = {
-                            viewModel.clearFeedback()
-                            navController.navigate(RouteAdminBroadcastSettings)
-                        },
-                        onOpenHawala = { navController.navigate(RouteAdminHawala) },
-                        onOpenPaymentMethods = {
-                            viewModel.clearFeedback()
-                            navController.navigate(RouteAdminPaymentMethods)
+                if (currentUser.role == UserRole.ADMIN) {
+                    val back: () -> Unit = { navController.popBackStack() }
+                    fun openAdmin(route: Any) {
+                        viewModel.clearFeedback()
+                        navController.navigate(route) { launchSingleTop = true }
+                    }
+                    composable<RouteAdminDashboard> {
+                        AdminDashboardScreen(
+                            state = state,
+                            onBack = back,
+                            onOpenOrders = { openAdmin(RouteAdminOrders(it)) },
+                            onOpenUsers = { openAdmin(RouteAdminUsers) },
+                            onOpenDeposits = { openAdmin(RouteAdminDeposits) },
+                            onOpenCatalog = { openAdmin(RouteAdminCatalog()) },
+                            onOpenReports = { openAdmin(RouteAdminReports()) },
+                            onOpenBroadcastAndSettings = { openAdmin(RouteAdminMore) },
+                            onOpenHawala = { openAdmin(RouteAdminHawala) },
+                            onOpenPaymentMethods = { openAdmin(RouteAdminPaymentMethods) },
+                            onRegistrations = { openAdmin(RouteAdminRegistrations) },
+                            onCredit = { openAdmin(RouteAdminCredit) },
+                            onNotifications = { openAdmin(RouteAdminNotifications) },
+                            onActivity = { openAdmin(RouteAdminReports(2)) }
+                        )
+                    }
+                    composable<RouteAdminNotifications> {
+                        AdminPage("اعلان‌ها", back) {
+                            AdminWorkQueue(currentUser.id.takeIf { state.isOnline && state.backendMode == BackendMode.LiveSupabase && currentUser.isActive },
+                                { openAdmin(RouteAdminOrders("OPEN")) }, { openAdmin(RouteAdminDeposits) },
+                                { openAdmin(RouteAdminRegistrations) })
                         }
-                    )
-                }
-
-                composable<RouteAdminPaymentMethods> {
-                    AdminPaymentMethodsScreen(state = state, onBack = { navController.popBackStack() })
-                }
-
-                composable<RouteAdminOrders> { entry ->
-                    val route = entry.toRoute<RouteAdminOrders>()
-                    AdminOrdersScreen(
-                        state = state,
-                        initialFilter = route.initialFilter,
-                        onBack = { navController.popBackStack() },
-                        onOpenOrderDetail = { orderId ->
-                            viewModel.clearFeedback()
-                            navController.navigate(RouteAdminOrderDetail(orderId))
+                    }
+                    composable<RouteAdminRegistrations> {
+                        AdminPage("درخواست‌های عضویت", back) {
+                            if (currentUser.isActive && state.isOnline && state.backendMode == BackendMode.LiveSupabase) {
+                                AdminPanelGroup { RegistrationReview() }
+                            } else Text("برای بررسی درخواست‌ها به سرور وصل شوید.")
                         }
-                    )
-                }
+                    }
+                    composable<RouteAdminFinance> {
+                        AdminFinanceHub(currentUser.id.takeIf { currentUser.isActive && state.isOnline && state.backendMode == BackendMode.LiveSupabase }, back, { openAdmin(RouteAdminTreasury(it.code)) }, { openAdmin(RouteAdminDeposits) },
+                            { openAdmin(RouteAdminCredit) }, { openAdmin(RouteAdminHawala) },
+                            { openAdmin(RouteAdminPaymentMethods) }, { openAdmin(RouteAdminReports(1)) },
+                            { openAdmin(RouteAdminReports()) })
+                    }
+                    composable<RouteAdminTreasury> { entry ->
+                        TreasuryPanel(initialCurrency = Currency.fromCode(entry.toRoute<RouteAdminTreasury>().currency), onBack = back)
+                    }
+                    composable<RouteAdminMore> {
+                        AdminMoreHub(back, { openAdmin(RouteAdminServices) },
+                            { openAdmin(RouteAdminBroadcastSettings(it)) }, viewModel::logout)
+                    }
+                    composable<RouteAdminServices> { AdminServicesHub(back) { openAdmin(RouteAdminCatalog(it)) } }
+                    composable<RouteAdminCredit> {
+                        AdminUsersScreen(state, back, { openAdmin(RouteAdminUserDetail(it, true)) }, choosingForCredit = true)
+                    }
 
-                composable<RouteAdminOrderDetail> { entry ->
-                    val route = entry.toRoute<RouteAdminOrderDetail>()
-                    val detailFlow=remember(route.orderId) { viewModel.observeOrderDetail(route.orderId) }
-                    val pair by detailFlow.collectAsStateWithLifecycle(initialValue = null to emptyList())
-                    val order = pair.first
-                    AdminOrderDetailScreen(
-                        state = state,
-                        order = order,
-                        onBack = { navController.popBackStack() },
-                        onUpdateStatus = { newStatus, note ->
-                            viewModel.adminUpdateOrderStatus(currentUser.id, route.orderId, newStatus, note)
-                        }
-                    )
-                }
+                    composable<RouteAdminPaymentMethods> {
+                        AdminPaymentMethodsScreen(state = state, onBack = { navController.popBackStack() })
+                    }
 
-                composable<RouteAdminDeposits> {
-                    AdminDepositsScreen(
-                        state = state,
-                        onBack = { navController.popBackStack() },
-                        onLoadReceipt = { request -> viewModel.adminDownloadReceipt(currentUser.id, request) },
-                        onReviewDeposit = { depId, approve, note ->
-                            viewModel.adminReviewDeposit(currentUser.id, depId, approve, note)
-                        }
-                    )
-                }
+                    composable<RouteAdminOrders> { entry ->
+                        val route = entry.toRoute<RouteAdminOrders>()
+                        AdminOrdersScreen(
+                            state = state,
+                            initialFilter = route.initialFilter,
+                            onBack = { navController.popBackStack() },
+                            onOpenOrderDetail = { orderId ->
+                                viewModel.clearFeedback()
+                                navController.navigate(RouteAdminOrderDetail(orderId))
+                            }
+                        )
+                    }
 
-                composable<RouteAdminUsers> {
-                    AdminUsersScreen(
-                        state = state,
-                        onBack = { navController.popBackStack() },
-                        onOpenUserDetail = { uid ->
-                            viewModel.clearFeedback()
-                            navController.navigate(RouteAdminUserDetail(uid))
-                        }
-                    )
-                }
+                    composable<RouteAdminOrderDetail> { entry ->
+                        val route = entry.toRoute<RouteAdminOrderDetail>()
+                        val detailFlow=remember(route.orderId) { viewModel.observeOrderDetail(route.orderId) }
+                        val pair by detailFlow.collectAsStateWithLifecycle(initialValue = null to emptyList())
+                        val order = pair.first
+                        AdminOrderDetailScreen(
+                            onCustomer = { openAdmin(RouteAdminUserDetail(it)) },
+                            state = state,
+                            order = order,
+                            onBack = { navController.popBackStack() },
+                            onUpdateStatus = { newStatus, note ->
+                                viewModel.adminUpdateOrderStatus(currentUser.id, route.orderId, newStatus, note)
+                            }
+                        )
+                    }
 
-                composable<RouteAdminUserDetail> { entry ->
-                    val route = entry.toRoute<RouteAdminUserDetail>()
-                    AdminUserDetailScreen(
-                        state = state,
-                        targetUserId = route.userId,
-                        onBack = { navController.popBackStack() },
-                        onManualAdjustBalance = { amountMinor, isCredit, ref, notes, expectedCurrency, idempotencyKey, onSuccess ->
-                            viewModel.adminManualBalanceAdjustment(
-                                adminId = currentUser.id,
-                                targetUserId = route.userId,
-                                amountMinor = amountMinor,
-                                isCredit = isCredit,
-                                paymentReference = ref,
-                                notes = notes,
-                                expectedCurrency = expectedCurrency,
-                                idempotencyKey = idempotencyKey,
-                                onSuccess = onSuccess
-                            )
-                        },
-                        onToggleActive = { active ->
-                            viewModel.adminToggleUserActive(currentUser.id, route.userId, active)
-                        }
-                    )
-                }
+                    composable<RouteAdminDeposits> {
+                        AdminDepositsScreen(
+                            state = state,
+                            onBack = { navController.popBackStack() },
+                            onLoadReceipt = { request -> viewModel.adminDownloadReceipt(currentUser.id, request) },
+                            onReviewDeposit = { depId, approve, note ->
+                                viewModel.adminReviewDeposit(currentUser.id, depId, approve, note)
+                            }
+                        )
+                    }
 
-                composable<RouteAdminCatalog> {
-                    AdminCatalogScreen(
-                        state = state,
-                        onBack = { navController.popBackStack() },
-                        onSaveProduct = { prod -> viewModel.adminSaveProduct(currentUser.id, prod) },
-                        onSaveGame = { game -> viewModel.adminSaveGame(currentUser.id, game) },
-                        onSaveProvider = { prov -> viewModel.adminSaveProvider(currentUser.id, prov) },
-                        onSaveCategory = { cat -> viewModel.adminSaveCategory(currentUser.id, cat) },
-                        onSaveBanner = { ban -> viewModel.adminSaveBanner(currentUser.id, ban) },
-                        onDeleteBanner = { id -> viewModel.adminDeleteBanner(currentUser.id, id) }
-                    )
-                }
+                    composable<RouteAdminUsers> {
+                        AdminUsersScreen(
+                            onRegistrations = { openAdmin(RouteAdminRegistrations) },
+                            state = state,
+                            onBack = { navController.popBackStack() },
+                            onOpenUserDetail = { uid ->
+                                viewModel.clearFeedback()
+                                navController.navigate(RouteAdminUserDetail(uid))
+                            }
+                        )
+                    }
 
-                composable<RouteAdminReports> {
-                    AdminReportsScreen(
-                        state = state,
-                        onBack = { navController.popBackStack() }
-                    )
-                }
+                    composable<RouteAdminUserDetail> { entry ->
+                        val route = entry.toRoute<RouteAdminUserDetail>()
+                        AdminUserDetailScreen(
+                            state = state,
+                            targetUserId = route.userId,
+                            startCredit = route.startCredit,
+                            onOrder = { openAdmin(RouteAdminOrderDetail(it)) },
+                            onBack = { navController.popBackStack() },
+                            onManualAdjustBalance = { amountMinor, isCredit, ref, notes, expectedCurrency, idempotencyKey, onSuccess ->
+                                viewModel.adminManualBalanceAdjustment(
+                                    adminId = currentUser.id,
+                                    targetUserId = route.userId,
+                                    amountMinor = amountMinor,
+                                    isCredit = isCredit,
+                                    paymentReference = ref,
+                                    notes = notes,
+                                    expectedCurrency = expectedCurrency,
+                                    idempotencyKey = idempotencyKey,
+                                    onSuccess = onSuccess
+                                )
+                            },
+                            onToggleActive = { active ->
+                                viewModel.adminToggleUserActive(currentUser.id, route.userId, active)
+                            }
+                        )
+                    }
 
-                composable<RouteAdminBroadcastSettings> {
-                    AdminBroadcastAndSettingsScreen(
-                        state = state,
-                        onBack = { navController.popBackStack() },
-                        onSendBroadcast = { title, body ->
-                            viewModel.adminSendBroadcast(currentUser.id, null, title, body)
-                        },
-                        onSaveSettings = { settings ->
-                            viewModel.adminUpdateSettings(currentUser.id, settings)
-                        }
-                    )
+                    composable<RouteAdminCatalog> { entry ->
+                        AdminCatalogScreen(
+                            initialTab = entry.toRoute<RouteAdminCatalog>().tab,
+                            state = state,
+                            onBack = { navController.popBackStack() },
+                            onSaveProduct = { prod -> viewModel.adminSaveProduct(currentUser.id, prod) },
+                            onSaveGame = { game -> viewModel.adminSaveGame(currentUser.id, game) },
+                            onSaveProvider = { prov -> viewModel.adminSaveProvider(currentUser.id, prov) },
+                            onSaveCategory = { cat -> viewModel.adminSaveCategory(currentUser.id, cat) },
+                            onSaveBanner = { ban -> viewModel.adminSaveBanner(currentUser.id, ban) },
+                            onDeleteBanner = { id -> viewModel.adminDeleteBanner(currentUser.id, id) }
+                        )
+                    }
+
+                    composable<RouteAdminReports> { entry ->
+                        AdminReportsScreen(
+                            initialTab = entry.toRoute<RouteAdminReports>().tab,
+                            state = state,
+                            onBack = { navController.popBackStack() }
+                        )
+                    }
+
+                    composable<RouteAdminBroadcastSettings> { entry ->
+                        AdminBroadcastAndSettingsScreen(
+                            section = entry.toRoute<RouteAdminBroadcastSettings>().section,
+                            state = state,
+                            onBack = { navController.popBackStack() },
+                            onSendBroadcast = { title, body ->
+                                viewModel.adminSendBroadcast(currentUser.id, null, title, body)
+                            },
+                            onSaveSettings = { settings ->
+                                viewModel.adminUpdateSettings(currentUser.id, settings)
+                            }
+                        )
+                    }
                 }
             }
         }
+    }
+    if (menuOpen && currentUser.role == UserRole.CUSTOMER)
+        CustomerSheet({ menuOpen = false }, ::openCustomer, viewModel::logout)
     }
     }
 }

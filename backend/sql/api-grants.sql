@@ -20,7 +20,7 @@ BEGIN
  FOR r IN SELECT p.oid::regprocedure AS signature FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
   WHERE n.nspname='public' AND p.proname=ANY(ARRAY[
   'is_admin','arianagame_has_live_session','select_initial_currency','select_google_currency','place_order_quoted_v2',
-  'admin_adjust_wallet_balance_v2','admin_review_deposit_request','admin_update_order_status','admin_set_customer_active',
+  'admin_sales_week','admin_change_customer_currency','admin_adjust_wallet_balance_v2','admin_review_deposit_request','admin_update_order_status','admin_set_customer_active',
   'jahan_order_execution','jahan_cost','jahan_treasury_fund','jahan_treasury_reverse','jahan_treasury_report','admin_dashboard_counts','admin_financial_summary','admin_report_ledger','admin_report_audit',
   'admin_fulfillment_cost','admin_set_fulfillment_cost','admin_save_payment_method','admin_archive_payment_method','submit_deposit_request_v2'])
  LOOP EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO authenticated',r.signature); END LOOP;

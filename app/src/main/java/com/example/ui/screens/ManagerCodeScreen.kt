@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.JahanStyle
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -52,11 +54,11 @@ internal fun ManagerCodeScreen(firstLogin:Boolean,onExit:()->Unit,transfer:Boole
     val setup=recovering||!flag("enrolled")
     fun valid(value:String)=value.length>=12&&value.toByteArray(Charsets.UTF_8).size<=72
     @Composable fun password(value:String,change:(String)->Unit,label:String){
-        OutlinedTextField(value,change,label={Text(label)},singleLine=true,
+        OutlinedTextField(value,change,shape = JahanStyle.ControlShape, colors = JahanStyle.fieldColors(), label={Text(label)},singleLine=true,
             modifier=Modifier.fillMaxWidth(),visualTransformation=PasswordVisualTransformation(),
             keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password))
     }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(24.dp),
+    Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement=Arrangement.spacedBy(12.dp)){
         Text(if(setup)"تعیین رمز امنیتی دوم" else "رمز امنیتی دوم",style=MaterialTheme.typography.headlineSmall)
         Text(if(setup)"رمز شخصی و متفاوت از رمز اصلی تعیین کنید؛ حداقل 12 نویسه." else "رمز امنیتی دوم شخصی خود را وارد کنید.")

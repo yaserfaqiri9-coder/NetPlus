@@ -7,6 +7,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -14,6 +16,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CreditCard
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.ui.Alignment
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
@@ -93,7 +100,7 @@ internal fun CustomerPaymentMethodPicker(
     remote: PaymentMethodsRemote
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("روش پرداخت", style = ArianaTypography.SectionHeading)
+        Text("انتخاب روش پرداخت", style = ArianaTypography.SectionHeading)
         when {
             !online -> Text("برای دریافت روش‌های پرداخت، انترنت را وصل کنید.", style = ArianaTypography.Secondary)
             state.loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -102,14 +109,18 @@ internal fun CustomerPaymentMethodPicker(
             else -> state.rows.forEach { method ->
                 val highlighted = selected?.selectionKey == method.selectionKey
                 Surface(
-                    modifier = Modifier.fillMaxWidth().clickable { onChoose(method.selectionKey) }
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).selectable(selected = highlighted, role = Role.RadioButton, onClick = { onChoose(method.selectionKey) })
                         .testTag("payment_method_${method.id}"),
                     shape = RoundedCornerShape(16.dp),
                     color = if (highlighted) ArianaColors.PrimaryBlueSoft else ArianaColors.Surface,
                     border = BorderStroke(1.dp, if (highlighted) ArianaColors.PrimaryBlue else ArianaColors.Border)
                 ) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Text(if (highlighted) "✓ ${method.name}" else method.name, style = ArianaTypography.CardTitle)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(selected = highlighted, onClick = null)
+                            Spacer(Modifier.width(10.dp))
+                            Text(method.name, style = ArianaTypography.CardTitle)
+                        }
                         if (highlighted) {
                             Text("نام صاحب حساب: ${method.accountHolder}", style = ArianaTypography.Secondary)
                             Text("شماره حساب: ${method.accountNumber}", style = ArianaTypography.BodyMedium)
@@ -137,10 +148,11 @@ fun AdminPaymentMethodsScreen(state: ArianaAppUiState, onBack: () -> Unit) {
     var failure by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val userId = user?.id.orEmpty()
+    var query by rememberSaveable(userId) { mutableStateOf("") }
     val load = rememberPaymentMethods(userId, null, permitted && state.isOnline, refresh, remote)
 
     Column(Modifier.fillMaxSize().background(ArianaColors.Background).statusBarsPadding().navigationBarsPadding()) {
-        AppHeader(title = "روش‌های پرداخت شارژ", showBack = true, onBack = onBack)
+        AdminPanelHeader("روش‌های پرداخت", onBack)
         if (!permitted) {
             Box(Modifier.padding(16.dp)) { ErrorState("دسترسی مدیریت روش‌های پرداخت لازم است.") }
             return
@@ -151,12 +163,6 @@ fun AdminPaymentMethodsScreen(state: ArianaAppUiState, onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             item {
-                Text("فقط معلومات حساب رسمی و تأییدشده را ثبت کنید؛ رمز کارت، حساب یا کد یک‌بارمصرف را وارد نکنید.", style = ArianaTypography.Secondary)
-                if (!state.settings.receiptUploadEnabled) {
-                    Text("برای دریافت تصویر رسید، گزینهٔ پیوست رسید را در تنظیمات عمومی سیستم روشن کنید.", style = ArianaTypography.Caption)
-                }
-            }
-            item {
                 PrimaryButton(
                     text = "افزودن روش پرداخت",
                     enabled = state.isOnline && !load.failed && !load.loading && !busy,
@@ -166,38 +172,50 @@ fun AdminPaymentMethodsScreen(state: ArianaAppUiState, onBack: () -> Unit) {
             }
             if (load.loading || busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
             if (load.failed) item {
-                ErrorState("فهرست روش‌ها دریافت نشد. نشست مدیر و رمزساز را بررسی کنید.")
+                ErrorState("فهرست روش‌ها دریافت نشد. اتصال و دسترسی مدیر را بررسی کنید.")
                 TextButton(onClick = { refresh++ }) { Text("تلاش دوباره") }
             }
             failure?.let { err -> item { ErrorState(err) } }
             if (!load.loading && !load.failed && state.isOnline && load.rows.isEmpty()) item {
                 Text("هنوز هیچ روش پرداختی ثبت نشده است.", style = ArianaTypography.Secondary)
             }
-            items(load.rows, key = { it.id }) { method ->
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = ArianaColors.Surface,
-                    border = BorderStroke(1.dp, ArianaColors.Border)
-                ) {
-                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(method.name, style = ArianaTypography.CardTitle)
-                        val status = when {
-                            method.archivedAt != null -> "بایگانی‌شده"
-                            method.isActive -> "فعال"
-                            else -> "غیرفعال"
-                        }
-                        Text("${method.currency} • $status", style = ArianaTypography.Secondary)
-                        Text("${method.accountHolder} • ${method.accountNumber}", style = ArianaTypography.BodyMedium)
-                        if (method.archivedAt == null) Row {
-                            TextButton(enabled = state.isOnline && !busy, onClick = { failure = null; edit = method }) {
-                                Text("ویرایش")
+            if (load.rows.isNotEmpty()) item {
+                AppTextField(query, { query = it.take(100) }, "", "جستجوی روش پرداخت")
+            }
+            val shown = load.rows.filter { method ->
+                listOf(method.name, method.accountNumber, method.accountHolder, method.currency)
+                    .any { it.contains(query.trim(), ignoreCase = true) }
+            }
+            if (shown.isEmpty() && query.isNotBlank()) item { Text("روش پرداختی پیدا نشد.", style = ArianaTypography.Secondary) }
+            items(shown, key = { it.id }) { method ->
+                AdminPanelGroup {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Outlined.CreditCard, null, Modifier.size(36.dp)
+                            .background(PanelBlue.copy(alpha = .07f), RoundedCornerShape(12.dp)).padding(8.dp), tint = PanelBlue)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(method.name, style = ArianaTypography.CardTitle)
+                            val status = when {
+                                method.archivedAt != null -> "بایگانی‌شده"
+                                method.isActive -> "فعال"
+                                else -> "غیرفعال"
                             }
-                            TextButton(enabled = state.isOnline && !busy, onClick = { failure = null; archive = method }) {
-                                Text("بایگانی")
+                            Text("${method.currency} · $status", style = ArianaTypography.Secondary)
+                        }
+                        if (method.archivedAt == null) {
+                            IconButton(enabled = state.isOnline && !busy, onClick = { failure = null; edit = method }) {
+                                Icon(Icons.Outlined.Edit, "ویرایش " + method.name, tint = PanelBlue)
+                            }
+                            IconButton(enabled = state.isOnline && !busy, onClick = { failure = null; archive = method }) {
+                                Icon(Icons.Outlined.Archive, "بایگانی " + method.name, tint = ArianaColors.TextMuted)
                             }
                         }
                     }
+                    Text("${method.accountHolder} · ${method.accountNumber}", Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), style = ArianaTypography.Secondary)
                 }
+            }
+            if (!state.settings.receiptUploadEnabled) item {
+                Text("پیوست رسید را می‌توانید در تنظیمات عمومی فعال کنید.", style = ArianaTypography.Caption)
             }
         }
     }
@@ -263,12 +281,23 @@ private fun PaymentMethodEditor(
     var imageUri by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var review by remember { mutableStateOf(false) }
     val draft = PaymentMethodDraft(name, account, holder, instructions, imagePath, currency, isActive, order.toIntOrNull() ?: -1)
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text(if (old == null) "روش پرداخت جدید" else "ویرایش روش پرداخت") },
+        title = { Text(if (review) "بررسی روش پرداخت" else if (old == null) "روش پرداخت جدید" else "ویرایش روش پرداخت") },
         text = {
             Column(Modifier.heightIn(max = 490.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                if (review) {
+                    AdminRow("نام روش", name)
+                    AdminRow("صاحب حساب", holder)
+                    AdminRow("شماره حساب", account)
+                    AdminRow("ارز", currency)
+                    AdminRow("وضعیت", if (isActive) "فعال" else "غیرفعال")
+                    if (isActive) Text("این روش در دسترس مشتریان قرار می‌گیرد.", style = ArianaTypography.Secondary)
+                    if (instructions.isNotBlank()) Text(instructions, style = ArianaTypography.BodyMedium)
+                } else {
+                Text("فقط حساب رسمی تأییدشده را وارد کنید. رمز حساب یا کد یک‌بارمصرف را ننویسید.", style = ArianaTypography.Secondary)
                 AppTextField(value = name, onValueChange = { if (!busy) name = it.take(100) }, label = "نام روش")
                 AppTextField(value = account, onValueChange = { if (!busy) account = it.take(120) }, label = "شماره حساب")
                 AppTextField(value = holder, onValueChange = { if (!busy) holder = it.take(120) }, label = "نام صاحب حساب")
@@ -277,7 +306,7 @@ private fun PaymentMethodEditor(
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Currency.entries.forEach { item ->
                         FilterChip(selected = currency == item.code, onClick = { currency = item.code },
-                            enabled = !busy, label = { Text(item.code) })
+                            enabled = !busy, label = { Text(item.symbolLabel) })
                     }
                 }
                 AppTextField(value = order, onValueChange = { if (!busy) order = it.filter(Char::isDigit).take(5) }, label = "ترتیب نمایش (۰ تا ۱۰۰۰۰)")
@@ -290,11 +319,14 @@ private fun PaymentMethodEditor(
                 if (imageUri == null) PrivatePaymentImage(userId, imagePath, remote)
                 if (imagePath != null || imageUri != null)
                     TextButton(enabled = !busy, onClick = { imagePath = null; imageUri = null }) { Text("برداشتن تصویر از این روش") }
+                }
                 error?.let { ErrorState(it) }
             }
         },
         confirmButton = {
             TextButton(enabled = online && !busy && draft.isValid, onClick = {
+                if (!review) { review = true; return@TextButton }
+                if (busy) return@TextButton
                 busy = true
                 error = null
                 scope.launch {
@@ -319,9 +351,13 @@ private fun PaymentMethodEditor(
                         busy = false
                     }
                 }
-            }, modifier = Modifier.testTag("save_payment_method")) { Text(if (busy) "در حال ذخیره…" else "ذخیره") }
+            }, modifier = Modifier.testTag(if (review) "save_payment_method" else "review_payment_method")) {
+                Text(if (busy) "در حال ذخیره…" else if (review) "تأیید و ذخیره" else "بررسی")
+            }
         },
-        dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text("بستن") } }
+        dismissButton = { TextButton(enabled = !busy, onClick = { if (review) review = false else onDismiss() }) {
+            Text(if (review) "بازگشت" else "بستن")
+        } }
     )
 }
 

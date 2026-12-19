@@ -46,7 +46,7 @@ export function managerAssistance(app,db,{body,writes,config,withUser,manager}) 
         await client.query('SELECT public.admin_review_assistance_request($1,$2,$3,$4,$5)',[b.id,claims.sub,b.approve,b.approve?digest(code):null,config.recoveryEnabled===true]);
       } else {
         const recovery=b.action==='initiate_verified_recovery'||b.action==='recover_legacy_customer';
-        assert(b.identityVerified===true&&typeof b.phone==='string'&&/^\+937[0-9]{8}$/.test(b.phone));
+        assert(b.identityVerified===true&&typeof b.phone==='string'&&/^\+(?:937[0-9]{8}|(?!93)[1-9][0-9]{7,14})$/.test(b.phone));
         assert(!recovery||config.recoveryEnabled===true,403,'recovery_unavailable');
         if(b.action==='recover_legacy_customer'){
           assert(uuidPattern.test(b.targetUserId)&&b.phoneOwnershipVerified===true);

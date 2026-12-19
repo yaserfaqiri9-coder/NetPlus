@@ -34,49 +34,49 @@ object ArianaTypography {
     val ScreenTitle = TextStyle(
         fontFamily = JahanFontFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 19.sp,
-        lineHeight = 31.sp,
+        fontSize = 16.sp,
+        lineHeight = 25.sp,
         color = ArianaColors.TextPrimary
     )
     val SectionHeading = TextStyle(
         fontFamily = JahanFontFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 17.sp,
-        lineHeight = 27.sp,
+        fontSize = 16.sp,
+        lineHeight = 25.sp,
         color = ArianaColors.TextPrimary
     )
     val CardTitle = TextStyle(
         fontFamily = JahanFontFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 17.sp,
-        lineHeight = 24.sp,
+        fontSize = 15.sp,
+        lineHeight = 23.sp,
         color = ArianaColors.TextPrimary
     )
     val Body = TextStyle(
         fontFamily = JahanFontFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 17.sp,
-        lineHeight = 24.sp,
+        fontSize = 14.sp,
+        lineHeight = 22.sp,
         color = ArianaColors.TextPrimary
     )
     val BodyMedium = TextStyle(
         fontFamily = JahanFontFamily,
         fontWeight = FontWeight.Medium,
-        fontSize = 17.sp,
-        lineHeight = 23.sp,
+        fontSize = 14.sp,
+        lineHeight = 22.sp,
         color = ArianaColors.TextPrimary
     )
     val Secondary = TextStyle(
         fontFamily = JahanFontFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 15.sp,
-        lineHeight = 21.sp,
+        fontSize = 13.sp,
+        lineHeight = 20.sp,
         color = ArianaColors.TextSecondary
     )
     val Caption = TextStyle(
         fontFamily = JahanFontFamily,
         fontWeight = FontWeight.Medium,
-        fontSize = 14.sp,
+        fontSize = 12.sp,
         lineHeight = 19.sp,
         color = ArianaColors.TextSecondary
     )
@@ -89,7 +89,9 @@ object ArianaTypography {
     )
 }
 
-val ArianaMaterialTypography = Typography(
+// ArianaTypography also reads this file's font family during object initialization.
+// Defer the Material mapping until all text styles are initialized, in either load order.
+val ArianaMaterialTypography: Typography by lazy { Typography(
     displayLarge = ArianaTypography.DisplayHero, displayMedium = ArianaTypography.DisplayHero, displaySmall = ArianaTypography.ScreenTitle,
     headlineSmall = ArianaTypography.ScreenTitle, titleSmall = ArianaTypography.CardTitle,
     labelMedium = ArianaTypography.Secondary, labelLarge = ArianaTypography.BodyMedium,
@@ -101,4 +103,4 @@ val ArianaMaterialTypography = Typography(
     bodyMedium = ArianaTypography.BodyMedium,
     bodySmall = ArianaTypography.Secondary,
     labelSmall = ArianaTypography.Caption
-)
+) }

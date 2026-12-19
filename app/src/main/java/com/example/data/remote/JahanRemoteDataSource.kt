@@ -90,7 +90,12 @@ class JahanRemoteDataSource(private val client: JahanApi? = JahanConfig.client) 
         put("action", "submit"); put("phone", params.phoneE164); put("name", params.fullName); put("currency", params.requestedCurrency); put("kind", params.requestType)
     })
     suspend fun redeemAdminCode(code: String, password: String) = assistance(buildJsonObject { put("action", "redeem"); put("code", code); put("password", password) })
-    suspend fun placeOrderRpc(params: PlaceOrderRpcParams): SupabaseOrderDto = api().rpc("place_order_quoted_v2", json.encodeToJsonElement(params).jsonObject).decodeSingle()
+    suspend fun placeOrderRpc(params: PlaceOrderRpcParams,pin:String,finalCustomer:String?=null): SupabaseOrderDto = api().rpc(
+        if (params.customAmountMinor != null && params.expectedCurrency != "AFN" && params.idempotencyKey.startsWith("afn3:")) "place_afghan_recharge_v3"
+        else "place_order_quoted_v2", JsonObject(json.encodeToJsonElement(params).jsonObject + buildJsonObject {
+            put("purchase_pin",pin)
+            finalCustomer?.let { put("final_customer",it) }
+        })).decodeSingle()
     suspend fun adminSetCustomerActive(customerId: String, isActive: Boolean, requestId: String): Boolean = api().rpc("admin_set_customer_active", buildJsonObject {
         put("p_customer_id", customerId); put("p_is_active", isActive); put("p_request_id", requestId)
     }).decodeAs()

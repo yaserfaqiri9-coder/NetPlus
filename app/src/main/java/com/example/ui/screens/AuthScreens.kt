@@ -1,11 +1,14 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.JahanStyle
+
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -51,9 +54,9 @@ import com.example.ui.theme.JahanFontFamily
 fun SplashScreen() {
     Box(Modifier.fillMaxSize().background(ArianaColors.Background).testTag("splash_screen")) {
         Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-            ArianaLogoMark(size = 96.dp, modifier = Modifier.testTag("splash_logo"))
+            Image(painterResource(R.drawable.jahan_orbit), androidx.compose.ui.res.stringResource(com.example.R.string.app_name), Modifier.size(88.dp).clip(RoundedCornerShape(22.dp)).testTag("splash_logo"), contentScale = ContentScale.Fit)
             Spacer(Modifier.height(12.dp))
-            Text("جهان نت",fontFamily = com.example.ui.theme.JahanFontFamily,fontWeight = FontWeight.Bold,fontSize = 28.sp,color = ArianaColors.TextPrimary)
+            Text(androidx.compose.ui.res.stringResource(com.example.R.string.app_name),fontFamily = com.example.ui.theme.JahanFontFamily,fontWeight = FontWeight.Bold,fontSize = 28.sp,color = ArianaColors.TextPrimary)
             Text("خدمات دیجیتالی",style = ArianaTypography.Secondary)
         }
         LinearProgressIndicator(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 32.dp).width(140.dp).height(4.dp)
@@ -76,6 +79,7 @@ fun LoginScreen(
     onClearMessages: () -> Unit,
     privateManagerOnboarding: Boolean = false,
     onGoogleSignIn: (() -> Unit)? = null,
+    onBack: (() -> Unit)? = null,
 ) {
     var identifier by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -89,48 +93,24 @@ fun LoginScreen(
             .background(ArianaColors.Background)
             .statusBarsPadding()
             .navigationBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 24.dp),
+            .imePadding()
+            .verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Spacer(Modifier.height(12.dp))
-        Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = ArianaColors.Surface,
-            shadowElevation = 6.dp,
-            modifier = Modifier.size(72.dp)
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                ArianaLogoMark(size = 44.dp)
-            }
-        }
-        Spacer(Modifier.height(14.dp))
-        Text(
-            text = "جهان نت",
-            fontFamily = JahanFontFamily,
-            fontWeight = FontWeight.Bold,
-            fontSize = 22.sp,
-            color = ArianaColors.TextPrimary
-        )
-        Spacer(Modifier.height(4.dp))
-        Text(text = "ورود به حساب", style = ArianaTypography.ScreenTitle)
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = "برای مدیریت کیف پول، خرید UC و پیگیری سفارش‌ها وارد شوید",
-            style = ArianaTypography.Secondary,
-            textAlign = TextAlign.Center
-        )
-
-        if (!isOnline) {
-            Spacer(Modifier.height(12.dp))
-            OfflineIndicator(lastSyncEpochMs = 0L)
-        }
-
+        CustomerHeader("ورود به حساب", onBack)
+        Column(Modifier.widthIn(max = 480.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally) {
+        Image(painterResource(R.drawable.jahan_orbit), androidx.compose.ui.res.stringResource(com.example.R.string.app_name),
+            Modifier.size(66.dp).clip(RoundedCornerShape(18.dp)), contentScale = ContentScale.Fit)
         Spacer(Modifier.height(20.dp))
-
+        if (!isOnline) {
+            Text("برای ورود به اینترنت وصل شوید.", style = ArianaTypography.BodyMedium, color = ArianaColors.Error)
+            Spacer(Modifier.height(12.dp))
+        }
         if (onGoogleSignIn != null) {
             PrimaryButton(
                 text = "ادامه با گوگل",
+                enabled = isOnline,
                 isLoading = isLoading,
                 onClick = { if (isOnline) onGoogleSignIn() },
                 testTag = "customer_google_sign_in"
@@ -140,7 +120,8 @@ fun LoginScreen(
 
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(ArianaSpacing.LargeCardRadius),
+            shape = JahanStyle.CardShape,
+            shadowElevation = JahanStyle.CardElevation,
             color = ArianaColors.Surface,
             border = BorderStroke(1.dp, ArianaColors.Border)
         ) {
@@ -152,7 +133,7 @@ fun LoginScreen(
                         onClearMessages()
                     },
                     label = "شماره موبایل یا ایمیل",
-                    placeholder = "شماره موبایل یا ایمیل",
+                    placeholder = "",
                     leadingIcon = Icons.Outlined.PhoneAndroid,
                     keyboardType = KeyboardType.Email,
                     testTag = "login_identifier_input"
@@ -165,27 +146,18 @@ fun LoginScreen(
                         onClearMessages()
                     },
                     label = "رمز عبور",
-                    placeholder = "رمز عبور خود را وارد کنید",
+                    keyboardType = KeyboardType.Password,
                     leadingIcon = Icons.Outlined.Lock,
                     isPassword = true,
                     testTag = "login_password_input"
                 )
 
                 Spacer(Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
-                ) {
-                    Text(
-                        text = "بازیابی حساب؟",
-                        style = ArianaTypography.BodyMedium.copy(
-                            color = ArianaColors.PrimaryBlue,
-                            fontWeight = FontWeight.SemiBold
-                        ),
-                        modifier = Modifier
-                            .clickable { showRecoveryDialog = true }
-                            .padding(vertical = 4.dp)
-                    )
+                TextButton(enabled = !isLoading, onClick = {
+                    recoveryInput = identifier.trim()
+                    showRecoveryDialog = true
+                }, modifier = Modifier.align(Alignment.End)) {
+                    Text("بازیابی حساب؟", color = CustomerBlue)
                 }
 
                 if (!errorMessage.isNullOrBlank()) {
@@ -195,7 +167,7 @@ fun LoginScreen(
                 if (!infoMessage.isNullOrBlank()) {
                     Spacer(Modifier.height(8.dp))
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = JahanStyle.ControlShape,
                         color = ArianaColors.SuccessSoft,
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -211,37 +183,26 @@ fun LoginScreen(
                 PrimaryButton(
                     text = "ورود به حساب",
                     isLoading = isLoading,
-                    onClick = { onLogin(identifier, password) },
+                    enabled = (isOnline || backendMode == BackendMode.LocalSandbox) && identifier.isNotBlank() && password.isNotEmpty(),
+                    onClick = { onLogin(identifier.trim(), password) },
                     testTag = "login_submit_button"
                 )
             }
         }
 
         Spacer(Modifier.height(16.dp))
-        if (onGoogleSignIn == null) Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
-        ) {
-            Text(text = "حساب کاربری ندارید؟ ", style = ArianaTypography.Body.copy(color = ArianaColors.TextSecondary))
-            Text(
-                text = "ایجاد حساب جدید",
-                style = ArianaTypography.BodyMedium.copy(
-                    color = ArianaColors.PrimaryBlue,
-                    fontWeight = FontWeight.Bold
-                ),
-                modifier = Modifier
-                    .clickable(onClick = onNavigateToRegister)
-                    .padding(4.dp)
-                    .testTag("go_to_register_button")
-            )
-        }
+        if (onGoogleSignIn == null) TextButton(
+            onClick = onNavigateToRegister,
+            enabled = !isLoading,
+            modifier = Modifier.fillMaxWidth().testTag("go_to_register_button")
+        ) { Text("ایجاد حساب جدید", color = CustomerBlue) }
 
         // Sandbox preview helper (never displayed when live Supabase is connected)
         if (com.example.BuildConfig.DEBUG && backendMode == BackendMode.LocalSandbox) {
             Spacer(Modifier.height(22.dp))
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
+                shape = JahanStyle.CardShape,
                 color = ArianaColors.PrimaryBlueSoft.copy(alpha = 0.65f),
                 border = BorderStroke(1.dp, ArianaColors.PrimaryBlue.copy(alpha = 0.25f))
             ) {
@@ -259,7 +220,7 @@ fun LoginScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         OutlinedButton(
                             onClick = { onQuickDemoLogin(UserRole.CUSTOMER) },
-                            shape = RoundedCornerShape(12.dp),
+                            shape = JahanStyle.ControlShape,
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("demo_customer_login")
@@ -268,7 +229,7 @@ fun LoginScreen(
                         }
                         OutlinedButton(
                             onClick = { onQuickDemoLogin(UserRole.ADMIN) },
-                            shape = RoundedCornerShape(12.dp),
+                            shape = JahanStyle.ControlShape,
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("demo_admin_login")
@@ -281,11 +242,13 @@ fun LoginScreen(
         }
     }
 
+    }
+
     if (showRecoveryDialog) {
         AlertDialog(
             onDismissRequest = { showRecoveryDialog = false },
             containerColor = ArianaColors.Surface,
-            shape = RoundedCornerShape(16.dp),
+            shape = JahanStyle.DialogShape,
             title = { Text("بازیابی حساب", style = ArianaTypography.ScreenTitle) },
             text = {
                 if (privateManagerOnboarding) Text(
@@ -295,14 +258,15 @@ fun LoginScreen(
                     value = recoveryInput,
                     onValueChange = { recoveryInput = it },
                     label = "شماره موبایل یا ایمیل ثبت‌شده",
-                    placeholder = "0700123456"
+                    keyboardType = KeyboardType.Email
                 )
             },
             confirmButton = {
                 Button(
+                    enabled = !isLoading && (privateManagerOnboarding || (isOnline && recoveryInput.isNotBlank())),
                     onClick = {
                         if (privateManagerOnboarding) showAdminCodeDialog = true
-                        else onRecoverAccount(recoveryInput)
+                        else onRecoverAccount(recoveryInput.trim())
                         showRecoveryDialog = false
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = ArianaColors.PrimaryBlue)
@@ -333,11 +297,11 @@ private fun ManagerCodeDialog(isLoading: Boolean, onRedeem: (String, String) -> 
         AlertDialog(
             onDismissRequest = onDismiss,
             containerColor = ArianaColors.Surface,
-            shape = RoundedCornerShape(16.dp),
+            shape = JahanStyle.DialogShape,
             title = { Text("فعال‌سازی با کد مدیر", style = ArianaTypography.ScreenTitle) },
             properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),
             text = {
-                Column {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
                     AppTextField(value = code, onValueChange = { code = it.filterNot(Char::isWhitespace).take(64) },
                         label = "کد یک‌بارمصرف مدیر", placeholder = "", isPassword = true, testTag = "manager_activation_code")
                     AppTextField(value = newPassword, onValueChange = { newPassword = it },
@@ -397,7 +361,8 @@ fun RegisterScreen(
         Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(ArianaSpacing.LargeCardRadius),
+                shape = JahanStyle.CardShape,
+            shadowElevation = JahanStyle.CardElevation,
                 color = ArianaColors.Surface,
                 border = BorderStroke(1.dp, ArianaColors.Border)
             ) {
@@ -464,7 +429,7 @@ fun RegisterScreen(
                             colors = CheckboxDefaults.colors(checkedColor = ArianaColors.PrimaryBlue)
                         )
                         Text(
-                            text = "قوانین و شرایط استفاده از NetPlus را می‌پذیرم",
+                            text = "قوانین و شرایط استفاده از جهان نت را می‌پذیرم",
                             style = ArianaTypography.Secondary.copy(color = ArianaColors.TextPrimary)
                         )
                     }
@@ -477,7 +442,7 @@ fun RegisterScreen(
                     if (!infoMessage.isNullOrBlank()) {
                         Spacer(Modifier.height(8.dp))
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
+                            shape = JahanStyle.ControlShape,
                             color = ArianaColors.SuccessSoft,
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -542,7 +507,7 @@ fun RegisterScreen(
         AlertDialog(
             onDismissRequest = onDismissAuthPrompts,
             containerColor = ArianaColors.Surface,
-            shape = RoundedCornerShape(16.dp),
+            shape = JahanStyle.DialogShape,
             title = { Text("تایید شماره موبایل", style = ArianaTypography.ScreenTitle) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -595,7 +560,7 @@ fun RegisterScreen(
                 onDismissAuthPrompts()
             },
             containerColor = ArianaColors.Surface,
-            shape = RoundedCornerShape(16.dp),
+            shape = JahanStyle.DialogShape,
             title = { Text("ثبت‌نام با تایید مدیر", style = ArianaTypography.ScreenTitle) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -667,41 +632,33 @@ fun CurrencySelectionScreen(
     val selected = Currency.entries.firstOrNull { it.code == selectedCode }
 
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ArianaColors.Background)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(20.dp),
-        verticalArrangement = Arrangement.SpaceBetween
+        Modifier.fillMaxSize().background(ArianaColors.Background).safeDrawingPadding()
+            .verticalScroll(rememberScrollState()).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Column {
-            Spacer(Modifier.height(16.dp))
-            ArianaLogoMark(size = 44.dp)
-            Spacer(Modifier.height(16.dp))
-            Text(
-                text = "واحد پولی حساب خود را انتخاب کنید",
-                style = ArianaTypography.DisplayHero.copy(fontSize = 23.sp)
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = "پس از انتخاب، تمام موجودی، قیمت‌ها، شارژ حساب و سفارشات شما به همین واحد پولی نمایش داده و محاسبه می‌شوند.",
-                style = ArianaTypography.Body.copy(color = ArianaColors.TextSecondary)
-            )
-            Spacer(Modifier.height(22.dp))
-            CurrencySelector(selectedCurrency = selected, onSelect = { selectedCode = it.code })
-            if (!errorMessage.isNullOrBlank()) {
-                Spacer(Modifier.height(12.dp))
-                ErrorState(message = errorMessage)
+        Text("ارز حساب", style = ArianaTypography.ScreenTitle, color = CustomerInk)
+        Text("قیمت‌ها و موجودی کیف پول با این ارز نشان داده می‌شوند.", style = ArianaTypography.Secondary)
+        CustomerGroup {
+            Currency.entries.forEachIndexed { index, currency ->
+                if (index > 0) HorizontalDivider(color = ArianaColors.Divider)
+                Row(
+                    Modifier.fillMaxWidth().testTag("currency_option_${currency.code}")
+                        .selectable(selected == currency, enabled = !isLoading, role = androidx.compose.ui.semantics.Role.RadioButton,
+                            onClick = { selectedCode = currency.code })
+                        .heightIn(min = 62.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    RadioButton(selected == currency, null, enabled = !isLoading, colors = RadioButtonDefaults.colors(selectedColor = CustomerBlue))
+                    Text(currency.persianName, Modifier.weight(1f), style = ArianaTypography.BodyMedium, color = CustomerInk)
+                    Text(currency.code, style = ArianaTypography.Caption)
+                }
             }
         }
-
+        Text("برای تغییر ارز بعداً باید با پشتیبانی تماس بگیرید.", style = ArianaTypography.Caption)
+        if (!errorMessage.isNullOrBlank()) ErrorState(message = errorMessage)
         PrimaryButton(
-            text = "تأیید و ادامه",
-            isLoading = isLoading,
-            enabled = selected != null,
-            onClick = { selected?.let(onConfirmCurrency) },
-            testTag = "confirm_currency_button"
+            text = "تأیید و ادامه", isLoading = isLoading, enabled = selected != null && !isLoading,
+            onClick = { selected?.let(onConfirmCurrency) }, testTag = "confirm_currency_button"
         )
     }
 }

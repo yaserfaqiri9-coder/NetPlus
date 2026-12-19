@@ -18,7 +18,14 @@ private val ArianaLightColorScheme = lightColorScheme(
     secondary = ArianaColors.PrimaryDarkBlue,
     secondaryContainer = ArianaColors.PrimaryBlueSoft,
     onSecondaryContainer = ArianaColors.PrimaryBlue,
-    surfaceContainer = ArianaColors.SurfaceMuted,
+    surfaceContainer = ArianaColors.Surface,
+    surfaceContainerHighest = ArianaColors.SurfaceSubtle,
+    surfaceContainerLowest = ArianaColors.Surface,
+    surfaceDim = ArianaColors.SurfaceSubtle,
+    surfaceTint = ArianaColors.Surface,
+    outlineVariant = ArianaColors.Border,
+    errorContainer = ArianaColors.ErrorSoft,
+    onErrorContainer = ArianaColors.Error,
     surfaceContainerLow = ArianaColors.SurfaceSubtle,
     surfaceContainerHigh = ArianaColors.Surface,
     onSecondary = ArianaColors.TextOnPrimary,
@@ -34,10 +41,11 @@ private val ArianaLightColorScheme = lightColorScheme(
 )
 
 private val ArianaShapes = Shapes(
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(20.dp),
-    extraLarge = RoundedCornerShape(24.dp)
+    extraSmall = JahanStyle.ControlShape,
+    small = JahanStyle.ControlShape,
+    medium = JahanStyle.CardShape,
+    large = RoundedCornerShape(ArianaSpacing.LargeCardRadius),
+    extraLarge = JahanStyle.DialogShape
 )
 
 @Composable

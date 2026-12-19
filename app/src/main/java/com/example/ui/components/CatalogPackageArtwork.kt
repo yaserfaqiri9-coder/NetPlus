@@ -32,36 +32,21 @@ private val skuCpWord = Regex("\\bcp\\b")
 
 /** Original local artwork. The icon family describes the product, never an official brand mark. */
 @Composable
-fun CatalogPackageArtwork(product: ProductPackage, modifier: Modifier = Modifier) {
-    val key = product.imageKey.orEmpty().lowercase()
-    com.example.data.remote.catalogArtworkUrl(key)?.let { artwork ->
-        coil.compose.AsyncImage(model = artwork, contentDescription = product.title,
-            contentScale = androidx.compose.ui.layout.ContentScale.Fit, modifier = modifier)
+fun CatalogPackageArtwork(product: ProductPackage, modifier: Modifier = Modifier, network: com.example.domain.model.TelecomProvider?=null) {
+    if(network!=null) {
+        NetworkMark(network.logoKey,network.code,network.persianName,modifier)
         return
     }
-    val selected = when(key){
-        "np_internet" -> com.example.R.drawable.ref_wifi
-        "np_recharge" -> com.example.R.drawable.ref_charge
-        "np_digital" -> com.example.R.drawable.ref_other
-        else -> drawableForImageKey(key)
-    }
-    if(selected!=null){
-        androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(selected),product.title,
-            modifier=modifier,contentScale=androidx.compose.ui.layout.ContentScale.Fit)
-        return
-    }
-    val hint = "${product.gameId} ${product.imageKey} ${product.title}".lowercase()
-    val quantity = product.amountLabel.filter(Char::isDigit).toLongOrNull() ?: product.title.filter(Char::isDigit).toLongOrNull() ?: 0L
-    val art = when {
-        "pubg" in hint || "uc" in hint -> when { quantity >= 8100 -> com.example.R.drawable.ref_uc6; quantity >= 3850 -> com.example.R.drawable.ref_uc5; quantity >= 1800 -> com.example.R.drawable.ref_uc4; quantity >= 600 -> com.example.R.drawable.ref_uc3; quantity >= 300 -> com.example.R.drawable.ref_uc2; else -> com.example.R.drawable.ref_uc1 }
-        "internet" in hint -> com.example.R.drawable.ref_wifi
-        "recharge" in hint -> com.example.R.drawable.ref_charge
-        "freefire" in hint || "free fire" in hint -> com.example.R.drawable.ref_gamefree
-        "cod" in hint -> com.example.R.drawable.ref_gamecod
-        else -> com.example.R.drawable.ref_other
-    }
-    androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(art), product.title, modifier = modifier,
-        contentScale = androidx.compose.ui.layout.ContentScale.Fit)
+    val originalKey = product.imageKey.orEmpty()
+    val key = originalKey.lowercase()
+    val art = serviceIllustration(product.title, key)
+        ?: serviceIllustration(product.amountLabel, product.gameId)
+        ?: if (product.amountLabel.contains("UC", true)) com.example.R.drawable.jn_pubg else com.example.R.drawable.jn_digital
+    val fallback = androidx.compose.ui.res.painterResource(art)
+    val image = com.example.data.remote.catalogArtworkUrl(originalKey)
+    if (image != null) coil.compose.AsyncImage(image, product.title, modifier = modifier,
+        contentScale = androidx.compose.ui.layout.ContentScale.Fit, placeholder = fallback, error = fallback)
+    else androidx.compose.foundation.Image(fallback, product.title, modifier = modifier, contentScale = androidx.compose.ui.layout.ContentScale.Fit)
 
 }
 
@@ -249,3 +234,13 @@ private class PackagePainter(
     }
 }
 
+
+@Composable internal fun NetworkMark(key:String,code:String,name:String,modifier:Modifier) {
+    val url=com.example.data.remote.catalogArtworkUrl(key)
+    val id=referenceProviderArtwork(code)
+    val fallback=id?.let{androidx.compose.ui.res.painterResource(it)}
+    if(url!=null)coil.compose.AsyncImage(model=url,contentDescription=name,modifier=modifier,
+        placeholder=fallback,error=fallback,contentScale=androidx.compose.ui.layout.ContentScale.Fit)
+    else if(fallback!=null)androidx.compose.foundation.Image(fallback,name,modifier)
+    else androidx.compose.material3.Text(name.ifBlank{code},modifier,maxLines=2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+}

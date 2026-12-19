@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.JahanStyle
+
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -32,9 +34,9 @@ internal fun ManagerPasskeyScreen(firstLogin: Boolean, onExit: () -> Unit) {
         Text(if (firstLogin) "فعال‌سازی حساب مدیر" else "تأیید ورود مدیر", style = MaterialTheme.typography.headlineSmall)
         Text("با اثر انگشت یا PIN قفل دستگاه، کلید ورود جهان‌نت را تأیید کنید.")
         if (firstLogin) {
-            OutlinedTextField(current, { current = it }, label = { Text("رمز موقت") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
-            OutlinedTextField(personal, { personal = it }, label = { Text("رمز شخصی جدید") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
-            OutlinedTextField(confirmation, { confirmation = it }, label = { Text("تکرار رمز شخصی") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
+            OutlinedTextField(current, { current = it }, shape = JahanStyle.ControlShape, colors = JahanStyle.fieldColors(), label = { Text("رمز موقت") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
+            OutlinedTextField(personal, { personal = it }, shape = JahanStyle.ControlShape, colors = JahanStyle.fieldColors(), label = { Text("رمز شخصی جدید") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
+            OutlinedTextField(confirmation, { confirmation = it }, shape = JahanStyle.ControlShape, colors = JahanStyle.fieldColors(), label = { Text("تکرار رمز شخصی") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
         }
         if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
         if (android.os.Build.VERSION.SDK_INT < 28) Text("تأیید کلید مدیر به Android 9 یا جدیدتر نیاز دارد؛ از مرورگر دستگاه دارای کلید استفاده کنید.")

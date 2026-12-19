@@ -6,8 +6,8 @@ private val catalogMediaKey = Regex("np_media_[a-f0-9]{32}")
 
 /** Only allow immutable store artwork from the app's configured Supabase origin. */
 internal fun catalogArtworkUrl(key: String, baseUrl: String = JahanConfig.url): String? =
-    if (catalogMediaKey.matches(key) && baseUrl.startsWith("https://")) {
-        "${baseUrl.trimEnd('/')}/storage/v1/object/public/catalog-media/$key.jpg"
+    if (catalogMediaKey.matches(key.removeSuffix(".jpg")) && baseUrl.startsWith("https://")) {
+        "${baseUrl.trimEnd('/')}/storage/v1/object/public/catalog-media/${key.removeSuffix(".jpg")}.jpg"
     } else null
 
 internal suspend fun uploadCatalogArtwork(jpeg: ByteArray): String {

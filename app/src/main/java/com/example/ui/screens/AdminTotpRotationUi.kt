@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.JahanStyle
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -134,7 +136,7 @@ internal fun AdminTotpRotationDialog(rotation: AdminTotpRotation, onClose: () ->
                             modifier = Modifier.testTag("admin_totp_replacement_code"),
                             value = code,
                             onValueChange = { value -> code = value.mapNotNull { it.digitToIntOrNull() }.joinToString("").take(6) },
-                            label = { Text("کد شش‌رقمی رمزساز تازه") },
+                            shape = JahanStyle.ControlShape, colors = JahanStyle.fieldColors(), label = { Text("کد شش‌رقمی رمزساز تازه") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                             visualTransformation = PasswordVisualTransformation(),
                             singleLine = true,

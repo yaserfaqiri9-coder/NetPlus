@@ -60,7 +60,13 @@ data class SupabaseGameDto(
     @SerialName("service_type") val serviceType: String = "game_topup",
     @SerialName("requires_player_id") val requiresPlayerId: Boolean = true,
     @SerialName("is_popular") val isPopular: Boolean = false,
-    @SerialName("is_active") val isActive: Boolean = true
+    @SerialName("is_active") val isActive: Boolean = true,
+    @SerialName("home_order") val homeOrder: Int = 1000,
+    @SerialName("market_kind") val marketKind: String = "",
+    @SerialName("country_name") val countryName: String = "",
+    @SerialName("dial_prefix") val dialPrefix: String = "+93",
+    @SerialName("national_length") val nationalLength: Int = 9,
+    @SerialName("delivery_verified") val deliveryVerified: Boolean = false
 )
 
 @Serializable
@@ -70,7 +76,8 @@ data class SupabaseProviderDto(
     val name: String,
     @SerialName("persian_name") val persianName: String,
     @SerialName("brand_color_hex") val brandColorHex: Long = 0xFF0075DF,
-    @SerialName("is_active") val isActive: Boolean = true
+    @SerialName("is_active") val isActive: Boolean = true,
+    @SerialName("logo_key") val logoKey: String = ""
 )
 
 @Serializable
@@ -121,7 +128,8 @@ data class SupabaseOrderDto(
     @SerialName("idempotency_key") val idempotencyKey: String,
     @SerialName("image_key") val imageKey: String = "pubg",
     @SerialName("created_at") val createdAt: String,
-    @SerialName("updated_at") val updatedAt: String
+    @SerialName("updated_at") val updatedAt: String,
+    val receipt: kotlinx.serialization.json.JsonObject? = null
 )
 
 @Serializable

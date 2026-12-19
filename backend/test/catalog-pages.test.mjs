@@ -13,6 +13,11 @@ test('catalog keysets keep visibility separate from sale, return joined windows 
  assert(call.values.includes('%\\%\\_%'));assert(call.values.includes('ماه'));
  assert.equal((await app.request('/api/catalog-pages/catalog_products?after_at=9999999999&after_id=p')).status,400);
  assert.equal((await app.request('/api/catalog-pages/catalog_products?after_at=0')).status,400);
+ assert.equal((await app.request('/api/catalog-pages/games?home=true')).status,200);
+ assert.match(call.sql,/t.is_popular AND t.is_active AND cat.is_active/);
+ assert.equal((await app.request('/api/catalog-pages/games?home=false')).status,400);
+ assert.equal((await app.request('/api/catalog-pages/banners?is_active=true')).status,200);
+ assert.match(call.sql,/ORDER BY t.sort_order ASC,t.id ASC/);
  assert.equal((await app.request('/api/catalog-pages/wallets')).status,404);
  assert.equal((await app.request('/api/catalog-pages/catalog_products?order=price_afn')).status,400);
 });

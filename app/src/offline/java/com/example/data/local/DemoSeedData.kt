@@ -32,7 +32,7 @@ object DemoSeedData {
         )
         val admin = UserEntity(
             id = "admin_novatech",
-            fullName = "مدیر سیستم نت پلاس",
+            fullName = "مدیر سیستم جهان نت",
             phone = "0799000111",
             email = "admin@arianagame.af",
             passwordHash = hashPassword("Admin@2026"),
@@ -227,7 +227,7 @@ object DemoSeedData {
                 // Call of Duty CP
                 ProductPackageEntity("pkg_cod_80", "game_cod", null, "80 CP", "بسته پایه", "PACKAGES", "80 CP", null, "شارژ مستقیم اکانت کالاف دیوتی", 80L, 115L, 82000L, true, 1),
                 ProductPackageEntity("pkg_cod_420", "game_cod", null, "420 CP", "بسته بتل پس", "PACKAGES", "420 CP", null, "مناسب برای بتل پس کالاف دیوتی", 380L, 549L, 395000L, true, 2),
-                ProductPackageEntity("pkg_cod_880", "game_cod", null, "880 CP", "بسته ویژه", "PACKAGES", "880 CP", null, "تحویل فوری توسط تیم نت پلاس", 740L, 1050L, 760000L, true, 3),
+                ProductPackageEntity("pkg_cod_880", "game_cod", null, "880 CP", "بسته ویژه", "PACKAGES", "880 CP", null, "تحویل فوری توسط تیم جهان نت", 740L, 1050L, 760000L, true, 3),
 
                 // Mobile Recharge Products
                 ProductPackageEntity("pkg_rec_50", "game_recharge", null, "50 افغانی کردیت", "کردیت موبایل", "PACKAGES", "50 AFN", null, "شارژ مستقیم سیم‌کارت", 52L, 75L, 55000L, true, 1),
@@ -339,7 +339,7 @@ object DemoSeedData {
             listOf(
                 NotificationEntity("not_1", customer.id, "سفارش #AG125436 تکمیل شد", "بسته 300 UC پابجی با موفقیت به حساب شما ارسال گردید.", "order_completed", false, now - hour),
                 NotificationEntity("not_2", customer.id, "برگشت وجه سفارش #AG125420", "مبلغ 260 افغانی بابت لغو سفارش بسته اینترنت به کیف پول شما بازگشت.", "order_refund", false, now - day + hour),
-                NotificationEntity("not_3", customer.id, "خوش آمدید به NetPlus", "سفارش‌های بازی و شارژ مخابراتی با تحویل مطمئن و پشتیبانی همیشگی.", "admin_broadcast", true, now - 3 * day)
+                NotificationEntity("not_3", customer.id, "خوش آمدید به جهان نت", "سفارش‌های بازی و شارژ مخابراتی با تحویل مطمئن و پشتیبانی همیشگی.", "admin_broadcast", true, now - 3 * day)
             )
         )
 
@@ -353,7 +353,7 @@ object DemoSeedData {
                 supportPhone = "+93 700 123 456",
                 supportTelegram = "",
                 supportEmail = "",
-                paymentInstructions = "لطفاً مبلغ مورد نظر را به یکی از حساب‌های رسمی یا نمایندگی NetPlus پرداخت کرده و شماره پیگیری و تصویر رسید را ثبت نمایید. موجودی پس از تایید مدیر افزایش می‌یابد.",
+                paymentInstructions = "لطفاً مبلغ مورد نظر را به یکی از حساب‌های رسمی یا نمایندگی جهان نت پرداخت کرده و شماره پیگیری و تصویر رسید را ثبت نمایید. موجودی پس از تایید مدیر افزایش می‌یابد.",
                 termsText = "تمامی سفارشات پس از بررسی توسط تیم اجرایی به‌صورت دستی انجام می‌شوند. مسئولیت صحت Player ID یا شماره موبایل بر عهده خریدار است.",
                 privacyText = "اطلاعات حساب و تراکنش‌های شما به‌صورت رمزنگاری‌شده و محرمانه در سرورهای امن نگهداری می‌شوند.",
                 receiptUploadEnabled = true,

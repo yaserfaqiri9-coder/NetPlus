@@ -34,8 +34,8 @@ export function database(connectionString) {
   const dataTables = new Set(['profiles','wallets','categories','banners','games','telecom_providers','products','catalog_products',
     'orders','order_status_history','ledger_transactions','deposit_requests','notifications','app_settings','payment_methods']);
   const catalog = new Set(['categories','banners','games','telecom_providers','products','app_settings']);
-  const rpcNames = new Set(['jahan_completed_order_change','jahan_completed_order_history','jahan_order_execution','jahan_cost','jahan_treasury_fund','jahan_treasury_reverse','jahan_treasury_report','select_initial_currency','select_google_currency','place_order_quoted_v2',
-    'admin_adjust_wallet_balance_v2','admin_review_deposit_request','admin_update_order_status',
+  const rpcNames = new Set(['jahan_allocation_replace','jahan_open_order_change','jahan_completed_order_change','jahan_completed_order_history','jahan_order_execution','jahan_cost','jahan_treasury_fund','jahan_treasury_reverse','jahan_treasury_report','select_initial_currency','select_google_currency','place_order_quoted_v2','place_afghan_recharge_v3','afghan_recharge_rate',
+    'admin_catalog_sale_rate','admin_toman_sale_rate','admin_product_price_basis','admin_sales_week','admin_change_customer_currency','admin_adjust_wallet_balance_v2','admin_review_deposit_request','admin_update_order_status',
     'admin_set_customer_active','admin_dashboard_counts','admin_financial_summary','admin_report_ledger',
     'admin_report_audit','admin_fulfillment_cost','admin_set_fulfillment_cost','admin_save_payment_method',
     'admin_archive_payment_method','submit_deposit_request_v2']);
@@ -61,7 +61,8 @@ export function database(connectionString) {
   function column(table, name) { assert(dataTables.has(table) && columns.get(table)?.has(name)); return identifier(name); }
   async function rpc(client, name, payload) {
     const fn = functions.get(name); assert(fn && payload && !Array.isArray(payload), 400, 'unknown_operation');
-    const args = fn.proargnames.slice(0, fn.argtypes.length); const keys = Object.keys(payload);
+    // PostgreSQL returns NULL proargnames for zero-argument functions.
+    const args = (fn.proargnames ?? []).slice(0, fn.argtypes.length); const keys = Object.keys(payload);
     assert(keys.every(key => args.includes(key)), 400, 'unknown_argument');
     const required = args.slice(0, args.length - fn.pronargdefaults);
     assert(required.every(key => Object.hasOwn(payload, key)), 400, 'missing_argument');

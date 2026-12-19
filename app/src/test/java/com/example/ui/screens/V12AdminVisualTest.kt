@@ -1,4 +1,7 @@
 package com.example.ui.screens
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.Scaffold
+import androidx.compose.ui.Modifier
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import android.graphics.Bitmap
@@ -25,8 +28,26 @@ private fun capture(width:Int){
  val state=com.example.ui.ArianaAppUiState(authState=com.example.ui.AuthUiState.Authenticated(user),isOnline=false)
  var page by androidx.compose.runtime.mutableStateOf(0)
  var view:View?=null
- compose.setContent{view=LocalView.current;ArianaTheme{when(page){0->AdminDashboardScreen(state,{}, {}, {}, {}, {}, {}, {}, {});1->AdminUsersScreen(state,{},{});else->AdminReportsScreen(state,{})}}}
- for(i in 0..2){compose.runOnIdle{page=i};compose.waitForIdle()
+ compose.setContent {
+  view=LocalView.current
+  ArianaTheme {
+   Scaffold(bottomBar={ AdminBottomNavigation(listOf(0,3,2,2,4,4,1)[page]) {} }) { padding ->
+    Box(Modifier.fillMaxSize().padding(bottom=padding.calculateBottomPadding())
+      .consumeWindowInsets(PaddingValues(bottom=padding.calculateBottomPadding()))) {
+     when(page) {
+      0 -> AdminDashboardScreen(state,{}, {}, {}, {}, {}, {}, {}, {})
+      1 -> AdminUsersScreen(state,{},{})
+      2 -> AdminReportsScreen(state,{})
+      3 -> AdminFinanceHub(null,{},{},{},{},{},{},{},{})
+      4 -> AdminMoreHub({},{},{},{})
+      5 -> AdminServicesHub({},{})
+      6 -> AdminOrdersScreen(state,"ALL",{},{})
+     }
+    }
+   }
+  }
+ }
+ for(i in 0..6){compose.runOnIdle{page=i};compose.waitForIdle()
  compose.runOnIdle{val v=requireNotNull(view).rootView;val b=Bitmap.createBitmap(v.width,v.height,Bitmap.Config.ARGB_8888);v.draw(Canvas(b));check(b.width==width);val dest=File("build/v13-visual/admin-"+i+"-"+width+".png");dest.parentFile.mkdirs();dest.outputStream().use{b.compress(Bitmap.CompressFormat.PNG,100,it)};b.recycle()}}
 }
 @Test @Config(sdk=[34],qualifiers="w320dp-h844dp-mdpi") fun guest320()=capture(320)

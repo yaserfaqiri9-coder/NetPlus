@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -118,7 +119,7 @@ fun ServicesDiscoveryScreen(
         Spacer(Modifier.height(6.dp))
         AppHeader(
             title = "سلام، ${user.fullName} \uD83D\uDC4B",
-            subtitle = "به NetPlus خوش آمدید",
+            subtitle = "به جهان نت خوش آمدید",
             userName = user.fullName,
             unreadCount = unreadCount,
             showLogoBrand = false,
@@ -265,7 +266,7 @@ fun GamesListScreen(
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
-        AppHeader(title = "تمام بازی‌ها و خدمات", showBack = true, onBack = onBack)
+        CustomerHeader("بازی‌ها و خدمات", onBack)
 
         Column(modifier = Modifier.padding(horizontal = ArianaSpacing.ScreenHorizontal)) {
             Spacer(Modifier.height(8.dp))
@@ -278,17 +279,13 @@ fun GamesListScreen(
             val tabs = listOf("همه") + categories.map { it.title }
             val activeIds = listOf("ALL") + categories.map { it.id }
             val selIdx = activeIds.indexOf(selectedCategoryId).coerceAtLeast(0)
-            SegmentedControl(
-                options = tabs,
-                selectedIndex = selIdx,
-                onSelect = { idx -> selectedCategoryId = activeIds.getOrElse(idx) { "ALL" } }
-            )
-            BusinessPageControls(categoryWindow)
+            StoreFilters(tabs, selIdx) { idx -> selectedCategoryId = activeIds.getOrElse(idx) { "ALL" } }
+            StorePaging(categoryWindow)
             Spacer(Modifier.height(14.dp))
         }
 
-        BusinessPageControls(gameWindow)
-        if (filteredGames.isEmpty()&&!gameWindow.loading) {
+        StorePaging(gameWindow)
+        if (filteredGames.isEmpty()&&!gameWindow.loading && gameWindow.error == null) {
             Box(modifier = Modifier.padding(ArianaSpacing.ScreenHorizontal)) {
                 EmptyState(
                     title = "خدمتی یافت نشد",
@@ -298,7 +295,7 @@ fun GamesListScreen(
             }
         } else {
             LazyVerticalGrid(
-                columns = GridCells.Fixed(4),
+                columns = GridCells.Adaptive(90.dp),
                 contentPadding = PaddingValues(
                     start = ArianaSpacing.ScreenHorizontal,
                     end = ArianaSpacing.ScreenHorizontal,
@@ -328,7 +325,7 @@ fun SearchScreen(
     onOpenMobileRecharge: () -> Unit,
     onOpenCheckout: (String) -> Unit
 ) {
-    var query by remember { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf("") }
     val user = (state.authState as? com.example.ui.AuthUiState.Authenticated)?.user
     val currency = state.wallet?.currency ?: user?.currency ?: Currency.AFN
 
@@ -369,140 +366,79 @@ fun SearchScreen(
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
-        AppHeader(title = if (query.isBlank()) "همهٔ بسته‌ها" else "جستجو", showBack = true, onBack = onBack)
+        CustomerHeader("جستجوی بسته‌ها", onBack)
 
         Column(modifier = Modifier.padding(horizontal = ArianaSpacing.ScreenHorizontal)) {
             Spacer(Modifier.height(8.dp))
             SearchBar(
                 query = query,
                 onQueryChange = { query = it },
-                placeholder = "جستجو در بازی‌ها، اپراتورها و بسته‌ها..."
+                placeholder = "نام بازی، شبکه یا بسته"
             )
             Spacer(Modifier.height(12.dp))
         }
 
-        if (!state.isOnline) {
-            OfflineIndicator(lastSyncEpochMs = state.localPrefs.lastSyncEpochMs)
-        }
-
-        if(query.isNotBlank()) {
-            Text("بازی‌ها و خدمات",Modifier.padding(horizontal=16.dp));BusinessPageControls(gamesWindow)
-            Text("اپراتورها",Modifier.padding(horizontal=16.dp));BusinessPageControls(providersWindow)
-        }
-        BusinessPageControls(productsWindow)
-        if (matchedGames.isEmpty() && matchedProviders.isEmpty() && matchedProducts.isEmpty() && !productsWindow.loading && !gamesWindow.loading && !providersWindow.loading) {
-            Box(modifier = Modifier.padding(ArianaSpacing.ScreenHorizontal)) {
-                EmptyState(
-                    title = if (query.isBlank()) "بسته‌ای برای نمایش نیست" else "نتیجه‌ای یافت نشد",
-                    subtitle = if (query.isBlank()) "بسته‌ها پس از آماده‌شدن اینجا نمایش داده می‌شوند."
-                        else "هیچ بازی، اپراتور یا بسته‌ای با عبارت «$query» پیدا نشد.",
-                    icon = Icons.Outlined.SearchOff
-                )
-            }
-        } else {
+        val searching = query.isNotBlank()
+        val windows = if (searching) listOf(gamesWindow, providersWindow, productsWindow) else listOf(productsWindow)
+        val empty = matchedGames.isEmpty() && matchedProviders.isEmpty() && matchedProducts.isEmpty()
+        key(query) {
             LazyColumn(
-                modifier = Modifier.testTag("storefront_catalog_list"),
+                modifier = Modifier.fillMaxWidth().weight(1f).testTag("storefront_catalog_list"),
                 contentPadding = PaddingValues(horizontal = ArianaSpacing.ScreenHorizontal, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                if (matchedGames.isNotEmpty()) {
-                    item {
-                        Text("بازی‌ها و خدمات", style = ArianaTypography.SectionHeading)
-                    }
-                    items(matchedGames, key = { "g_${it.id}" }) { game ->
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(18.dp))
-                                .clickable {
-                                    when (game.serviceType) {
-                                        ServiceType.MOBILE_RECHARGE -> onOpenMobileRecharge()
-                                        ServiceType.INTERNET_PACKAGE -> onOpenInternetPackages()
-                                        else -> onOpenGameDetails(game.id)
-                                    }
-                                },
-                            shape = RoundedCornerShape(18.dp),
-                            color = ArianaColors.Surface,
-                            border = BorderStroke(1.dp, ArianaColors.Border)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                GameThumbnail(
-                                    imageKey = game.imageKey,
-                                    title = game.name,
-                                    modifier = Modifier
-                                        .size(52.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                )
-                                Spacer(Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(game.name, style = ArianaTypography.CardTitle)
-                                    Text(game.description, style = ArianaTypography.Secondary, maxLines = 1)
-                                }
+                if (!state.isOnline) item { CustomerOffline(state.localPrefs.lastSyncEpochMs) }
+                if (empty && windows.none { it.loading || it.error != null }) item {
+                    CustomerEmpty(
+                        if (searching) "نتیجه‌ای یافت نشد" else "بسته‌ای برای نمایش نیست",
+                        if (searching) "نام کوتاه‌تر یا املای دیگری را امتحان کنید." else "بسته‌ها پس از آماده‌شدن اینجا نمایش داده می‌شوند.",
+                        Icons.Outlined.SearchOff
+                    )
+                }
+                if (matchedGames.isNotEmpty() || searching && gamesWindow.error != null) item {
+                    Text("بازی‌ها و خدمات", style = ArianaTypography.SectionHeading)
+                }
+                items(matchedGames, key = { "g_${it.id}" }) { game ->
+                    CustomerGroup {
+                        Row(Modifier.fillMaxWidth().clickable {
+                            when (game.serviceType) {
+                                ServiceType.MOBILE_RECHARGE -> onOpenMobileRecharge()
+                                ServiceType.INTERNET_PACKAGE -> onOpenInternetPackages()
+                                else -> onOpenGameDetails(game.id)
                             }
+                        }.padding(12.dp), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            GameThumbnail(game.imageKey, game.name, Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)))
+                            Text(game.name, Modifier.weight(1f), style = ArianaTypography.CardTitle)
+                            Icon(Icons.Outlined.ChevronLeft, null, tint = ArianaColors.TextMuted)
                         }
                     }
                 }
-
-                if (matchedProviders.isNotEmpty()) {
-                    item {
-                        Spacer(Modifier.height(6.dp))
-                        Text("شبکه‌های مخابراتی", style = ArianaTypography.SectionHeading)
+                if (searching) item { StorePaging(gamesWindow) }
+                if (matchedProviders.isNotEmpty() || searching && providersWindow.error != null) item {
+                    Text("شبکه‌های مخابراتی", style = ArianaTypography.SectionHeading)
+                }
+                items(matchedProviders, key = { "pr_${it.id}" }) { provider ->
+                    CustomerGroup {
+                        CustomerRowLink(provider.persianName, Icons.Outlined.SignalCellularAlt,
+                            "انتخاب شبکه و بستهٔ انترنت", onOpenInternetPackages)
                     }
-                    items(matchedProviders, key = { "pr_${it.id}" }) { prov ->
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
-                                .clickable(onClick = onOpenInternetPackages),
-                            shape = RoundedCornerShape(16.dp),
-                            color = ArianaColors.Surface,
-                            border = BorderStroke(1.dp, ArianaColors.Border)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(Color(prov.brandColorHex)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(prov.code.take(2), color = Color.White, fontWeight = FontWeight.Bold)
-                                }
-                                Spacer(Modifier.width(12.dp))
-                                Text(prov.persianName, style = ArianaTypography.CardTitle)
-                            }
+                }
+                if (searching) item { StorePaging(providersWindow) }
+                if (matchedProducts.isNotEmpty() || productsWindow.error != null) item {
+                    Text(if (searching) "بسته‌ها" else "همهٔ بسته‌ها", style = ArianaTypography.SectionHeading)
+                }
+                items(matchedProducts, key = { "pd_${it.id}" }) { product ->
+                    val game = activeGames[product.gameId]
+                    val allowed = product.isAvailableForPurchase(currency, game, activeProviderIds)
+                    ProductPackageCard(product, currency, onBuyClick = {
+                        if (allowed && state.isOnline) {
+                            if (game?.serviceType == ServiceType.MOBILE_RECHARGE) onOpenMobileRecharge()
+                            else onOpenCheckout(product.id)
                         }
-                    }
+                    }, buyEnabled = state.isOnline, saleAvailable = allowed)
                 }
-
-                if (matchedProducts.isNotEmpty()) {
-                    item {
-                        Spacer(Modifier.height(6.dp))
-                        Text("بسته‌ها و محصولات", style = ArianaTypography.SectionHeading)
-                    }
-                    items(matchedProducts, key = { "pd_${it.id}" }) { product ->
-                        val game = activeGames[product.gameId]
-                        val allowed = product.isAvailableForPurchase(currency, game, activeProviderIds)
-                        ProductPackageCard(
-                            product = product,
-                            currency = currency,
-                            onBuyClick = {
-                                if (allowed && state.isOnline) {
-                                    if (game?.serviceType == ServiceType.MOBILE_RECHARGE) onOpenMobileRecharge()
-                                    else onOpenCheckout(product.id)
-                                }
-                            },
-                            buyEnabled = state.isOnline,
-                            saleAvailable = allowed
-                        )
-                    }
-                }
+                item { StorePaging(productsWindow) }
             }
         }
     }

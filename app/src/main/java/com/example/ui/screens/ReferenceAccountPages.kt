@@ -38,14 +38,15 @@ internal fun ReferenceOverlay(dismiss:()->Unit, surface:Color=Color.White, conte
 
 @Composable
 internal fun LoginPrompt(dismiss:()->Unit,login:()->Unit){
-    ReferenceOverlay(dismiss,Mist) {
-        Label("ورود به حساب",Modifier.fillMaxWidth(),18,Color.DarkGray,FontWeight.Bold,TextAlign.Center)
-        Spacer(Modifier.height(20.ru))
-        Label("برای ادامه نیاز است وارد حساب کاربری خود شوید",Modifier.fillMaxWidth(),16,Color.DarkGray,align=TextAlign.Center)
-        Spacer(Modifier.height(29.ru))
-        Row(Modifier.fillMaxWidth().padding(horizontal=12.ru),horizontalArrangement=Arrangement.spacedBy(20.ru)){
-            Action("ورود به حساب کاربری",login,Modifier.weight(1f),height=48)
-            Action("خیر",dismiss,Modifier.weight(1f),Color(0xFFD1D5DB),Color.DarkGray,height=48)
+    ReferenceOverlay(dismiss) {
+        androidx.compose.material3.Text("برای خرید وارد شوید", style = com.example.ui.theme.ArianaTypography.SectionHeading, color = CustomerInk)
+        Spacer(Modifier.height(10.dp))
+        androidx.compose.material3.Text("بعد از ورود می‌توانید همین بسته را بررسی کنید.",
+            style = com.example.ui.theme.ArianaTypography.Secondary)
+        Spacer(Modifier.height(20.dp))
+        com.example.ui.components.PrimaryButton("ورود به حساب کاربری", login)
+        androidx.compose.material3.TextButton(onClick = dismiss, modifier = Modifier.fillMaxWidth()) {
+            androidx.compose.material3.Text("بازگشت به فروشگاه", color = CustomerBlue)
         }
     }
 }
@@ -138,13 +139,26 @@ internal fun AccountMenu(back:()->Unit,home:(()->Unit)?,action:(Int)->(()->Unit)
 
 @Composable
 internal fun IdentityPage(username:String,name:String,back:()->Unit,home:(()->Unit)?) {
-    Column {
-        ReferenceTop("پروفایل من",back,home)
-        Column(Modifier.padding(24.ru)){
-            Row(Modifier.fillMaxWidth().height(48.ru),verticalAlignment=Alignment.CenterVertically){
-                Label("نام کاربری : ");Label(username)
+    Column(Modifier.fillMaxSize().background(com.example.ui.theme.ArianaColors.Background)) {
+        CustomerHeader("پروفایل من", back) {
+            if (home != null) androidx.compose.material3.TextButton(onClick = home) { androidx.compose.material3.Text("خانه", color = CustomerBlue) }
+        }
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)) {
+            CustomerGroup {
+                Column(Modifier.padding(16.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    com.example.ui.components.ProfileAvatar(name, size = 64.dp)
+                    androidx.compose.material3.Text(name, style = com.example.ui.theme.ArianaTypography.SectionHeading, color = CustomerInk)
+                    if (username.isNotBlank()) {
+                        HorizontalDivider(color = com.example.ui.theme.ArianaColors.Divider)
+                        androidx.compose.material3.Text("نام کاربری", style = com.example.ui.theme.ArianaTypography.Caption)
+                        androidx.compose.foundation.text.selection.SelectionContainer {
+                            androidx.compose.material3.Text(username, style = com.example.ui.theme.ArianaTypography.Body.copy(
+                                textDirection = androidx.compose.ui.text.style.TextDirection.Ltr))
+                        }
+                    }
+                }
             }
-            Spacer(Modifier.height(24.ru));Entry(name,{},"نام و نام خانوادگی",floating=true,readOnly=true,height=58)
         }
     }
 }

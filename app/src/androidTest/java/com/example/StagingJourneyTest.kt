@@ -44,11 +44,11 @@ class StagingJourneyTest {
         picture.recycle()
     }
     private fun managerDashboard() {
-        find(hasTestTag("assistance_totp") or text("مدیریت خدمات و بسته‌ها"))
+        find(hasTestTag("assistance_totp") or hasTestTag("admin_notifications"))
         if(ui.onAllNodes(hasTestTag("assistance_totp")).fetchSemanticsNodes().isNotEmpty()){
             write(hasTestTag("assistance_totp"),args.getString("otp").orEmpty());click(text("تأیید رمزساز"))
         }
-        find(text("مدیریت خدمات و بسته‌ها"))
+        find(hasTestTag("admin_notifications"))
     }
     @Test fun stageJourney() {
         val phase=args.getString("phase")
@@ -66,7 +66,7 @@ class StagingJourneyTest {
             }
             "adminCredit" -> {
                 managerDashboard();click(text("مشتریان"));write(hasSetTextAction(),phone)
-                click(text("Stage Buyer") and hasClickAction());find(text("جزئیات و شارژ دستی کاربر"))
+                click(text("Stage Buyer") and hasClickAction());find(text("پروفایل مشتری"));click(text("شارژ دستی"))
                 write(hasTestTag("amount_input"),"۱۰")
                 write(hasTestTag("admin_credit_reference"),"STAGE-DESIGN-CASH-10")
                 write(hasTestTag("admin_credit_note"),"وصول آزمایشی")
@@ -75,7 +75,7 @@ class StagingJourneyTest {
                 ui.waitUntil(20000){ui.onAllNodes(hasText("STAGE-DESIGN-CASH-10") and hasSetTextAction()).fetchSemanticsNodes().isEmpty()}
             }
             "serviceCreate" -> {
-                managerDashboard();click(text("مدیریت خدمات و بسته‌ها"));click(text("بازی‌ها و خدمات"));click(text("+ افزودن بازی یا خدمت"))
+                managerDashboard();click(text("بیشتر"));click(text("مدیریت خدمات"));click(text("بازی‌ها و خدمات"));click(text("+ افزودن بازی یا خدمت"))
                 write(hasTestTag("catalog_service_name"),"Stage Gems")
                 click(hasTestTag("catalog_service_category"));click(hasTestTag("catalog_service_category_option_lab"))
                 click(hasTestTag("catalog_service_image"));click(hasTestTag("catalog_service_image_option_freefire"))
@@ -84,8 +84,8 @@ class StagingJourneyTest {
             "serviceRead" -> {click(text("خدمات"));click(text("Stage Gems") and hasClickAction());find(text("بسته‌ای موجود نیست"))}
             "dashboardDesign" -> { managerDashboard();capture("manager") }
             "internetDesign" -> {
-                click(text("بستهٔ انترنت افغانستان"));click(hasTestTag("country_0"));click(text("مشاهده محصولات"))
-                click(text("اینترنت"));click(text("تایید خرید"));find(hasText("بستهٔ روزانه",substring=true))
+                click(text("بستهٔ انترنت افغانستان"));click(hasTestTag("internet_show_packages"))
+                find(hasText("بستهٔ روزانه",substring=true))
             }
             "mobileOrder" -> {
                 click(text("شارژ موبایل افغانستان"));write(hasTestTag("recharge_phone"),phone)
@@ -94,31 +94,31 @@ class StagingJourneyTest {
             }
             "customerTour" -> {
                 fun back(){InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);ui.waitForIdle()}
-                click(text("خدمات"));click(text("تازه‌سازی خدمات"));click(text("بازی آزمایشی") and hasClickAction())
+                click(hasTestTag("customer_tab_1"));click(hasContentDescription("تازه‌سازی خدمات"));click(text("بازی آزمایشی") and hasClickAction())
                 click(hasTestTag("catalog_package_details_lab-pack"))
                 find(hasTestTag("catalog_package_dialog_lab-pack"))
                 back()
                 back()
-                click(text("سفارش‌های من"));click(hasTestTag("order_card_"+phone));find(text("جزئیات سفارش"));back()
-                click(text("کیف پول"));find(text("کیف پول من"));click(text("فیلتر"));find(text("تاریخچه"));back()
-                click(text("شارژ حساب"));find(text("شارژ موجودی کیف پول"));back()
-                click(text("حساب من"));click(text("اطلاعات کاربر"));find(text("پروفایل من"));back()
-                click(text("حساب کاربری"));find(text("پروفایل و حساب کاربری"))
-                listOf("معلومات حساب","تنظیمات امنیتی و رمز عبور","پشتیبانی و تماس با ما","درباره NetPlus و قوانین").forEach {
-                    click(text(it));find(text("تنظیمات و پشتیبانی"));back()
+                click(hasTestTag("customer_tab_2"));click(hasTestTag("order_card_"+phone));find(text("جزئیات سفارش"));back()
+                click(hasTestTag("customer_tab_3"));find(text("کیف پول من"));click(text("همه تراکنش‌ها"));find(text("تاریخچه"));back()
+                click(hasTestTag("wallet_add_balance_button"));find(text("افزایش موجودی"));back()
+                click(hasTestTag("customer_tab_4"));click(text("اطلاعات کاربر"));find(text("پروفایل من"));back()
+                click(text("حساب کاربری"));find(text("حساب کاربری") and !hasClickAction())
+                listOf("معلومات حساب","تغییر رمز عبور","زبان و دریافت اعلان","پشتیبانی","درباره جهان نت").forEach {
+                    click(text(it));find(text(it) and !hasClickAction());back()
                 }
                 back();click(text("اعلان‌ها"));back();click(text("گزارش مالی"));click(text("مشاهده تراکنش‌ها"));find(text("تاریخچه"));back();back()
                 click(text("همهٔ بسته‌ها"))
             }
             "adminTour" -> {
                 fun back(){InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);ui.waitForIdle()}
-                managerDashboard();capture("manager");click(text("مدیریت خدمات و بسته‌ها"))
-                listOf("بسته‌ها و قیمت","بازی‌ها و خدمات","اپراتورها","دسته‌بندی‌ها","بنرها").forEach { tab ->
-                    click(text(tab));click(hasText("+ افزودن",substring=true));find(hasTestTag("catalog_editor_save"));click(text("انصراف"))
+                managerDashboard();capture("manager");click(text("بیشتر"));click(text("مدیریت خدمات"))
+                listOf("بسته‌ها و قیمت‌ها","بازی‌ها و خدمات","اپراتورها","دسته‌بندی‌ها","بنرها").forEach { tab ->
+                    click(text(tab));click(hasText("+ افزودن",substring=true));find(hasTestTag("catalog_editor_save"));click(text("انصراف"));back()
                 }
-                back();click(hasText("گزارش فروش، دفتر مالی",substring=true));back()
-                click(text("روش‌های پرداخت شارژ"));back();click(text("پرداخت‌ها"));click(text("مشتریان"))
-                click(text("Stage Buyer"));find(text("جزئیات و شارژ دستی کاربر"));back()
+                back();click(text("مالی"));click(text("گزارش‌ها"));back()
+                click(text("روش‌های پرداخت"));back();click(text("درخواست‌های شارژ"));back();click(text("مشتریان"))
+                click(text("Stage Buyer"));find(text("پروفایل مشتری"));back()
                 click(text("بیشتر"));click(text("سفارش‌ها"))
             }
             "livePrice" -> {
@@ -134,13 +134,13 @@ class StagingJourneyTest {
                 ui.waitUntil(75000){ui.onAllNodes(changed or asciiChanged).fetchSemanticsNodes().isNotEmpty()}
             }
             "catalogCreate","catalogPrice","catalogPause" -> {
-                managerDashboard();capture("manager");click(text("مدیریت خدمات و بسته‌ها"))
+                managerDashboard();capture("manager");click(text("بیشتر"));click(text("مدیریت خدمات"))
+                click(text("بسته‌ها و قیمت‌ها"))
                 if(phase=="catalogCreate"){
-                    click(text("+ افزودن بسته جدید"))
+                    click(text("+ افزودن بسته"))
                     write(hasTestTag("catalog_product_title"),phone)
                     click(hasTestTag("catalog_product_service"));click(hasTestTag("catalog_product_service_option_lab"))
                     write(hasTestTag("catalog_product_amount"),"۶۰ UC")
-                    click(hasTestTag("catalog_product_visible"));click(hasTestTag("catalog_product_active"))
                 }else{
                     val edit=hasTestTag("edit_"+phone)
                     ui.onAllNodes(hasScrollAction()).fetchSemanticsNodes().indices.forEach { index ->
@@ -148,10 +148,13 @@ class StagingJourneyTest {
                     }
                     click(edit)
                 }
-                if(phase=="catalogPause")click(hasTestTag("catalog_product_active"))
-                else write(hasTestTag("catalog_price_afn"),if(phase=="catalogCreate") "35" else "36")
                 click(hasTestTag("catalog_editor_save"))
-                find(hasText("ذخیره",substring=true) or text("مدیریت محصولات و کاتالوگ"))
+                if(phase!="catalogPause")write(hasTestTag("catalog_price_afn"),if(phase=="catalogCreate") "35" else "36")
+                click(hasTestTag("catalog_editor_save"))
+                if(phase=="catalogCreate")click(hasTestTag("catalog_product_visible"))
+                if(phase!="catalogPrice")click(hasTestTag("catalog_product_active"))
+                click(hasTestTag("catalog_editor_save"))
+                find(hasText("ذخیره",substring=true) or text("بسته‌ها و قیمت‌ها"))
             }
             "rechargeDesign" -> {
                 click(text("شارژ موبایل افغانستان"))
@@ -175,8 +178,8 @@ class StagingJourneyTest {
                 find(tag).let { if(phase=="inspectPaused")it.assertIsNotEnabled() else it.assertIsEnabled() }
             }
             "guest","guestReturn" -> {
-                click(text("ورود میهمان"));click(text("افغانی"));click(text("بازی آزمایشی"))
-                click(hasText("بسته آزمایشی",substring=true));click(text("خیر"))
+                click(text("ورود میهمان"));click(text("بازی آزمایشی"));click(text("افغانی"))
+                click(hasText("بسته آزمایشی",substring=true));click(text("بازگشت به فروشگاه"))
                 click(hasText("بسته آزمایشی",substring=true));click(text("ورود به حساب کاربری"))
                 find(hasTestTag("login_identifier_input"))
                 if(phase=="guestReturn"){
@@ -188,9 +191,14 @@ class StagingJourneyTest {
             }
             "register" -> {
                 click(text("ثبت نام با موبایل"))
-                listOf("نام و تخلص" to "Stage Buyer","شماره موبایل" to phone,"شماره تذکره" to "1234567",
-                    "رمز عبور" to password,"تأیید رمز عبور" to password).forEach{(field,value)->write(hasContentDescription(field),value)}
-                click(text("ارسال درخواست"));find(hasText("پس از بررسی",substring=true))
+                listOf("name" to "Stage Buyer","phone" to phone,"password" to password,"confirm" to password)
+                    .forEach{(field,value)->write(hasTestTag("registration_"+field),value)}
+                click(hasTestTag("registration_next"))
+                // The device operator picks synthetic staging images through the system picker.
+                val submit=hasTestTag("registration_submit")
+                find(submit).assertIsNotEnabled()
+                ui.waitUntil(120000){ui.onAllNodes(submit and isEnabled()).fetchSemanticsNodes().isNotEmpty()}
+                click(submit);find(hasText("پس از بررسی",substring=true))
             }
             "pending","customer","manager","rejected" -> {
                 login(phone,password)
@@ -202,11 +210,11 @@ class StagingJourneyTest {
                 }
             }
             "approve","reject" -> {
-                find(hasTestTag("assistance_totp") or text("درخواست‌های ثبت‌نام"))
+                find(hasTestTag("assistance_totp") or hasTestTag("admin_notifications"))
                 if(ui.onAllNodes(hasTestTag("assistance_totp")).fetchSemanticsNodes().isNotEmpty()){
                     write(hasTestTag("assistance_totp"),args.getString("otp").orEmpty());click(text("تأیید رمزساز"))
                 }
-                find(text("درخواست‌های ثبت‌نام"));click(text("تازه‌سازی درخواست‌ها"));click(hasText(phone,substring=true))
+                click(text("عضویت‌های جدید"));find(text("درخواست‌های ثبت‌نام"));click(text("تازه‌سازی"));click(hasText(phone,substring=true))
                 if(phase=="approve"){click(isToggleable());click(text("تأیید حساب"))}
                 else {write(hasSetTextAction(),"اصلاح مدرک آزمایشی");click(text("رد درخواست"))}
                 find(text("تصمیم ثبت شد."))
@@ -221,17 +229,20 @@ class StagingJourneyTest {
                     write(hasTestTag("deposit_reference"),"STAGE-"+phone)
                     click(hasTestTag("submit_deposit_request_button"));find(hasText("بدون اعشار",substring=true))
                     write(hasTestTag("amount_input"),"120");click(hasTestTag("submit_deposit_request_button"))
+                    click(hasTestTag("confirm_deposit_request_button"))
                     find(hasTestTag("checkout_recipient_input")).assertTextContains(phone)
                  }else{click(hasTestTag("checkout_confirm_button"));if(phase=="purchase")find(text("سفارش شما ثبت شد")) else find(hasText("اینترنت",substring=true) or hasText("ثبت سفارش تأیید نشد",substring=true) or text("سفارش شما ثبت شد") or hasText("اتصال",substring=true))}
             }
             "reviewDeposit","finish","cancel"->{
-                find(hasTestTag("assistance_totp") or text("درخواست‌های ثبت‌نام"))
+                find(hasTestTag("assistance_totp") or hasTestTag("admin_notifications"))
                 if(ui.onAllNodes(hasTestTag("assistance_totp")).fetchSemanticsNodes().isNotEmpty()){
                     write(hasTestTag("assistance_totp"),args.getString("otp").orEmpty());click(text("تأیید رمزساز"))
                 }
                 if(phase=="reviewDeposit"){
-                    click(text("پرداخت‌ها"));click(text("تأیید و شارژ حساب"))
-                    ui.waitUntil(15000){ui.onAllNodes(text("تأیید و شارژ حساب")).fetchSemanticsNodes().isEmpty()}
+                    click(text("مالی"));click(text("درخواست‌های شارژ"))
+                    click(hasTestTag("admin_deposit_row") and hasText("STAGE-"+phone, substring=true))
+                    click(text("تأیید و شارژ"));click(text("تأیید"))
+                    ui.waitUntil(15000){ui.onAllNodes(text("تأیید و شارژ")).fetchSemanticsNodes().isEmpty()}
                 }else{
                     click(text("سفارش‌ها"));click(hasTestTag("order_card_"+phone))
                     click(text("گرفتن مسئولیت اجرا"));find(text("مسئول اجرا: شما"))

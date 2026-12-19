@@ -16,6 +16,30 @@ import org.robolectric.annotation.Config
 class AdminCatalogEditingTest {
     @get:Rule val compose = createComposeRule()
 
+    @Test fun guided_editor_keeps_persian_prices_and_catalog_preview_independent_of_sales() {
+        val game = GameService("game_demo", "games", "نمونه", "", "", "pubg", "",
+            ServiceType.GAME_TOPUP, true, true, true)
+        val draft = ProductPackage("", game.id, null, "بسته آزمایشی", "", "PACKAGES", "60 UC", null,
+            "", 0, 0, 0, false, 1, catalogVisible = false)
+        var saved: ProductPackage? = null
+        compose.setContent {
+            MaterialTheme {
+                CatalogProductEditor(draft, listOf(game), emptyList(), true, {}, { saved = it }, guided = true)
+            }
+        }
+        val next = compose.onNodeWithTag("catalog_editor_save")
+        next.performClick()
+        compose.onNodeWithTag("catalog_price_usd").performScrollTo().performTextReplacement("۱٫۲۳۴")
+        next.assertIsNotEnabled()
+        compose.onNodeWithTag("catalog_price_usd").performTextReplacement("۱٫۲۳")
+        next.performClick()
+        compose.onNodeWithTag("catalog_product_visible").performScrollTo().performClick()
+        compose.onNodeWithTag("catalog_product_active").assertIsOff()
+        compose.runOnIdle { assertNull(saved) }
+        next.performClick()
+        compose.runOnIdle { assertEquals(draft.copy(priceUsdMinor = 123, catalogVisible = true), saved) }
+    }
+
     @Test fun internet_draft_saves_operator_validity_and_exact_prices_with_explicit_activation() {
         val net = GameService("internet", "cat_internet", "بسته اینترنت", "", "", "",
             "", ServiceType.INTERNET_PACKAGE, false, false, true)

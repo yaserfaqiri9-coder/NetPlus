@@ -5,7 +5,7 @@ import {assert,digest,uuidPattern} from './security.mjs';
 import {json} from './json.mjs';
 import {validateHawalaFile} from './hawala.mjs';
 
-export const normalizeRegistrationPhone=s=>String(s??'').trim().replace(/[۰-۹]/g,x=>String(x.charCodeAt(0)-1776))
+export const normalizeRegistrationPhone=s=>String(s??'').trim().replace(/[\s()-]/g,'').replace(/[۰-۹]/g,x=>String(x.charCodeAt(0)-1776))
  .replace(/[٠-٩]/g,x=>String(x.charCodeAt(0)-1632)).replace(/^07/,'+937').replace(/^937/,'+937');
 const kinds=['document','selfie'];
 function secret(){const key=Buffer.from(process.env.JAHANNET_ID_KEY||'','hex');assert(key.length===32,503,'intake_unavailable');return key;}
@@ -33,7 +33,7 @@ export function validateIdentityImage(bytes,mime){
 export function identityIntakeRoutes(app,db,{body,writes,config}){
  app.post('/api/auth/registration-intake',async c=>{
   writes();const b=await body(c),phone=normalizeRegistrationPhone(b.phone);
-  assert(/^\+937[0-9]{8}$/.test(phone),400,'invalid_phone');
+  assert(/^\+(?:937[0-9]{8}|(?!93)[1-9][0-9]{7,14})$/.test(phone),400,'invalid_phone');
   const id=randomUUID(),token=randomBytes(32).toString('base64url'),phoneDigest=identityDigest(phone);
   await db.transaction(null,async q=>{
    // Serialise issuance per phone without retaining plaintext phone numbers in abandoned drafts.

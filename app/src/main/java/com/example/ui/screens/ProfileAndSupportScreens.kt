@@ -1,6 +1,12 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -41,74 +47,31 @@ fun NotificationsScreen(
 ) {
     val owner=(state.authState as? AuthUiState.Authenticated)?.user?.id.orEmpty()
     val page=rememberBusinessWindow(state,Pair("notifications",owner),state.notifications){source,cursor->source.notifications(mapOf("user_id" to owner),cursor)}
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ArianaColors.Background)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-    ) {
-        AppHeader(
-            title = "اعلان‌ها",
-            showBack = true,
-            onBack = onBack,
-            trailingContent = {
-                if (page.active || state.notifications.any { !it.isRead }) {
-                    TextButton(onClick = onMarkAllRead) {
-                        Text("خواندن همه", color = ArianaColors.PrimaryBlue)
-                    }
-                }
-            }
-        )
-
-        BusinessPageControls(page)
-        if (page.rows.isEmpty() && !page.loading) {
-            Box(Modifier.padding(ArianaSpacing.ScreenHorizontal)) {
-                EmptyState(
-                    title = "اعلانی وجود ندارد",
-                    subtitle = "اطلاعیه‌های سفارش‌ها و شارژ حساب اینجا نمایش داده می‌شوند.",
-                    icon = Icons.Outlined.Notifications
-                )
-            }
-        } else {
-            LazyColumn(
-                contentPadding = PaddingValues(horizontal = ArianaSpacing.ScreenHorizontal, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                items(page.rows, key = { it.id },contentType = { "notification" }) { item ->
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
-                            .clickable { onMarkRead(item.id) },
-                        shape = RoundedCornerShape(18.dp),
-                        color = if (item.isRead) ArianaColors.Surface else ArianaColors.PrimaryBlueSoft.copy(alpha = 0.55f),
-                        border = BorderStroke(1.dp, if (item.isRead) ArianaColors.Border else ArianaColors.PrimaryBlue.copy(alpha = 0.3f))
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(14.dp),
-                            verticalAlignment = Alignment.Top
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .padding(top = 6.dp)
-                                    .size(9.dp)
-                                    .clip(CircleShape)
-                                    .background(if (item.isRead) Color.Transparent else ArianaColors.PrimaryBlue)
-                            )
-                            Spacer(Modifier.width(10.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(item.title, style = ArianaTypography.CardTitle)
-                                Spacer(Modifier.height(3.dp))
-                                Text(item.body, style = ArianaTypography.Secondary)
-                                Spacer(Modifier.height(6.dp))
-                                Text(formatPersianDateTime(item.createdAtEpochMs), style = ArianaTypography.Caption.copy(color = ArianaColors.TextMuted))
-                            }
+    Page("اعلان‌ها", onBack) {
+        if (!state.isOnline) CustomerOffline(state.localPrefs.lastSyncEpochMs)
+        if (page.rows.isEmpty() && !page.loading && page.error == null)
+            CustomerEmpty("اعلانی ندارید", "خبرهای سفارش و شارژ حساب اینجا نمایش داده می‌شوند.", Icons.Outlined.Notifications)
+        page.rows.filter { it.userId == owner }.forEach { item ->
+            key(item.id) {
+                var expanded by remember { mutableStateOf(false) }
+                Paper(Modifier.padding(bottom = 9.dp).clickable {
+                    expanded = !expanded
+                    if (!item.isRead && state.isOnline && !state.actionInProgress) onMarkRead(item.id)
+                }) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (!item.isRead) Spacer(Modifier.padding(end = 4.dp).size(4.dp).background(LinkBlue,CircleShape))
+                        Column {
+                            if (item.title.isNotBlank()) CustomerLabel(item.title)
+                            if (item.body.isNotBlank() && item.body != item.title) CustomerLabel(item.body)
+                            if (expanded) CustomerLabel(formatPersianDateTime(item.createdAtEpochMs), size = 12)
                         }
                     }
                 }
             }
         }
+        CustomerPageControls(page)
+        if (state.isOnline && (page.rows.any { !it.isRead } || page.next != null || page.page > 0))
+            TextButton(onClick = onMarkAllRead, enabled = !state.actionInProgress) { CustomerLabel("خواندن همه", color = LinkBlue) }
     }
 }
 
@@ -119,58 +82,52 @@ fun ProfileScreen(
     onOpenSettings: (String) -> Unit,
     onOpenAdminPanel: () -> Unit,
     onToggleOfflineSim: (Boolean) -> Unit,
-    onLogout: () -> Unit
+    onLogout: () -> Unit,
+    onBack: (() -> Unit)? = null
 ) {
     val user = (state.authState as? AuthUiState.Authenticated)?.user ?: return
     var showLogoutConfirm by remember { mutableStateOf(false) }
+    var details by androidx.compose.runtime.saveable.rememberSaveable(user.id) { mutableStateOf(false) }
+    if (user.role == UserRole.CUSTOMER && !details) {
+        Page("حساب کاربری", onBack) {
+            Paper {
+                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp),verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween) {
+                    CustomerAvatar(user)
+                    CustomerLabel(user.fullName, Modifier.padding(start = 9.dp), bold = true)
+                }
+                InfoLine("وضعیت حساب", if (user.isActive) "فعال" else "غیرفعال", inline = true)
+                InfoLine("ارز حساب", user.currency.code, inline = true)
+            }
+            TextButton(onClick = { details = true }) { CustomerLabel("ویرایش مشخصات و تنظیمات امنیتی", color = LinkBlue) }
+        }
+        return
+    }
+    androidx.activity.compose.BackHandler(details) { details = false }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(ArianaColors.Background)
-            .statusBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = ArianaSpacing.ScreenHorizontal, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+            .safeDrawingPadding()
     ) {
-        Text("پروفایل و حساب کاربری", style = ArianaTypography.ScreenTitle)
-
-        // User Card
-        Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = ArianaColors.Surface,
-            border = BorderStroke(1.dp, ArianaColors.Border)
+        CustomerHeader("حساب کاربری", if (details) ({ details = false }) else onBack)
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                ProfileAvatar(fullName = user.fullName, size = 58.dp)
-                Spacer(Modifier.width(14.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(user.fullName, style = ArianaTypography.SectionHeading)
-                    Text(user.phone, style = ArianaTypography.Secondary)
-                    Spacer(Modifier.height(4.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Surface(shape = RoundedCornerShape(8.dp), color = ArianaColors.PrimaryBlueSoft) {
-                            Text(
-                                text = "واحد پولی: ${user.currency.persianName}",
-                                style = ArianaTypography.Caption.copy(color = ArianaColors.PrimaryDarkBlue),
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                            )
-                        }
-                        Surface(shape = RoundedCornerShape(8.dp), color = ArianaColors.SurfaceMuted) {
-                            Text(
-                                text = "شناسه: ${user.id.take(10)}",
-                                style = ArianaTypography.Caption,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                            )
-                        }
-                    }
+        CustomerGroup {
+            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                ProfileAvatar(fullName = user.fullName, size = 52.dp)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(user.fullName, style = ArianaTypography.SectionHeading, color = CustomerInk)
+                    val contact = user.phone.ifBlank { user.email }
+                    if (contact.isNotBlank()) Text(contact, style = ArianaTypography.Secondary.copy(textDirection = TextDirection.Ltr))
+                    Text("ارز حساب  ·  " + user.currency.persianName, style = ArianaTypography.Caption, color = CustomerBlue)
                 }
             }
         }
-
         // Admin entry (strictly only for verified ADMIN role)
         if (user.role == UserRole.ADMIN) {
             Surface(
@@ -191,7 +148,7 @@ fun ProfileScreen(
                         Icon(Icons.Outlined.AdminPanelSettings, contentDescription = null, tint = Color.White)
                         Spacer(Modifier.width(12.dp))
                         Column {
-                            Text("ورود به پنل مدیریت NetPlus", style = ArianaTypography.CardTitle.copy(color = Color.White))
+                            Text("ورود به پنل مدیریت جهان نت", style = ArianaTypography.CardTitle.copy(color = Color.White))
                             Text("مدیریت سفارش‌ها، شارژ حساب کاربران، محصولات و گزارش‌ها", style = ArianaTypography.Caption.copy(color = Color.White.copy(alpha = 0.85f)))
                         }
                     }
@@ -200,25 +157,19 @@ fun ProfileScreen(
             }
         }
 
-        // Menu Card
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = ArianaColors.Surface,
-            border = BorderStroke(1.dp, ArianaColors.Border)
-        ) {
-            Column {
-                ProfileMenuRow("معلومات حساب", Icons.Outlined.PersonOutline) { onOpenSettings("account") }
-                HorizontalDivider(color = ArianaColors.Divider)
-                ProfileMenuRow("تنظیمات امنیتی و رمز عبور", Icons.Outlined.Security) { onOpenSettings("security") }
-                HorizontalDivider(color = ArianaColors.Divider)
-                ProfileMenuRow("زبان اپلیکیشن (${state.localPrefs.selectedLanguage})", Icons.Outlined.Language) { onOpenSettings("language") }
-                HorizontalDivider(color = ArianaColors.Divider)
-                ProfileMenuRow("اعلان‌ها", Icons.Outlined.Notifications, onClick = onOpenNotifications)
-                HorizontalDivider(color = ArianaColors.Divider)
-                ProfileMenuRow("پشتیبانی و تماس با ما", Icons.Outlined.HeadsetMic) { onOpenSettings("support") }
-                HorizontalDivider(color = ArianaColors.Divider)
-                ProfileMenuRow("درباره NetPlus و قوانین", Icons.Outlined.Info) { onOpenSettings("about") }
-            }
+        CustomerGroup {
+            CustomerRowLink("معلومات حساب", Icons.Outlined.PersonOutline) { onOpenSettings("account") }
+            HorizontalDivider(color = ArianaColors.Divider)
+            CustomerRowLink("تغییر رمز عبور", Icons.Outlined.Lock) { onOpenSettings("security") }
+            HorizontalDivider(color = ArianaColors.Divider)
+            CustomerRowLink("زبان و دریافت اعلان", Icons.Outlined.Tune) { onOpenSettings("language") }
+            HorizontalDivider(color = ArianaColors.Divider)
+            CustomerRowLink("اعلان‌ها", Icons.Outlined.Notifications, onClick = onOpenNotifications)
+        }
+        CustomerGroup {
+            CustomerRowLink("پشتیبانی", Icons.Outlined.HeadsetMic) { onOpenSettings("support") }
+            HorizontalDivider(color = ArianaColors.Divider)
+            CustomerRowLink("درباره جهان نت", Icons.Outlined.Info, "قوانین و حریم خصوصی") { onOpenSettings("about") }
         }
 
         // Environment & QA Offline Toggle Card
@@ -263,6 +214,8 @@ fun ProfileScreen(
         Spacer(Modifier.height(12.dp))
     }
 
+    }
+
     if (showLogoutConfirm) {
         ConfirmationDialog(
             title = "خروج از حساب",
@@ -279,25 +232,6 @@ fun ProfileScreen(
 }
 
 @Composable
-private fun ProfileMenuRow(title: String, icon: ImageVector, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, contentDescription = title, tint = ArianaColors.PrimaryBlue, modifier = Modifier.size(22.dp))
-            Spacer(Modifier.width(12.dp))
-            Text(title, style = ArianaTypography.BodyMedium)
-        }
-        Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = null, tint = ArianaColors.TextMuted)
-    }
-}
-
-@Composable
 fun SettingsAndSupportScreen(
     state: ArianaAppUiState,
     initialSection: String,
@@ -308,137 +242,124 @@ fun SettingsAndSupportScreen(
     onToggleNotifications: (Boolean) -> Unit
 ) {
     val user = (state.authState as? AuthUiState.Authenticated)?.user ?: return
-    var fullName by remember(user.fullName) { mutableStateOf(user.fullName) }
-    var phone by remember(user.phone) { mutableStateOf(user.phone) }
-    var currentPass by remember { mutableStateOf("") }
-    var newPass by remember { mutableStateOf("") }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ArianaColors.Background)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(bottom = 24.dp)
-    ) {
-        AppHeader(title = "تنظیمات و پشتیبانی", showBack = true, onBack = onBack)
-
-        Column(
-            modifier = Modifier.padding(horizontal = ArianaSpacing.ScreenHorizontal, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            if (!state.actionMessage.isNullOrBlank()) {
-                Surface(shape = RoundedCornerShape(14.dp), color = ArianaColors.SuccessSoft) {
-                    Text(state.actionMessage, style = ArianaTypography.BodyMedium.copy(color = ArianaColors.Success), modifier = Modifier.padding(12.dp))
+    val hosted = state.backendMode == BackendMode.LiveSupabase
+    val title = when (initialSection) {
+        "account" -> "معلومات حساب"
+        "security" -> "تغییر رمز عبور"
+        "language" -> "زبان و دریافت اعلان"
+        "about" -> "درباره جهان نت"
+        else -> "پشتیبانی"
+    }
+    Column(Modifier.fillMaxSize().background(ArianaColors.Background).safeDrawingPadding().imePadding()) {
+        CustomerHeader(title, onBack)
+        key(user.id, initialSection) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                if (initialSection == "account" || initialSection == "security") {
+                    if (!state.isOnline) CustomerOffline(state.localPrefs.lastSyncEpochMs)
+                    if (!state.actionMessage.isNullOrBlank()) Text(state.actionMessage, color = ArianaColors.Success, style = ArianaTypography.BodyMedium)
+                    if (!state.actionError.isNullOrBlank()) ErrorState(state.actionError)
                 }
-            }
-            if (!state.actionError.isNullOrBlank()) {
-                ErrorState(state.actionError)
-            }
-
-            // Support Contact Card
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = ArianaColors.Surface,
-                border = BorderStroke(1.dp, ArianaColors.Border)
-            ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("پشتیبانی و تماس با ما", style = ArianaTypography.SectionHeading)
-                    SupportLine("شماره تماس", state.settings.supportPhone)
-                    SupportLine("تلگرام پشتیبانی", state.settings.supportTelegram)
-                    SupportLine("ایمیل رسمی", state.settings.supportEmail)
-                }
-            }
-
-            // Profile Edit Card
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = ArianaColors.Surface,
-                border = BorderStroke(1.dp, ArianaColors.Border)
-            ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("مدیریت پروفایل", style = ArianaTypography.SectionHeading)
-                    AppTextField(value = fullName, onValueChange = { fullName = it }, label = "نام کامل")
-                    val hosted = state.backendMode == com.example.data.repository.BackendMode.LiveSupabase
-                    AppTextField(value = phone, onValueChange = { phone = it },
-                        label = if (hosted) "شماره تماس اختیاری (+۹۳)" else "شماره موبایل")
-                    if (hosted) Text("این شماره فقط برای تماس دربارهٔ سفارش است؛ شمارهٔ ورود حساب را تغییر نمی‌دهد.",
-                        style = ArianaTypography.Caption.copy(color = ArianaColors.TextSecondary))
-                    PrimaryButton(
-                        text = "ذخیره مشخصات",
-                        enabled = state.isOnline,
-                        isLoading = state.actionInProgress,
-                        onClick = { onUpdateProfile(fullName, phone) }
-                    )
-                }
-            }
-
-            // Security & Password Card
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = ArianaColors.Surface,
-                border = BorderStroke(1.dp, ArianaColors.Border)
-            ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("تغییر رمز عبور", style = ArianaTypography.SectionHeading)
-                    AppTextField(value = currentPass, onValueChange = { currentPass = it }, label = "رمز عبور فعلی", isPassword = true)
-                    AppTextField(value = newPass, onValueChange = { newPass = it }, label = "رمز عبور جدید", isPassword = true)
-                    SecondaryButton(
-                        text = "به‌روزرسانی رمز عبور",
-                        enabled = state.isOnline,
-                        onClick = { onChangePassword(currentPass, newPass) }
-                    )
-                }
-            }
-
-            // Language & Notifications Card
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = ArianaColors.Surface,
-                border = BorderStroke(1.dp, ArianaColors.Border)
-            ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("تنظیمات زبان و اعلان‌ها", style = ArianaTypography.SectionHeading)
-                    val langs = listOf("dari" to "دری (اصلی)", "ps" to "پشتو (آماده‌سازی)", "en" to "English")
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        langs.forEach { (code, label) ->
-                            val selected = state.localPrefs.selectedLanguage == code
-                            FilterChip(
-                                selected = selected,
-                                onClick = { onSelectLanguage(code) },
-                                label = { Text(label, style = ArianaTypography.Caption) }
-                            )
+                when (initialSection) {
+                    "account" -> {
+                        var fullName by remember(user.fullName) { mutableStateOf(user.fullName) }
+                        var phone by remember(user.phone) { mutableStateOf(user.phone) }
+                        AccountSection {
+                            AppTextField(fullName, { fullName = it }, "نام کامل", testTag = "profile_name")
+                            AppTextField(phone, { phone = it }, if (hosted) "شماره تماس (اختیاری)" else "شماره موبایل",
+                                keyboardType = KeyboardType.Phone, testTag = "profile_phone")
+                            if (hosted) Text("تغییر شماره تماس، شمارهٔ ورود شما را تغییر نمی‌دهد.", style = ArianaTypography.Caption)
+                        }
+                        PrimaryButton("ذخیره مشخصات", { onUpdateProfile(fullName.trim(), phone.trim()) },
+                            enabled = state.isOnline && fullName.trim().length >= 2 && (hosted || phone.isNotBlank()),
+                            isLoading = state.actionInProgress)
+                        SelectionContainer { Text("شناسه حساب  ·  " + user.id.take(10), style = ArianaTypography.Caption) }
+                    }
+                    "security" -> {
+                        var current by remember { mutableStateOf("") }
+                        var next by remember { mutableStateOf("") }
+                        var confirm by remember { mutableStateOf("") }
+                        val minimum = if (hosted) 12 else 6
+                        val tooLong = hosted && next.toByteArray(Charsets.UTF_8).size > 72
+                        val differs = confirm.isNotEmpty() && next != confirm
+                        LaunchedEffect(state.actionMessage) {
+                            if (!state.actionMessage.isNullOrBlank()) { current = ""; next = ""; confirm = "" }
+                        }
+                        AccountSection {
+                            AppTextField(current, { current = it }, "رمز فعلی", isPassword = true,
+                                keyboardType = KeyboardType.Password, testTag = "customer_current_password")
+                            AppTextField(next, { next = it }, "رمز جدید", isPassword = true,
+                                keyboardType = KeyboardType.Password, testTag = "customer_next_password",
+                                errorText = when {
+                                    tooLong -> "رمز طولانی است. آن را کوتاه‌تر کنید."
+                                    next.isNotEmpty() && current == next -> "رمز تازه باید با رمز فعلی فرق داشته باشد."
+                                    else -> null
+                                })
+                            Text("رمز جدید حداقل $minimum نویسه داشته باشد.", style = ArianaTypography.Caption)
+                            AppTextField(confirm, { confirm = it }, "تکرار رمز جدید", isPassword = true,
+                                keyboardType = KeyboardType.Password, testTag = "customer_confirm_password",
+                                errorText = if (differs) "تکرار رمز با رمز جدید یکسان نیست." else null)
+                        }
+                        PrimaryButton("ذخیره رمز جدید", { onChangePassword(current, next) },
+                            enabled = state.isOnline && current.isNotBlank() && next.length >= minimum &&
+                                !tooLong && current != next && confirm == next, isLoading = state.actionInProgress,
+                            testTag = "customer_save_password")
+                    }
+                    "language" -> {
+                        Text("زبان دلخواه", style = ArianaTypography.SectionHeading)
+                        CustomerGroup {
+                            listOf("dari" to "دری", "ps" to "پشتو (در حال آماده‌سازی)", "en" to "English").forEach { (code, label) ->
+                                val selected = state.localPrefs.selectedLanguage == code
+                                Row(Modifier.fillMaxWidth().selectable(selected, role = Role.RadioButton, onClick = { onSelectLanguage(code) })
+                                    .heightIn(min = 54.dp).padding(horizontal = 16.dp),
+                                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    RadioButton(selected, null, colors = RadioButtonDefaults.colors(selectedColor = CustomerBlue))
+                                    Text(label, style = ArianaTypography.BodyMedium)
+                                }
+                            }
+                        }
+                        CustomerGroup {
+                            Row(Modifier.fillMaxWidth().toggleable(state.localPrefs.notificationsEnabled, role = Role.Switch, onValueChange = onToggleNotifications)
+                                .padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("دریافت پیام‌ها و اعلان‌های سفارش", Modifier.weight(1f), style = ArianaTypography.BodyMedium)
+                                Switch(checked = state.localPrefs.notificationsEnabled, onCheckedChange = null)
+                            }
+                        }
+                        val notificationContext=androidx.compose.ui.platform.LocalContext.current
+                        TextButton(onClick={com.example.OrderAlerts.openSettings(notificationContext)}) {
+                            Text("فعال‌کردن صدای اعلان")
                         }
                     }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("دریافت اعلان‌های سفارش", style = ArianaTypography.BodyMedium)
-                        Switch(
-                            checked = state.localPrefs.notificationsEnabled,
-                            onCheckedChange = onToggleNotifications
-                        )
+                    "about" -> {
+                        Text("جهان نت  ·  نسخه ${com.example.BuildConfig.VERSION_NAME}", style = ArianaTypography.SectionHeading)
+                        AccountSection {
+                            Text("شرایط استفاده", style = ArianaTypography.CardTitle)
+                            Text(state.settings.termsText, style = ArianaTypography.Secondary)
+                        }
+                        AccountSection {
+                            Text("حریم خصوصی", style = ArianaTypography.CardTitle)
+                            Text(state.settings.privacyText, style = ArianaTypography.Secondary)
+                        }
+                        NovatechCredit(expanded = true)
                     }
-                }
-            }
-
-            // Terms, Privacy & Version
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = ArianaColors.Surface,
-                border = BorderStroke(1.dp, ArianaColors.Border)
-            ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("قوانین و حریم خصوصی", style = ArianaTypography.SectionHeading)
-                    Text("شرایط استفاده:", style = ArianaTypography.CardTitle)
-                    Text(state.settings.termsText, style = ArianaTypography.Secondary)
-                    Text("حریم خصوصی:", style = ArianaTypography.CardTitle)
-                    Text(state.settings.privacyText, style = ArianaTypography.Secondary)
-                    HorizontalDivider(color = ArianaColors.Divider)
-                    Text("نسخه اپلیکیشن: ${state.settings.appVersion} • Novatech Technology Solutions", style = ArianaTypography.Caption)
+                    else -> {
+                        val contacts = listOf("شماره تماس" to state.settings.supportPhone,
+                            "تلگرام" to state.settings.supportTelegram, "ایمیل" to state.settings.supportEmail)
+                            .filter { it.second.isNotBlank() }
+                        if (contacts.isEmpty()) CustomerEmpty("راه تماس ثبت نشده است", "کمی بعد دوباره بررسی کنید.", Icons.Outlined.HeadsetMic)
+                        else {
+                            Text("برای کاپی کردن شماره یا آدرس، آن را لمس کنید و نگه دارید.", style = ArianaTypography.Secondary)
+                            AccountSection {
+                                contacts.forEachIndexed { index, (label, value) ->
+                                    if (index != 0) HorizontalDivider(color = ArianaColors.Divider)
+                                    Text(label, style = ArianaTypography.Caption)
+                                    SelectionContainer {
+                                        Text(value, style = ArianaTypography.BodyMedium.copy(textDirection = TextDirection.Ltr), color = CustomerBlue)
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -446,9 +367,8 @@ fun SettingsAndSupportScreen(
 }
 
 @Composable
-private fun SupportLine(label: String, value: String) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, style = ArianaTypography.Secondary)
-        Text(value, style = ArianaTypography.BodyMedium.copy(color = ArianaColors.PrimaryBlue, fontWeight = FontWeight.SemiBold))
+private fun AccountSection(content: @Composable ColumnScope.() -> Unit) {
+    CustomerGroup {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
     }
 }

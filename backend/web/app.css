@@ -106,3 +106,150 @@ dialog::backdrop{background:#00123260}#dialog-content{display:grid;gap:18px;padd
 .identity-comparison .check{font-size:12px;line-height:1.9}
 dialog:has(.identity-comparison){width:min(880px,calc(100% - 28px))}
 @media(max-width:600px){.identity-comparison{grid-template-columns:1fr}.identity-comparison img{height:260px}.identity-comparison figure{padding:10px}}
+
+.jahan-receipt img{object-fit:contain}
+@media print {
+ body.printing-receipt *{visibility:hidden}
+ body.printing-receipt .jahan-receipt,body.printing-receipt .jahan-receipt *{visibility:visible}
+ body.printing-receipt #app-dialog{position:static;overflow:visible;width:100%;max-height:none;max-width:none;border:0}
+ body.printing-receipt .jahan-receipt{position:absolute;inset:0 auto auto 0;width:100%;box-shadow:none;background:white;color:#14253b}
+ body.printing-receipt #app-dialog::backdrop{background:transparent}
+}
+
+/* Customer home follows the mobile storefront without changing the catalog or manager grid. */
+body[data-page=home] #page-content{gap:10px;grid-template-columns:minmax(0,1fr)}
+body[data-page=home] .customer-identity{padding:0;gap:4px;min-height:44px}
+.home-profile,.home-shortcut{display:flex;align-items:center;gap:10px;padding:2px;background:transparent;color:#151c27}
+.home-profile{flex:1;min-width:0;text-align:start;overflow-wrap:anywhere}
+.home-profile img{flex:none}
+.home-shortcut{position:relative;justify-content:center;min-width:40px}
+.home-shortcut img{width:26px;height:26px;border-radius:0}
+.home-shortcut:last-child{background:linear-gradient(#48aaff,#1488ef);min-height:36px;width:36px;min-width:36px;border-radius:8px}
+.home-shortcut:last-child img{filter:brightness(0) invert(1);width:20px;height:20px}
+.new-alert{position:absolute;top:3px;right:4px;width:12px;height:12px;background:#d62727;border:2px solid white;border-radius:50%}
+.home-promotions{min-width:0;margin-inline:3px}
+.home-promotions .promotion-card{display:grid;width:100%;min-height:130px;aspect-ratio:2.55;max-height:290px;grid-template-columns:minmax(0,1fr) 32%;align-items:center;gap:8px;text-align:start;touch-action:pan-y;padding:12px 6%;border-radius:11px;background:radial-gradient(ellipse at 38% 38%,#63349a,#3a1c66 46%,#201538 92%);color:white;overflow-wrap:anywhere}
+.promotion-card div{grid-column:1;grid-row:1;display:grid;gap:3px}
+.promotion-card small{letter-spacing:2px;font:600 10px/1.5 sans-serif;opacity:.88}
+.promotion-card .slide-art{grid-column:2;grid-row:1;display:grid;place-items:center;justify-self:center;width:100%;padding:0}
+.slide-art img{width:100%;max-width:170px;max-height:160px;object-fit:contain}
+.promotion-card .service-phone{width:70%;max-width:96px;aspect-ratio:.63;padding:5px;border:3px solid #a7aec8;border-radius:12px;background:#fcfeff;box-shadow:0 6px 12px #10063266;transform:rotate(-10deg);position:relative}
+.service-phone:before{content:'';position:absolute;top:6px;left:35%;width:30%;height:4px;border-radius:4px;background:#293043}
+.service-phone img{width:84%;max-width:60px;border-radius:10%}
+.promotion-card strong{font-size:clamp(16px,3.8vw,22px)}
+.promotion-card span{font-size:clamp(12px,3vw,16px);color:#ede6fc}
+.slide-controls{display:flex;justify-content:center;position:relative;margin:1px 0 -7px}
+.slide-controls button{display:grid;place-items:center;min-height:28px;width:25px;padding:0;background:transparent}
+.slide-controls .slide-pause{position:absolute;left:2px;color:#51667e;font-size:12px}
+.slide-dot:after{content:'';width:7px;height:7px;border-radius:50%;background:#a1aaba}
+.slide-dot[aria-current=true]:after{background:#128ceb;width:10px;height:10px}
+.home-report{gap:4px;padding:4px 10px 10px;border-radius:11px;box-shadow:0 2px 12px #162b4514;color:#171c25}
+.home-report-title{display:flex;align-items:center;justify-content:space-between}
+.home-report-title h2{font-size:15px}
+.home-report-title button{font-size:14px;min-height:34px;padding:3px;color:#006bbf}
+.balance-panel.home-wallet{display:grid;grid-template-columns:44px auto minmax(0,1fr) auto;min-height:66px;background:white;border:1px solid #e3e6eb;color:#171c25;border-radius:9px;padding:7px;align-items:center;gap:7px;text-align:start;box-shadow:none}
+.home-wallet .balance-caption{grid-column:2;grid-row:1;gap:2px;align-items:start;flex-direction:column;font-weight:600;line-height:1.55}
+.home-wallet .currency-pill{background:transparent;color:#526777;font-size:11px;padding:0}
+.balance-panel.home-wallet .balance-amount{grid-column:3;grid-row:1;font-size:16px;text-align:left;min-height:0;margin:0;overflow-wrap:anywhere;line-height:1.5}
+.home-wallet .balance-eye,.home-wallet .wallet-shortcut{position:static;grid-row:1;min-height:44px!important;width:44px}
+.home-wallet .balance-eye{grid-column:4;filter:brightness(.4)}
+.home-wallet .wallet-shortcut{grid-column:1;font-size:0!important;gap:0;justify-content:center}
+.home-wallet .wallet-shortcut img{width:24px;height:24px;padding:10px;background:#157de0;border-radius:9px}
+.home-recharge{background:linear-gradient(#50aafb,#1888eb 65%);color:#fff;font-size:16px;min-height:50px;border:0;border-radius:10px}
+.home-recharge:hover,.home-shortcut:last-child:hover{background:#087bdc}
+.service-grid.home-services{gap:7px}
+.home-services .service-tile{width:100%;aspect-ratio:1;min-height:98px;gap:5%;padding:5px 3px 8px;align-items:center;justify-content:center;color:#394250;font-weight:500;line-height:1.5;font-size:clamp(13px,3.4vw,16px);border-radius:10px;overflow-wrap:anywhere;background:#f5ecfd}
+.home-services .service-tile:nth-child(6n+2){background:#eef0ff}
+.home-services .service-tile:nth-child(6n+3){background:#eaf3ed}
+.home-services .service-tile:nth-child(6n+4){background:#fbf5f2}
+.home-services .service-tile:nth-child(6n+5){background:#e9fbfd}
+.home-services .service-tile:nth-child(6n){background:#f7faed}
+.home-services .service-tile img{width:50%;height:auto;max-width:92px;border-radius:12%;aspect-ratio:1;object-fit:contain}
+.home-services .service-tile:hover{border-color:#7bbfff}
+.home-services .service-tile:active,.home-promotions .promotion-card:active{filter:brightness(.95)}
+@media(max-width:800px){
+ body[data-role=customer][data-page=home]{background:white}
+ body[data-role=customer][data-page=home] #portal-nav{inset-inline:9px;bottom:5px;border-radius:30px;background:#dceeff;box-shadow:0 1px 8px #35476912}
+ body[data-role=customer][data-page=home] .nav-item{padding-inline:1px;color:#506983}
+ body[data-role=customer][data-page=home] .nav-item[aria-current=page]{color:#0566b3}
+ body[data-role=customer][data-page=home] .nav-item:after{font-size:11px}
+}
+@media(min-width:700px){.home-services .service-tile{aspect-ratio:1.5}.home-promotions .promotion-card{aspect-ratio:auto;min-height:210px}}
+@media(max-width:310px){.service-grid.home-services{grid-template-columns:repeat(2,minmax(0,1fr))}.home-wallet .currency-pill{display:none}.home-report{padding-inline:5px}}
+
+.identity-comparison figure.evidence-zoom{grid-column:1/-1;overflow:auto;max-height:70vh}
+.identity-comparison figure.evidence-zoom img{max-width:none;width:auto;max-height:none;height:auto;cursor:zoom-out}
+.identity-comparison img{cursor:zoom-in}
+
+/* Keep service art legible at phone size and the manual review note next to the action. */
+body[data-page="services"] .service-tile img,.product-art{object-fit:contain;aspect-ratio:1;width:min(58px,70%);height:auto}
+.manual-order-help{margin:0;padding:12px 14px;border-inline-start:3px solid #198fe8;border-radius:10px;background:#edf7ff;color:#184369;line-height:1.9}
+#dialog-content form label[hidden]{display:none}
+/* Jahan Net customer journeys. Keep management action colors independent. */
+body[data-role=customer] :is(input:not([type=checkbox]),select,textarea,button){min-height:48px}
+body[data-role=customer] label{font-size:14px}
+body[data-role=customer] .home-services .service-tile:nth-child(n){background:#f5f9fd;border:1px solid #e1ebf5;color:#183958;font-size:14px}
+body[data-role=customer] .home-services .service-tile:hover{border-color:#6aaee6;background:#edf6ff}
+body[data-role=customer] .home-services .service-tile{height:auto;aspect-ratio:auto;min-height:114px;padding:10px 4px;gap:6px}
+body[data-role=customer] .home-services .service-tile img{width:clamp(56px,17vw,82px);max-width:95%}
+body[data-role=customer] .menu-link{display:flex;align-items:center;gap:12px;padding:10px 5px;color:#1c4365}
+body[data-role=customer] .menu-link::before{content:'';width:9px;height:9px;border-radius:50%;background:#3589d9;box-shadow:0 0 0 4px #e9f5ff;margin-inline:6px}
+body[data-role=customer] .menu-link::after{content:'‹';margin-inline-start:auto;font-size:20px;color:#446786}
+body[data-role=customer] .menu-link:hover{background:#f3f9ff}
+.network-options,.report-totals{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,218px),1fr))}
+.network-option,.network-badge{display:flex;gap:14px;align-items:center;color:#1f4768;padding:10px 14px;background:#f5faff;border:1px solid #dbeaf7;border-radius:12px;text-align:start}
+.network-option:hover{background:#e5f2ff;border-color:#a6cfed}
+.network-badge{min-height:62px}
+.network-logo{object-fit:contain;display:block;flex-shrink:0;max-width:100%}
+.checkout-sheet{align-content:start;gap:10px}
+.checkout-sheet form{border-top:1px solid var(--line);padding-top:14px}
+.checkout-sheet .check{min-height:44px;display:flex;align-items:center;gap:10px;cursor:pointer}
+.checkout-sheet .check input{order:-1;width:20px;height:20px;accent-color:#1477c7}
+.checkout-review{padding:12px 15px;border:1px solid #d9e8f5;background:#f5faff;border-radius:14px}
+.checkout-review .data-row:last-child{border-top:1px solid #d9e8f5;margin-top:8px;padding-top:12px;font-weight:700}
+.checkout-review bdi,.report-totals bdi{font-weight:600;color:#113654}
+.report-totals .panel{gap:6px;box-shadow:none}
+.report-totals .data-row:first-of-type bdi{color:#126d52}
+.report-totals .data-row:last-of-type{border-top:1px solid var(--line);padding-top:10px;margin-top:6px}
+.report-dates{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.report-dates label,.report-dates input{min-width:0}
+.report-dates input{direction:ltr;min-inline-size:0}
+.report-dates button{grid-column:1/-1}
+@media(min-width:700px){.report-dates{grid-template-columns:1fr 1fr auto;align-items:end}.report-dates button{grid-column:auto}}
+@media(max-width:390px){.report-dates{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:800px){
+ body[data-role=customer] #portal-nav .nav-item[data-route]{display:none!important}
+ body[data-role=customer] #portal-nav .nav-item:is([data-route=home],[data-route=ledger],[data-route=deposit],[data-route=orders],[data-route=network]){display:flex!important}
+ body[data-role=customer] .nav-item[data-route=home]{order:1}
+ body[data-role=customer] .nav-item[data-route=ledger]{order:2}
+ body[data-role=customer] .nav-item[data-route=deposit]{order:3}
+ body[data-role=customer] .nav-item[data-route=deposit]::after{content:'+';font:400 32px/44px sans-serif;color:#fff;background:#1378c9;width:44px;height:44px;border-radius:50%}
+ body[data-role=customer] .nav-item[data-route=orders]{order:4}
+ body[data-role=customer] .nav-item[data-route=network]{order:5}
+ body[data-role=customer]:is([data-page=ledger],[data-page=network]) #portal-nav{display:grid!important}
+ body[data-role=customer]:has(#portal:not([hidden])) main{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+ body[data-role=customer] :is(input,textarea,select,button){scroll-margin-block:90px}
+ body[data-role=customer] .home-services .service-tile:nth-child(n){font-size:13px}
+}
+
+body[data-role=customer] .home-shortcut{min-width:48px}
+body[data-role=customer] .home-wallet .balance-eye,body[data-role=customer] .home-wallet .wallet-shortcut{min-height:48px!important;width:48px}
+body[data-role=customer] .checkout-sheet :is(input,select,textarea){font-size:16px}
+body[data-role=customer] #app-dialog .network-logo{margin-inline:auto}
+@media(max-width:800px){
+ body[data-role=customer][data-page=home] #portal-nav .nav-item[data-route=deposit]::after{font-size:32px}
+}
+
+.ledger-credit{background:#e9f7f0;color:#116348}
+.ledger-debit{background:#edf4fb;color:#205482}
+.record-card:has(.ledger-credit,.ledger-debit) h2{unicode-bidi:isolate;direction:ltr;text-align:right}
+
+.home-promotions .promotion-card.nova-poster{display:block;position:relative;padding:0;min-height:0;max-height:none;max-width:760px;aspect-ratio:2.55;margin:auto;overflow:hidden;background:#03031c}
+.nova-poster>div{display:none}
+.home-promotions .nova-poster .slide-art,.home-promotions .nova-poster .slide-art img{position:absolute;inset:0;display:block;width:100%;height:100%;max-width:none;max-height:none;transform:none;padding:0;margin:0;object-fit:contain;filter:none;background:none;border:0;box-shadow:none;border-radius:0}
+
+#dialog-content:has(.receipt-paper){display:flex;flex-direction:column;gap:8px;align-items:stretch}
+.receipt-paper{width:100%;height:auto;display:block;border-radius:12px;flex-shrink:0}
+#dialog-content:has(.receipt-paper) .actions{position:sticky;bottom:0;background:white;justify-content:center;padding:8px 0}
+#dialog-content:has(.receipt-paper) .muted:empty{display:none}
+details>summary{cursor:pointer;padding:14px 0;font-weight:700}

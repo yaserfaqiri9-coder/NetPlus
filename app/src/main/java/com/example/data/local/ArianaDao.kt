@@ -277,7 +277,9 @@ interface ArianaDao {
         recipientId: String,
         notes: String,
         idempotencyKey: String,
-        customAmountMinor: Long? = null
+        customAmountMinor: Long? = null,
+        expectedPriceMinor: Long? = null,
+        expectedCurrency: Currency? = null
     ): OrderEntity {
         // Idempotency guard: prevent duplicate orders / double debits
         getOrderByIdempotencyKey(idempotencyKey)?.let { return it }
@@ -298,12 +300,18 @@ interface ArianaDao {
         val currency = Currency.fromCode(wallet.currency)
 
         // Authoritative price lookup (never trust client price)
-        val priceMinor = customAmountMinor?.takeIf { it > 0L }
-            ?: when (currency) {
-                Currency.AFN -> product.priceAfn
-                Currency.USD -> product.priceUsdMinor
-                Currency.TOMAN -> product.priceToman
-            }
+        val listed = when (currency) {
+            Currency.AFN -> product.priceAfn
+            Currency.USD -> product.priceUsdMinor
+            Currency.TOMAN -> product.priceToman
+        }
+        val afghanRecharge = customAmountMinor != null && idempotencyKey.startsWith("afn3:")
+        val priceMinor = if (afghanRecharge) {
+            require(game?.serviceType == ServiceType.MOBILE_RECHARGE.dbValue && product.catalogVisible)
+            com.example.domain.model.convertSaleAmount(requireNotNull(customAmountMinor), product.priceAfn, listed) ?: 0L
+        } else customAmountMinor?.takeIf { it > 0L } ?: listed
+        require((expectedPriceMinor == null || priceMinor == expectedPriceMinor) &&
+            (expectedCurrency == null || expectedCurrency == currency)) { "قیمت تغییر کرد. دوباره بررسی کنید." }
         require(priceMinor > 0L) { "قیمت محصول نامعتبر است." }
         if (wallet.balanceMinor < priceMinor) {
             throw IllegalStateException("موجودی حساب برای ثبت این سفارش کافی نیست.")
@@ -320,7 +328,9 @@ interface ArianaDao {
             userId = userId,
             productId = product.id,
             productTitle = game?.name ?: product.title,
-            packageLabel = if (customAmountMinor != null) {
+            packageLabel = if (afghanRecharge) {
+                "شارژ " + formatCurrencyAmount(requireNotNull(customAmountMinor), Currency.AFN)
+            } else if (customAmountMinor != null) {
                 "${formatCurrencyAmount(customAmountMinor, currency)} - ${product.title}"
             } else {
                 product.title

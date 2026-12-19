@@ -1,5 +1,10 @@
 package com.example.ui.components
 
+import com.example.ui.theme.JahanStyle
+import com.example.ui.screens.skySurface
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -45,22 +50,23 @@ fun SegmentedControl(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val scroll = options.size > 4 || options.any { it.length > 10 }
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .then(if(options.size > 5) Modifier.horizontalScroll(rememberScrollState()) else Modifier),
+            .then(if(scroll) Modifier.horizontalScroll(rememberScrollState()) else Modifier),
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         options.forEachIndexed { index, label ->
             val selected = index == selectedIndex
             Surface(
                 modifier = Modifier
-                    .then(if(options.size <= 5) Modifier.weight(1f) else Modifier)
-                    .heightIn(min = 35.dp)
-                    .clip(RoundedCornerShape(19.dp))
+                    .then(if(!scroll) Modifier.weight(1f) else Modifier)
+                    .heightIn(min = 42.dp)
+                    .clip(JahanStyle.ControlShape)
                     .clickable { onSelect(index) }
                     .testTag("segment_$index"),
-                shape = RoundedCornerShape(19.dp),
+                shape = JahanStyle.ControlShape,
                 color = if (selected) ArianaColors.PrimaryBlue else ArianaColors.Surface,
                 border = if (selected) null else BorderStroke(1.dp, ArianaColors.Border)
             ) {
@@ -73,8 +79,8 @@ fun SegmentedControl(
                         style = ArianaTypography.BodyMedium.copy(
                             color = if (selected) Color.White else ArianaColors.TextSecondary,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            fontSize = 11.sp
-                        ), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                            fontSize = 12.sp
+                        ), maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                     )
                 }
             }
@@ -94,29 +100,31 @@ fun PrimaryButton(
     Button(
         onClick = onClick,
         enabled = enabled && !isLoading,
-        shape = RoundedCornerShape(ArianaSpacing.ButtonRadius),
+        shape = JahanStyle.ControlShape,
         colors = ButtonDefaults.buttonColors(
-            containerColor = ArianaColors.PrimaryBlue,
+            containerColor = Color.Transparent,
             contentColor = Color.White,
-            disabledContainerColor = ArianaColors.PrimaryBlue.copy(alpha = 0.45f),
-            disabledContentColor = Color.White.copy(alpha = 0.8f)
+            disabledContainerColor = ArianaColors.SurfaceMuted,
+            disabledContentColor = ArianaColors.TextSecondary
         ),
         modifier = modifier
             .fillMaxWidth()
-            .height(ArianaSpacing.PrimaryButtonHeight)
+            .heightIn(min = ArianaSpacing.PrimaryButtonHeight)
+            .then(if (enabled && !isLoading) Modifier.skySurface() else Modifier)
             .then(if (testTag.isNotEmpty()) Modifier.testTag(testTag) else Modifier)
     ) {
         if (isLoading) {
             CircularProgressIndicator(
-                color = Color.White,
+                color = ArianaColors.PrimaryBlue,
                 strokeWidth = 2.dp,
-                modifier = Modifier.size(22.dp)
+                modifier = Modifier.size(22.dp).semantics { contentDescription = text }
             )
         } else {
             Text(
                 text = text,
+                textAlign = TextAlign.Center,
                 style = ArianaTypography.BodyMedium.copy(
-                    color = Color.White,
+                    color = if (enabled) Color.White else ArianaColors.TextSecondary,
                     fontWeight = FontWeight.Bold,
                     fontSize = 14.sp
                 )
@@ -136,17 +144,18 @@ fun SecondaryButton(
     OutlinedButton(
         onClick = onClick,
         enabled = enabled,
-        shape = RoundedCornerShape(ArianaSpacing.ButtonRadius),
+        shape = JahanStyle.ControlShape,
         border = BorderStroke(1.dp, tint.copy(alpha = 0.45f)),
         colors = ButtonDefaults.outlinedButtonColors(contentColor = tint),
         modifier = modifier
             .fillMaxWidth()
-            .height(ArianaSpacing.PrimaryButtonHeight)
+            .heightIn(min = ArianaSpacing.PrimaryButtonHeight)
     ) {
         Text(
             text = text,
+            textAlign = TextAlign.Center,
             style = ArianaTypography.BodyMedium.copy(
-                color = tint,
+                color = if (enabled) tint else ArianaColors.TextMuted,
                 fontWeight = FontWeight.Bold,
                 fontSize = 14.sp
             )
@@ -163,22 +172,22 @@ fun AppTextField(value: String, onValueChange: (String) -> Unit, label: String, 
     val focused by interactionSource.collectIsFocusedAsState()
     val numeric = keyboardType in listOf(KeyboardType.Phone,KeyboardType.Number,KeyboardType.Decimal,KeyboardType.Email)
     Column(modifier.fillMaxWidth()) {
-        if(label.isNotBlank()) Text(label, style = ArianaTypography.BodyMedium.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = Color(0xFF36465B)),
+        if(label.isNotBlank()) Text(label, style = ArianaTypography.BodyMedium.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Color(0xFF36465B)),
             modifier = Modifier.padding(start = 2.dp, bottom = 4.dp))
         androidx.compose.foundation.text.BasicTextField(
             value = value, onValueChange = { onValueChange(if(numeric && keyboardType != KeyboardType.Email) com.example.domain.model.AfghanPhoneUtils.toAsciiDigits(it) else it) }, singleLine = singleLine,
             textStyle = ArianaTypography.Body.copy(
-                textDirection = if(numeric) androidx.compose.ui.text.style.TextDirection.Ltr else androidx.compose.ui.text.style.TextDirection.Content,
-                textAlign = if(numeric) TextAlign.Right else TextAlign.Start),
+                textDirection = if(numeric || keyboardType == KeyboardType.NumberPassword) androidx.compose.ui.text.style.TextDirection.Ltr else androidx.compose.ui.text.style.TextDirection.Content,
+                textAlign = if(numeric || keyboardType == KeyboardType.NumberPassword) TextAlign.Right else TextAlign.Start),
             keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
             visualTransformation = if(isPassword && !passwordVisible) PasswordVisualTransformation() else VisualTransformation.None,
             cursorBrush = androidx.compose.ui.graphics.SolidColor(ArianaColors.PrimaryBlue),
             interactionSource = interactionSource,
-            modifier = Modifier.fillMaxWidth().then(if(testTag.isNotEmpty()) Modifier.testTag(testTag) else Modifier),
+            modifier = Modifier.fillMaxWidth().semantics { if (label.isNotBlank()) contentDescription = label }.then(if(testTag.isNotEmpty()) Modifier.testTag(testTag) else Modifier),
             decorationBox = { inner ->
-                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp))
-                    .background(Color(0xFFF6F9FD))
-                    .then(Modifier.border(if(focused) 2.dp else 1.dp, if(errorText != null) ArianaColors.Error else if(focused) ArianaColors.PrimaryBlue else Color(0xFFE3EAF3), RoundedCornerShape(12.dp)))
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(JahanStyle.ControlShape)
+                    .background(if (focused) ArianaColors.Surface else ArianaColors.SurfaceSubtle)
+                    .then(Modifier.border(if(focused) 2.dp else 1.dp, if(errorText != null) ArianaColors.Error else if(focused) ArianaColors.PrimaryBlue else ArianaColors.Border, JahanStyle.ControlShape))
                     .padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     if(leadingIcon != null) { Icon(leadingIcon, null, tint = ArianaColors.TextSecondary, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)) }
                     Box(Modifier.weight(1f)) {
@@ -239,10 +248,10 @@ fun CurrencySelector(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
+                    .clip(JahanStyle.CardShape)
                     .clickable { onSelect(currency) }
                     .testTag("currency_option_${currency.code}"),
-                shape = RoundedCornerShape(18.dp),
+                shape = JahanStyle.CardShape,
                 color = if (selected) ArianaColors.PrimaryBlueSoft else ArianaColors.Surface,
                 border = BorderStroke(
                     width = if (selected) 2.dp else 1.dp,
@@ -284,9 +293,9 @@ fun CurrencySelector(
 fun ConfirmationDialog(title: String, message: String, confirmText: String = "تأیید", dismissText: String = "انصراف",
     isDestructive: Boolean = false, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     ReferenceDialog(title, onDismiss, actions = {
-        Button(onClick = onConfirm, modifier = Modifier.weight(1f).height(48.dp), shape = RoundedCornerShape(13.dp),
+        Button(onClick = onConfirm, modifier = Modifier.weight(1f).heightIn(min = 48.dp), shape = JahanStyle.ControlShape,
             colors = ButtonDefaults.buttonColors(containerColor = if(isDestructive) ArianaColors.Error else ArianaColors.PrimaryBlue)) { Text(confirmText) }
-        TextButton(onClick = onDismiss, modifier = Modifier.weight(1f).height(48.dp), shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.textButtonColors(containerColor = Color(0xFFF2F5F9))) { Text(dismissText) }
+        TextButton(onClick = onDismiss, modifier = Modifier.weight(1f).heightIn(min = 48.dp), shape = JahanStyle.ControlShape, colors = ButtonDefaults.textButtonColors(containerColor = Color(0xFFF2F5F9))) { Text(dismissText) }
     }) { Text(message, style = ArianaTypography.Body.copy(color = Color(0xFF43556A), lineHeight = 25.9.sp)) }
 }
 
@@ -301,7 +310,7 @@ fun LoadingState(message: String = "در حال بارگذاری...", modifier: 
     ) {
         CircularProgressIndicator(color = ArianaColors.PrimaryBlue)
         Spacer(Modifier.height(12.dp))
-        Text(text = message, style = ArianaTypography.Secondary)
+        Text(text = message, style = ArianaTypography.Secondary, textAlign = TextAlign.Center)
     }
 }
 
@@ -314,7 +323,7 @@ fun EmptyState(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = JahanStyle.CardShape,
         color = ArianaColors.Surface,
         border = BorderStroke(1.dp, ArianaColors.Border)
     ) {
@@ -354,7 +363,7 @@ fun ErrorState(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
+        shape = JahanStyle.CardShape,
         color = ArianaColors.ErrorSoft,
         border = BorderStroke(1.dp, ArianaColors.Error.copy(alpha = 0.3f))
     ) {
@@ -390,10 +399,10 @@ fun AdminStatCard(
 ) {
     Surface(
         modifier = modifier
-            .shadow(4.dp, RoundedCornerShape(18.dp), ambientColor = ArianaColors.ShadowColor.copy(alpha = 0.05f))
-            .clip(RoundedCornerShape(18.dp))
+            .shadow(4.dp, JahanStyle.CardShape, ambientColor = ArianaColors.ShadowColor.copy(alpha = 0.05f))
+            .clip(JahanStyle.CardShape)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
-        shape = RoundedCornerShape(18.dp),
+        shape = JahanStyle.CardShape,
         color = ArianaColors.Surface,
         border = BorderStroke(1.dp, ArianaColors.Border.copy(alpha = 0.8f))
     ) {
@@ -457,7 +466,7 @@ fun ReceiptAttachmentPicker(
                 Box(
                     modifier = Modifier
                         .size(42.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(JahanStyle.ControlShape)
                         .background(ArianaColors.PrimaryBlueSoft),
                     contentAlignment = Alignment.Center
                 ) {

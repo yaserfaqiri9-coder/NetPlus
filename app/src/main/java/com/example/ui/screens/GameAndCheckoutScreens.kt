@@ -1,7 +1,9 @@
 package com.example.ui.screens
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material.icons.filled.Favorite
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
+import com.example.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -19,7 +21,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
@@ -35,6 +36,7 @@ import com.example.ui.components.*
 import com.example.ui.theme.ArianaColors
 import com.example.ui.theme.ArianaSpacing
 import com.example.ui.theme.ArianaTypography
+import kotlinx.serialization.json.*
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -48,16 +50,17 @@ fun GameDetailsScreen(
     gameId: String,
     onBack: () -> Unit,
     onToggleFavorite: () -> Unit,
-    onBuyPackage: (ProductPackage) -> Unit
+    onBuyPackage: (ProductPackage) -> Unit,
+    providerFilter:String="", marketRecipient: String = "", changeRecipient: ((String) -> Unit)? = null
 ) {
     val gameWindow=rememberCatalogWindow(state,"games",mapOf("id" to gameId))
     val game=gameWindow.rows.firstOrNull{it.game?.id==gameId}?.game
-    var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedTab by rememberSaveable(gameId) { mutableIntStateOf(0) }
     if (game == null) {
         Column(modifier = Modifier.fillMaxSize().background(ArianaColors.Background).statusBarsPadding()) {
-            AppHeader(title = "جزئیات بازی", showBack = true, onBack = onBack)
-            Box(Modifier.padding(16.dp)) {
-                if(gameWindow.loading) LoadingState() else ErrorState(message = "بازی مورد نظر یافت نشد.")
+            CustomerHeader("جزئیات خدمت", onBack)
+            Column(Modifier.padding(16.dp)) {
+                if(gameWindow.loading) LoadingState() else if (gameWindow.error == null) ErrorState(message = "این خدمت در دسترس نیست.")
                 if(gameWindow.error!=null)BusinessPageControls(gameWindow)
             }
         }
@@ -66,22 +69,21 @@ fun GameDetailsScreen(
 
     val user = (state.authState as? AuthUiState.Authenticated)?.user
     val currency = state.wallet?.currency ?: user?.currency ?: Currency.AFN
-    val packageWindow=rememberCatalogWindow(state,"catalog_products",mapOf("game_id" to gameId,"visible" to "true",
+    var search by rememberSaveable(gameId,providerFilter){mutableStateOf("")}
+    var duration by rememberSaveable(gameId,providerFilter){mutableIntStateOf(0)}
+    val market=game.marketKind.isNotEmpty()
+    val packageWindow=rememberCatalogWindow(state,"catalog_products",mapOf("game_id" to gameId,"provider_id" to providerFilter,"visible" to "true",
+        "q" to search.trim(),"duration" to if(duration==0)"" else duration.toString(),
         "tab_group" to if(selectedTab==1)"VARIETY" else "PACKAGES"),enabled=selectedTab<2)
     val pageState=state.withCatalogRows(packageWindow.rows)
     val activeProviderIds = pageState.providers.filter { it.isActive }.map { it.id }.toSet()
-    val packages = remember(pageState.products, gameId, game.isActive) {
-        pageState.products.filter { game.isActive && it.gameId == gameId && it.isVisibleInCatalog() }
+    val packages = remember(pageState.products, gameId, game.isActive,providerFilter,search) {
+        pageState.products.filter { game.isActive && it.gameId == gameId && it.isVisibleInCatalog() &&
+            (providerFilter.isBlank() || it.providerId==providerFilter) }
             .sortedBy { it.sortOrder }
     }
     val packageTabLabel = if (game.id == "game_pubg") "بسته‌های UC" else "بسته‌ها"
-    val tabs = listOf(packageTabLabel, "متنوع", "اطلاعات بازی")
-    var tabMenu by remember { mutableStateOf(false) }
-    if(tabMenu) ReferenceDialog("بخش‌ها", { tabMenu = false }) {
-        tabs.forEachIndexed { index, label ->
-            TextButton(onClick = { selectedTab = index; tabMenu = false }, modifier = Modifier.fillMaxWidth()) { Text(label) }
-        }
-    }
+    val tabs = listOf(packageTabLabel, "متنوع", "راهنمای خرید")
 
     val displayedPackages = when (selectedTab) {
         0 -> packages.filter { it.tabGroup == "PACKAGES" }
@@ -89,81 +91,68 @@ fun GameDetailsScreen(
         else -> emptyList()
     }
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ArianaColors.Background)
-            .navigationBarsPadding(),
-        contentPadding = PaddingValues(bottom = 28.dp)
-    ) {
-        item {
-            GameHeroImage(
-                game = game,
-                isFavorite = game.id in state.favoriteGameIds,
-                onBack = onBack,
-                onToggleFavorite = onToggleFavorite
-            )
-            Spacer(Modifier.height(16.dp))
-        }
-
-        if (!state.isOnline) {
-            item {
-                OfflineIndicator(lastSyncEpochMs = state.localPrefs.lastSyncEpochMs)
+    Column(Modifier.fillMaxSize().background(ArianaColors.Background).safeDrawingPadding()) {
+        CustomerHeader(game.name, onBack) {
+            val favorite = game.id in state.favoriteGameIds
+            IconButton(onClick = onToggleFavorite) {
+                Icon(if (favorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                    if (favorite) "حذف از علاقه‌مندی‌ها" else "افزودن به علاقه‌مندی‌ها", tint = CustomerBlue)
             }
         }
-
-        item {
-            Box(modifier = Modifier.padding(horizontal = ArianaSpacing.ScreenHorizontal)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(tabs[selectedTab], style = ArianaTypography.SectionHeading, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { tabMenu = true }, modifier = Modifier.size(32.dp), contentPadding = PaddingValues(0.dp)) { Text("⋯") }
+        if(market&&selectedTab<2)Column(Modifier.padding(horizontal=16.dp)){
+            if (changeRecipient != null) Entry(marketRecipient, changeRecipient, "شمارهٔ گیرنده " + game.dialPrefix, KeyboardType.Phone, "internet_phone")
+            AppTextField(search,{search=it.take(100)},"جستجوی بسته")
+            if(game.marketKind!="recharge")StoreFilters(listOf("همه","روزانه","هفتگی","ماهانه","شبانه","نامحدود"),duration){duration=it}
+        }
+        Box(Modifier.padding(horizontal = 16.dp)) { StoreFilters(tabs, selectedTab) { selectedTab = it } }
+        LazyColumn(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(bottom = 28.dp)) {
+            if (!state.isOnline) item { CustomerOffline(state.localPrefs.lastSyncEpochMs) }
+            if (selectedTab == 2) {
+                item {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = ArianaSpacing.ScreenHorizontal),
+                        shape = RoundedCornerShape(20.dp),
+                        color = ArianaColors.Surface,
+                        border = BorderStroke(1.dp, ArianaColors.Border)
+                    ) {
+                        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("راهنمای خرید ${game.name}", style = ArianaTypography.SectionHeading)
+                            if (game.description.isNotBlank()) Text(game.description, style = ArianaTypography.Secondary)
+                            val recipient = if (game.requiresPlayerId) "شناسهٔ بازیکن" else "شمارهٔ گیرنده"
+                            Text(
+                                text = "بسته را انتخاب کنید. $recipient و مبلغ را بررسی کنید. پس از ثبت، مبلغ از کیف پول کم می‌شود. هرگز رمز عبور نفرستید.",
+                                style = ArianaTypography.Body.copy(color = ArianaColors.TextSecondary, lineHeight = 23.sp)
+                            )
+                        }
+                    }
                 }
-            }
-            Spacer(Modifier.height(9.dp))
-        }
-
-        if(selectedTab<2)item { BusinessPageControls(packageWindow) }
-        if (selectedTab == 2) {
-            item {
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = ArianaSpacing.ScreenHorizontal),
-                    shape = RoundedCornerShape(20.dp),
-                    color = ArianaColors.Surface,
-                    border = BorderStroke(1.dp, ArianaColors.Border)
-                ) {
-                    Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("راهنمای خرید ${game.name}", style = ArianaTypography.SectionHeading)
-                        Text(
-                            text = "۱. بسته مورد نظر خود را انتخاب کنید.\n۲. شناسه دقیق بازیکن (Player ID) را وارد نمایید (هرگز رمز عبور بازی درخواست نمی‌شود).\n۳. مبلغ بسته از کیف پول شما کسر شده و سفارش توسط تیم جهان نت انجام می‌شود.",
-                            style = ArianaTypography.Body.copy(color = ArianaColors.TextSecondary, lineHeight = 23.sp)
+            } else if (displayedPackages.isEmpty() && !packageWindow.loading && packageWindow.error == null) {
+                item {
+                    Box(modifier = Modifier.padding(horizontal = ArianaSpacing.ScreenHorizontal)) {
+                        EmptyState(
+                            title = "بسته‌ای موجود نیست",
+                            subtitle = "در این بخش هنوز بسته‌ای تعریف نشده است."
+                        )
+                    }
+                }
+            } else {
+                items(displayedPackages, key = { it.id }) { product ->
+                    Box(modifier = Modifier.padding(horizontal = ArianaSpacing.ScreenHorizontal, vertical = 6.dp)) {
+                        val allowed = (game.marketKind!="recharge" || product.amountLabel.matches(Regex("[1-9][0-9]{0,11} [A-Z]{3}"))) && (game.marketKind.isEmpty() || game.deliveryVerified && product.providerId!=null) && product.isAvailableForPurchase(currency, game, activeProviderIds)
+                        ProductPackageCard(
+                            product = product,
+                            currency = currency,
+                            onBuyClick = { if (allowed && state.isOnline) onBuyPackage(product) },
+                            buyEnabled = state.isOnline,
+                            saleAvailable = allowed,
+                            network = pageState.providers.firstOrNull{it.id==product.providerId}
                         )
                     }
                 }
             }
-        } else if (displayedPackages.isEmpty()) {
-            item {
-                Box(modifier = Modifier.padding(horizontal = ArianaSpacing.ScreenHorizontal)) {
-                    EmptyState(
-                        title = "بسته‌ای موجود نیست",
-                        subtitle = "در این بخش هنوز بسته‌ای تعریف نشده است."
-                    )
-                }
-            }
-        } else {
-            items(displayedPackages, key = { it.id }) { product ->
-                Box(modifier = Modifier.padding(horizontal = ArianaSpacing.ScreenHorizontal, vertical = 6.dp)) {
-                    val allowed = product.isAvailableForPurchase(currency, game, activeProviderIds)
-                    ProductPackageCard(
-                        product = product,
-                        currency = currency,
-                        onBuyClick = { if (allowed && state.isOnline) onBuyPackage(product) },
-                        buyEnabled = state.isOnline,
-                        saleAvailable = allowed
-                    )
-                }
-            }
+            if (selectedTab < 2) item { StorePaging(packageWindow) }
         }
     }
 }
@@ -176,7 +165,9 @@ fun CheckoutScreen(
     initialRecipient: String?,
     onBack: () -> Unit,
     onConfirmOrder: (recipientId: String, notes: String, idempotencyKey: String, expectedCurrency: Currency, expectedPriceMinor: Long) -> Unit,
-    onCharge: (() -> Unit)? = null
+    onCharge: (() -> Unit)? = null,
+    initialNetwork: String? = null,
+    secureConfirm: ((String,String,String,Currency,Long,String,String?)->Unit)? = null
 ) {
     val productWindow=rememberCatalogWindow(state,"catalog_products",mapOf("id" to productId))
     val pageState=state.withCatalogRows(productWindow.rows)
@@ -191,8 +182,12 @@ fun CheckoutScreen(
     val draft=remember(user?.id,productId,customAmountMinor){user?.let { com.example.data.remote.JahanApi.pendingPurchase(it.id) }?.takeIf{it.product==productId && it.custom==customAmountMinor}}
     var recipientId by rememberSaveable { mutableStateOf(draft?.recipient ?: initialRecipient ?: "") }
     var notes by rememberSaveable { mutableStateOf(draft?.notes.orEmpty()) }
+    var forOther by rememberSaveable(user?.id, productId) { mutableStateOf(draft?.finalCustomer != null) }
+    var otherName by rememberSaveable(user?.id, productId) { mutableStateOf(draft?.finalCustomer.orEmpty()) }
+    val finalCustomer = otherName.trim().takeIf { forOther }
+    val customerName = finalCustomer ?: user?.fullName.orEmpty()
     var validationError by remember { mutableStateOf<String?>(null) }
-    val idempotencyKey = rememberSaveable(productId, customAmountMinor) { draft?.key ?: UUID.randomUUID().toString() }
+    val idempotencyKey = rememberSaveable(productId, customAmountMinor) { draft?.key ?: (if (customAmountMinor != null) "afn3:" else "") + UUID.randomUUID().toString() }
     // A retry after a network interruption must retain the exact approved quote.
     var firstQuotePrice by rememberSaveable(productId, customAmountMinor) { mutableStateOf<Long?>(draft?.takeIf{it.submitted}?.price) }
     var firstQuoteCurrency by rememberSaveable(productId, customAmountMinor) { mutableStateOf<String?>(draft?.takeIf{it.submitted}?.currency) }
@@ -201,7 +196,7 @@ fun CheckoutScreen(
 
     if (product == null || game == null) {
         Column(Modifier.fillMaxSize().background(ArianaColors.Background).statusBarsPadding()) {
-            AppHeader(title = "تأیید سفارش", showBack = true, onBack = onBack)
+            CustomerHeader("تأیید سفارش", onBack)
             Box(Modifier.padding(16.dp)) { if(productWindow.loading)LoadingState() else ErrorState("محصول یافت نشد.") }
             if(productWindow.error!=null)BusinessPageControls(productWindow)
         }
@@ -214,44 +209,85 @@ fun CheckoutScreen(
             firstQuotePrice=null;firstQuoteCurrency=null;firstRecipient=null;firstNotes=null
         }
     }
-    val finalPriceMinor = customAmountMinor?.takeIf { it > 0L } ?: product.priceFor(currency)
+    // Legacy drafts carry a wallet amount. Never reinterpret those on a retry.
+    val faceAfn = customAmountMinor?.takeIf { idempotencyKey.startsWith("afn3:") }
+    val needsRate = faceAfn != null && firstQuotePrice == null && product.priceAfn>0 && product.priceFor(currency)>0
+    var rateAttempt by remember(product.id,currency) { mutableIntStateOf(0) }
+    val confirmedRate = if (needsRate) rememberSimRate(state,product,currency,rateAttempt) else null
+    if (needsRate && (confirmedRate == null || confirmedRate.base == 0L) && state.isOnline) {
+        Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+            CustomerHeader("بررسی شارژ",onBack)
+            Box(Modifier.padding(16.dp)) {
+                if (confirmedRate == null) Text("در حال دریافت نرخ فروش…")
+                else TextButton(onClick={rateAttempt++}) { Text("دریافت دوبارهٔ نرخ شارژ") }
+            }
+        }
+        return
+    }
+    val finalPriceMinor = when {
+        faceAfn != null -> confirmedRate?.debit(faceAfn) ?: 0L
+        customAmountMinor != null -> customAmountMinor
+        else -> product.priceFor(currency)
+    }
     val visiblePrice = firstQuotePrice ?: finalPriceMinor
     val quoteCurrency = firstQuoteCurrency?.let { Currency.fromCode(it) } ?: currency
     val hasEnoughBalance = balanceMinor >= visiblePrice
     val isRetry = firstQuotePrice != null
-    val canPlaceNew = product.isAvailableForPurchase(
+    val canPlaceNew = (game.marketKind!="recharge" || customAmountMinor!=null || product.amountLabel.matches(Regex("[1-9][0-9]{0,11} [A-Z]{3}"))) && (game.marketKind.isEmpty() || game.deliveryVerified && product.providerId!=null) && product.isAvailableForPurchase(
         currency, game, pageState.providers.filter { it.isActive }.map { it.id }.toSet()
     )
     val needsPlayerId = game.requiresPlayerId && game.serviceType !in listOf(ServiceType.MOBILE_RECHARGE,ServiceType.INTERNET_PACKAGE)
 
     val genericRecharge = game.serviceType == ServiceType.MOBILE_RECHARGE && product.providerId == null
     val knownNetwork = AfghanPhoneUtils.operatorCode(recipientId)
-    var manualCode by rememberSaveable(recipientId) { mutableStateOf(draft?.notes?.substringBefore("\n")?.removePrefix("شبکه: ")) }
+    var manualCode by rememberSaveable(recipientId) { mutableStateOf(if(recipientId == (draft?.recipient ?: initialRecipient)) draft?.notes?.substringBefore("\n")?.removePrefix("شبکه: ") ?: initialNetwork else null) }
     val network = pageState.providers.firstOrNull { it.isActive && (it.id == product.providerId ||
-        genericRecharge && it.code.equals(knownNetwork ?: manualCode,true)) }
+        genericRecharge && (it.code.equals(knownNetwork ?: manualCode,true) || knownNetwork=="ATOMA" && it.code.equals("MTN",true))) }
     val orderNotes = if(genericRecharge && network!=null) {
         "شبکه: " + network.code + "\n" + (if(notes.startsWith("شبکه: ")) notes.substringAfter("\n","") else notes).trim()
     } else notes.trim()
 
-    // Keep the real catalog visible under the purchase sheet, as in the HTML reference.
-    GameDetailsScreen(state, game.id, onBack, {}, {})
-    ReferencePurchaseSheet("ثبت سفارش", onBack, actions = {
+    val checkoutTitle = if (faceAfn != null) "شارژ دلخواه سیم‌کارت" else product.title
+    var reviewed by remember(product.id,user?.id) { mutableStateOf<Pair<String,String>?>(null) }
+    reviewed?.let { (recipient,memo) ->
+        PurchasePin(PurchaseReview(checkoutTitle,
+            faceAfn?.let { moneyCode(it, Currency.AFN) } ?: listOfNotNull(product.amountLabel, product.validityLabel)
+                .filter { it.isNotBlank() }.distinct().joinToString(" · ").ifBlank { checkoutTitle },
+            moneyCode(visiblePrice, quoteCurrency), recipient,customerName,if(forOther) user?.fullName.orEmpty() else ""),
+            network=network,dismiss={ reviewed=null; if(draft?.submitted!=true){firstQuotePrice=null;firstQuoteCurrency=null;firstRecipient=null;firstNotes=null} }) { pin ->
+            reviewed=null
+            secureConfirm?.invoke(recipient,memo,idempotencyKey,quoteCurrency,visiblePrice,pin,finalCustomer)
+        }
+    }
+    // Avoid a second catalog query and a nested, misleadingly clickable storefront.
+    Box(Modifier.fillMaxSize().background(ArianaColors.Background).safeDrawingPadding()) {
+        Column(Modifier.padding(16.dp)) {
+            Text(game.name, style = ArianaTypography.ScreenTitle)
+            Text(checkoutTitle, style = ArianaTypography.BodyMedium)
+        }
+    }
+    ReferencePurchaseSheet(if (isRetry) "پیگیری ثبت سفارش" else "بررسی سفارش",
+        { if (!savingDraft && !state.actionInProgress) onBack() }, actions = {
             PrimaryButton(
-                text = "ثبت سفارش",
+                text = if (isRetry) "تلاش دوباره" else "ثبت سفارش",
                 isLoading = state.actionInProgress,
                 enabled = !savingDraft && state.isOnline && state.wallet != null && visiblePrice > 0 && (isRetry || canPlaceNew && hasEnoughBalance),
                 onClick = onClick@{
-                    if (!isRetry && !canPlaceNew) return@onClick
+                    if (!isRetry && (!canPlaceNew || visiblePrice <= 0)) return@onClick
+                    if (forOther && (customerName.length !in 2..100 || customerName.none { it.isLetter() } ||
+                        customerName.any { it.isISOControl() || it in '\u2028'..'\u202e' || it in '\u2066'..'\u2069' })) {
+                        validationError="نام مشتری نهایی را وارد کنید."; return@onClick
+                    }
                     if (genericRecharge && network == null) { validationError="شبکهٔ دریافت‌کننده را انتخاب کنید."; return@onClick }
                     val normalized=com.example.domain.model.AfghanPhoneUtils.toAsciiDigits(recipientId.trim())
-                    val cleaned=if(needsPlayerId) normalized else com.example.domain.model.AfghanPhoneUtils.tryNormalizeToE164(normalized).orEmpty()
-                    val inferred = AfghanPhoneUtils.operatorCode(cleaned)
+                    val cleaned=if(needsPlayerId) normalized else marketPhone(normalized,game.dialPrefix,game.nationalLength).orEmpty()
+                    val inferred = if(game.dialPrefix=="+93") AfghanPhoneUtils.operatorCode(cleaned) else null
                     if (!needsPlayerId && inferred != null && network != null && !network.code.equals(inferred,true) &&
                         !(inferred=="ATOMA" && network.code.equals("MTN",true))) {
                         validationError = "شماره با شبکهٔ بسته مطابقت ندارد."
                     } else if (needsPlayerId && (cleaned.length !in 5..128 || cleaned.any(Char::isISOControl))) {
                         validationError = "شناسه بازیکن (Player ID) معتبر وارد کنید."
-                    } else if (!needsPlayerId && cleaned.length < 9) {
+                    } else if (!needsPlayerId && cleaned.isEmpty()) {
                         validationError = "شماره موبایل معتبر وارد کنید."
                     } else if (isRetry && (cleaned != firstRecipient || orderNotes.trim() != firstNotes)) {
                         validationError = "درخواست در حال بررسی است. برای تلاش دوباره، شناسه و توضیحات قبلی را بدون تغییر بفرستید."
@@ -263,13 +299,13 @@ fun CheckoutScreen(
                             firstRecipient = cleaned
                             firstNotes = orderNotes.trim()
                         }
-                        onConfirmOrder(cleaned, orderNotes.trim(), idempotencyKey, quoteCurrency, visiblePrice)
+                        if (secureConfirm!=null) reviewed=cleaned to orderNotes.trim() else onConfirmOrder(cleaned, orderNotes.trim(), idempotencyKey, quoteCurrency, visiblePrice)
                     }
                 },
                 modifier = Modifier.weight(1f),
                 testTag = "checkout_confirm_button"
             )
-        Button(enabled = !savingDraft, onClick = {
+        Button(enabled = !savingDraft && !state.actionInProgress, onClick = {
             savingDraft = true
             checkoutScope.launch {
                 try {
@@ -283,29 +319,48 @@ fun CheckoutScreen(
         },modifier = Modifier.weight(1f).height(48.dp),shape = RoundedCornerShape(12.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF2F5F9),contentColor = Color(0xFF43556A))) { Text("انصراف") }
     }) {
-        Text("${game.name} — ${product.title}", style = ArianaTypography.Body)
-        network?.let { Text(it.persianName, style = ArianaTypography.SectionHeading) }
-        if(genericRecharge && knownNetwork==null) Row(Modifier.horizontalScroll(rememberScrollState())) {
-            pageState.providers.filter { it.isActive }.forEach { p -> TextButton(onClick={manualCode=p.code}) { Text(p.persianName) } }
+        Text(checkoutTitle, style = ArianaTypography.SectionHeading, color = CustomerInk)
+        Text(game.name, style = ArianaTypography.Secondary)
+        if (faceAfn != null) SummaryLine("شارژ سیم‌کارت",formatCurrencyAmount(faceAfn,Currency.AFN))
+        if (visiblePrice > 0) SummaryLine(if (faceAfn == null) "مبلغ سفارش" else "کسر از کیف پول", formatCurrencyAmount(visiblePrice, quoteCurrency))
+        else Text("نرخ فروش برای این ارز موجود نیست.", color = ArianaColors.Error)
+        SummaryLine("موجودی کیف پول", if (state.wallet == null) "دریافت نشد" else formatCurrencyAmount(balanceMinor, currency))
+        if (!state.isOnline) CustomerOffline(state.localPrefs.lastSyncEpochMs)
+        if (isRetry) Text("نتیجهٔ درخواست قبلی هنوز مشخص نیست. با همان اطلاعات دوباره بررسی کنید.", style = ArianaTypography.Secondary)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("خرید برای دیگری", Modifier.weight(1f))
+            Switch(checked=forOther, enabled=!isRetry, onCheckedChange={ forOther=it; validationError=null })
         }
-        Text(formatCurrencyAmount(visiblePrice, quoteCurrency), style = ArianaTypography.CardTitle.copy(color = ArianaColors.PrimaryBlue))
+        if (forOther && !isRetry) AppTextField(otherName,{ otherName=it.take(100); validationError=null },
+            "نام مشتری نهایی",testTag="checkout_customer")
+        else SummaryLine("نام مشتری",customerName.ifBlank { "ثبت نشده" })
+        if (forOther) SummaryLine("ثبت‌کننده",user?.fullName.orEmpty())
+        network?.let { Text(it.persianName, style = ArianaTypography.CardTitle) }
+        if (genericRecharge && knownNetwork == null) {
+            Text("شبکهٔ دریافت‌کننده", style = ArianaTypography.Secondary)
+            val choices = pageState.providers.filter { it.isActive }
+            StoreFilters(choices.map { it.persianName }, choices.indexOfFirst { it.code == manualCode }) {
+                manualCode = choices[it].code
+                validationError = null
+            }
+        }
         AppTextField(recipientId, { recipientId = it; validationError = null },
             if(needsPlayerId) "شناسه بازیکن (Player ID)" else "شماره موبایل دریافت‌کننده",
-            if(needsPlayerId) "شماره یا آی‌دی" else "شماره موبایل", keyboardType = KeyboardType.Number, testTag = "checkout_recipient_input")
-        var showNotes by remember { mutableStateOf(notes.isNotBlank()) }
-        TextButton(onClick = { showNotes = !showNotes }, contentPadding = PaddingValues(0.dp)) { Text("توضیحات و جزئیات سفارش") }
+            if(needsPlayerId) "شماره یا آی‌دی" else "شماره موبایل", keyboardType = if (needsPlayerId) KeyboardType.Ascii else KeyboardType.Phone, testTag = "checkout_recipient_input")
+        if (needsPlayerId) Text("هرگز رمز عبور بازی را وارد نکنید.", style = ArianaTypography.Caption)
+        var showNotes by rememberSaveable { mutableStateOf(notes.isNotBlank()) }
+        TextButton(onClick = { showNotes = !showNotes }, contentPadding = PaddingValues(0.dp)) { Text(if (showNotes) "بستن توضیحات" else "افزودن توضیحات (اختیاری)") }
         if(showNotes) {
             AppTextField(notes, { notes = it }, "توضیحات (اختیاری)", singleLine = false)
-            Text("موجودی قابل استفاده: ${formatCurrencyAmount(balanceMinor,currency)}", style = ArianaTypography.Secondary)
-            if(needsPlayerId) Text("هرگز رمز عبور بازی را وارد نکنید.", style = ArianaTypography.Caption)
         }
         if(!canPlaceNew && !isRetry) Text("فروش این بسته فعلاً غیرفعال است.", color = ArianaColors.Error)
-        else if(!hasEnoughBalance && !isRetry) {Text("موجودی حساب شما برای این خرید کافی نیست.", color = ArianaColors.Error); if(onCharge!=null) TextButton(enabled = !savingDraft, onClick={
+        else if(state.wallet == null) Text("برای خرید، ابتدا موجودی کیف پول را دوباره دریافت کنید.", color = ArianaColors.Error)
+        else if(!hasEnoughBalance && !isRetry) {Text("موجودی حساب شما برای این خرید کافی نیست.", color = ArianaColors.Error); if(onCharge!=null) TextButton(enabled = state.isOnline && !savingDraft && !state.actionInProgress, onClick={
             savingDraft = true
             checkoutScope.launch {
                 try {
                     if(user!=null && state.backendMode==com.example.data.repository.BackendMode.LiveSupabase){
-                        val pending=com.example.data.remote.PendingPurchase(productId,customAmountMinor,recipientId,orderNotes.trim(),idempotencyKey,currency.code,finalPriceMinor,false)
+                        val pending=com.example.data.remote.PendingPurchase(productId,customAmountMinor,recipientId,orderNotes.trim(),idempotencyKey,currency.code,finalPriceMinor,false,finalCustomer)
                         com.example.data.remote.JahanApi.rememberPurchase(user.id,pending)
                     }
                     onCharge()
@@ -331,6 +386,7 @@ fun OrderConfirmationScreen(
             .background(ArianaColors.Background)
             .statusBarsPadding()
             .navigationBarsPadding()
+            .verticalScroll(rememberScrollState())
             .padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween
@@ -356,7 +412,7 @@ fun OrderConfirmationScreen(
             Text("سفارش شما ثبت شد", style = ArianaTypography.DisplayHero.copy(fontSize = 24.sp))
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "سفارش شما برای انجام به تیم اجرایی ارسال گردید و پس از تکمیل به شما اطلاع داده می‌شود.",
+                text = "وضعیت سفارش را در بخش سفارش‌ها پیگیری کنید.",
                 style = ArianaTypography.Body.copy(color = ArianaColors.TextSecondary),
                 textAlign = TextAlign.Center
             )
@@ -370,6 +426,9 @@ fun OrderConfirmationScreen(
                     border = BorderStroke(1.dp, ArianaColors.Border)
                 ) {
                     Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OrderReceipt(order)
+                        order.receiptField("customer")?.let { SummaryLine("نام مشتری",it) }
+                        order.receiptField("network")?.let { SummaryLine("شبکه",it) }
                         SummaryLine("شماره سفارش", order.orderNumber)
                         SummaryLine("محصول", order.packageLabel)
                         SummaryLine("گیرنده", order.recipientId)
@@ -406,16 +465,43 @@ private fun SummaryLine(label: String, value: String) {
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(text = label, style = ArianaTypography.Secondary)
-        Text(text = value, style = ArianaTypography.BodyMedium.copy(fontWeight = FontWeight.SemiBold))
+        Text(text = label, style = ArianaTypography.Secondary, modifier = Modifier.weight(.42f))
+        Text(text = value, style = ArianaTypography.BodyMedium.copy(fontWeight = FontWeight.SemiBold),
+            modifier = Modifier.weight(.58f), textAlign = TextAlign.End)
     }
+}
+
+private data class SimRate(val base: Long,val quote: Long) {
+    fun debit(amount: Long) = convertSaleAmount(amount,base,quote)
+}
+
+@Composable
+private fun rememberSimRate(state: ArianaAppUiState, product: ProductPackage?, currency: Currency, attempt: Int = 0): SimRate? {
+    if (product == null || product.priceAfn <= 0 || product.priceFor(currency) <= 0) return null
+    if (currency == Currency.AFN || state.backendMode != com.example.data.repository.BackendMode.LiveSupabase)
+        return SimRate(product.priceAfn, product.priceFor(currency))
+    if (!state.isOnline) return null
+    val owner = (state.authState as? AuthUiState.Authenticated)?.user?.id ?: return null
+    var rate by remember(owner,product,currency,attempt) { mutableStateOf<SimRate?>(null) }
+    LaunchedEffect(owner,product,currency,attempt) {
+        try {
+            val result = com.example.data.remote.JahanApi.rpc("afghan_recharge_rate",buildJsonObject {
+                put("p_product_id",product.id);put("p_currency",currency.code)
+            })
+            val data=Json.parseToJsonElement(result.data).jsonObject
+            rate=SimRate(data.getValue("base").jsonPrimitive.long,data.getValue("quote").jsonPrimitive.long)
+                .also { require(it.base>0 && it.quote>0) }
+        } catch(e:CancellationException) { throw e }
+        catch(_:Exception) { rate = SimRate(0,0) }
+    }
+    return rate
 }
 
 @Composable
 fun MobileRechargeScreen(
     state: ArianaAppUiState,
     onBack: () -> Unit,
-    onProceedToCheckout: (productId: String, amountMinor: Long?, phone: String) -> Unit,
+    onProceedToCheckout: (productId: String, amountMinor: Long?, phone: String, network: String) -> Unit,
     initialPhone:String="", initialProviderId:String?=null
 ) {
     val providerWindow=rememberCatalogWindow(state,"telecom_providers",mapOf("is_active" to "true"))
@@ -431,7 +517,7 @@ fun MobileRechargeScreen(
     val productWindow=rememberCatalogWindow(state,"catalog_products",mapOf("visible" to "true","service_type" to "mobile_recharge",
         "provider_or_generic" to selectedProvider?.id.orEmpty()),enabled=selectedProvider!=null)
     val pageState=state.withCatalogRows(productWindow.rows)
-    val activeRechargeGames = pageState.games.filter { it.isActive && it.serviceType == ServiceType.MOBILE_RECHARGE }
+    val activeRechargeGames = pageState.games.filter { it.isActive && it.marketKind.isEmpty() && it.serviceType == ServiceType.MOBILE_RECHARGE }
         .associateBy { it.id }
     val activeProviderIds = (providers+pageState.providers).filter{it.isActive}.map { it.id }.toSet()
     val providerId = selectedProvider?.id
@@ -452,181 +538,246 @@ fun MobileRechargeScreen(
         BusinessPageControls(providerWindow)
         providers.forEach { provider ->
             TextButton(onClick = { manualProvider = provider.id; providersOpen = false }, modifier = Modifier.fillMaxWidth()) {
-                referenceProviderArtwork(provider.code)?.let { res -> androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(res),null,Modifier.size(35.dp)) }
+                com.example.ui.components.NetworkMark(provider.logoKey,provider.code,provider.persianName,Modifier.size(35.dp))
                 Spacer(Modifier.width(10.dp)); Text(provider.persianName)
             }
         }
     }
     historyOrder?.let { order -> ReferenceDialog("جزئیات شارژ", { historyOrder = null }) {
-        Text(formatCurrencyAmount(order.priceMinor,order.currency));Text(order.recipientId);Text(order.status.persianLabel)
+        order.receiptField("customer")?.let { Text("نام مشتری: $it") }
+        OrderReceipt(order)
+        Text("برداشت از کیف پول: "+formatCurrencyAmount(order.priceMinor,order.currency));Text(order.recipientId);Text(order.status.persianLabel)
         Text("#${order.orderNumber}");Text(formatPersianDateTime(order.createdAtEpochMs))
     } }
-    Column(Modifier.fillMaxSize().background(ArianaColors.Background).statusBarsPadding()) {
-        AppHeader(title = "شارژ افغانستان", showBack = true, onBack = onBack)
-        Spacer(Modifier.height(8.dp))
-        if(!state.isOnline) OfflineIndicator(lastSyncEpochMs = state.localPrefs.lastSyncEpochMs)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            ReferencePanel {
-                TextButton(onClick = { providersOpen = true }, enabled = detected == null,
-                    modifier = Modifier.heightIn(min=48.dp)) {
-                    selectedProvider?.let { provider ->
-                        referenceProviderArtwork(provider.code)?.let { res ->
-                            androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(res),null,Modifier.size(40.dp))
+    Page("شارژ افغانستان", onBack) {
+            if (!state.isOnline) CustomerOffline(state.localPrefs.lastSyncEpochMs)
+            Paper {
+                Row(Modifier.fillMaxWidth().padding(bottom = 1.5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (selectedProvider != null) {
+                        NetworkMark(selectedProvider.logoKey, selectedProvider.code, selectedProvider.persianName,
+                            Modifier.size(69.dp, 48.dp).testTag("recharge_network_logo"))
+                        Spacer(Modifier.width(10.dp))
+                        Text(selectedProvider.persianName.ifBlank { selectedProvider.name }, Modifier.weight(1f)
+                            .testTag("recharge_network_name"), style = ArianaTypography.CardTitle)
+                    } else if (phoneNumber.isBlank()) {
+                        androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.ref_flag0),
+                            "افغانستان", Modifier.size(69.dp, 39.dp).clip(RoundedCornerShape(9.dp)))
+                    }
+                    if (detected == null) TextButton(onClick = { providersOpen = true }) {
+                        CustomerLabel(if (selectedProvider == null) "انتخاب شبکه مخابراتی" else "تغییر شبکه", color = LinkBlue)
+                    } else if (matched == null) CustomerLabel("این شبکه در فروشگاه فعال نیست")
+                }
+                Entry(phoneNumber, { phoneNumber = it }, "شماره تلفن", KeyboardType.Phone, "recharge_phone")
+                if (phoneNumber.isNotBlank() && normalizedPhone == null) CustomerLabel("شماره را با 07 یا +93 کامل کنید.", size = 12)
+                Entry(customAmountText, { customAmountText = it.replace('٫', '.') }, "مبلغ", KeyboardType.Number, "amount_input", unit = "AFN")
+                val customMinor = parseCurrencyInputToMinor(customAmountText,Currency.AFN)?.takeIf { it > 0 }
+                if(customAmountText.isNotEmpty() && customMinor==null) Text("مبلغ شارژ را به افغانی و بدون اعشار وارد کنید.",color=ArianaColors.Error)
+                val eligible = rechargeProducts.filter { canBuyRecharge(it) && it.priceAfn > 0 }
+                val candidates = eligible.filter { it.providerId == providerId }.ifEmpty { eligible }
+                var selectedRate by rememberSaveable(phoneNumber,providerId,currency) { mutableStateOf<String?>(null) }
+                val baseProduct = candidates.firstOrNull { it.id == selectedRate } ?: candidates.firstOrNull()
+                if (currency != Currency.AFN && candidates.size > 1) {
+                    Text("مبنای نرخ شارژ",style=ArianaTypography.Secondary)
+                    StoreFilters(candidates.map { it.title }, candidates.indexOf(baseProduct)) { selectedRate = candidates[it].id }
+                }
+                var attempt by remember(baseProduct,currency) { mutableIntStateOf(0) }
+                val loaded = key(phoneNumber,providerId) { rememberSimRate(state,baseProduct,currency,attempt) }
+                val rate = loaded?.takeIf { it.base > 0 }
+                if (baseProduct != null && rate == null && state.isOnline) {
+                    if (loaded == null) Text("در حال دریافت نرخ فروش…")
+                    else TextButton(onClick={attempt++}) { Text("دریافت دوبارهٔ نرخ شارژ") }
+                }
+                val debit = customMinor?.let { rate?.debit(it) }
+                if (providerId != null && !productWindow.loading && baseProduct == null)
+                    Text("شارژ دلخواه برای این شبکه به " + currency.symbolLabel + " نرخ فعال ندارد.",style=ArianaTypography.Secondary)
+                else if (rate != null && currency != Currency.AFN)
+                    SummaryLine("نرخ فروش",formatCurrencyAmount(rate.base,Currency.AFN)+" = "+formatCurrencyAmount(rate.quote,currency))
+                if (debit == null && customMinor != null && rate != null) Text("این مبلغ قابل تبدیل نیست.",color=ArianaColors.Error)
+                Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp).padding(top = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(13.dp)) {
+                    listOf("مبلغ شارژ" to customMinor?.let { moneyCode(it,Currency.AFN) },
+                        "کسر از کیف پول" to debit?.let { moneyCode(it,currency) }).forEachIndexed { index, (name, value) ->
+                        val color = if (index == 0) Color(0xffaa5b11) else Color(0xff287448)
+                        Column(Modifier.weight(1f).testTag(if (index == 0) "recharge_face" else "recharge_debit").border(1.5.dp,Color(0xff2599f1),RoundedCornerShape(12.dp))
+                            .padding(horizontal = 2.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Box(Modifier.size(18.dp).background(color.copy(alpha = .13f), RoundedCornerShape(5.dp)), contentAlignment = Alignment.Center) {
+                                    Icon(if (index == 0) Icons.Outlined.ArrowDownward else Icons.Outlined.ArrowUpward,
+                                        null, Modifier.size(12.dp), tint = color)
+                                }
+                                CustomerLabel(name, size = 11, color = color, align = TextAlign.Center)
+                                CustomerLabel(if (index == 0) "AFN" else currency.code, size = 10, color = color)
+                            }
+                            CustomerLabel(value?.substringBeforeLast(" ") ?: if (customAmountText.isEmpty()) "0.00" else "—",
+                                size = 16, bold = true, color = color)
                         }
                     }
-                    Spacer(Modifier.width(10.dp))
-                    Text(selectedProvider?.persianName ?: if(detected!=null) "این شبکه در فروشگاه فعال نیست" else "انتخاب شبکه مخابراتی",style = ArianaTypography.SectionHeading)
                 }
-                AppTextField(phoneNumber,{ phoneNumber = it },"شماره موبایل","07 یا +93",keyboardType = KeyboardType.Phone,testTag="recharge_phone")
-                AmountInput(customAmountText,{ customAmountText = it },currency,"مبلغ شارژ")
-                Spacer(Modifier.height(12.dp))
-                val customMinor = parseCurrencyInputToMinor(customAmountText,currency)
-                if(customAmountText.isNotEmpty() && customMinor==null) Text("مبلغ با واحد پول حساب سازگار نیست؛ اعشار فقط برای دالر مجاز است.",color=ArianaColors.Error)
-                val baseProduct = rechargeProducts.firstOrNull(::canBuyRecharge)
-                PrimaryButton("ارسال به مقصد",enabled = rechargeAvailable && customMinor != null && customMinor > 0 && baseProduct != null,
-                    onClick = { if(rechargeConnectionReady && normalizedPhone != null && customMinor != null && customMinor > 0 && baseProduct != null)
-                        onProceedToCheckout(baseProduct.id,customMinor,normalizedPhone) })
+                BlueAction("ارسال به مقصد", rechargeAvailable && debit != null && !state.actionInProgress) {
+                    if (rechargeConnectionReady && debit != null && normalizedPhone != null && customMinor != null && baseProduct != null)
+                        onProceedToCheckout(baseProduct.id, customMinor, normalizedPhone, requireNotNull(selectedProvider).code)
+                }
             }
-            val recent = state.userOrders.filter { it.serviceType == ServiceType.MOBILE_RECHARGE }.take(3)
-            if(recent.isNotEmpty()) ReferencePanel {
-                recent.forEach { order -> Row(Modifier.fillMaxWidth().clickable { historyOrder = order }.padding(vertical = 9.dp),verticalAlignment = Alignment.CenterVertically) {
-                    androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(com.example.R.drawable.ref_charge),null,Modifier.size(35.dp))
-                    Spacer(Modifier.width(8.dp)); Column(Modifier.weight(1f)) { Text(formatCurrencyAmount(order.priceMinor,order.currency));Text(order.recipientId,style = ArianaTypography.Caption) }
-                    Text("⌄",color = ArianaColors.PrimaryBlue)
-                } }
-            }
-            BusinessPageControls(productWindow)
-            if(rechargeProducts.isEmpty()&&!productWindow.loading) EmptyState("شارژ فعلاً در دسترس نیست","برای این شبکه و واحد پول، بستهٔ فعال وجود ندارد.")
-            else {
+            Spacer(Modifier.height(9.dp))
+            if(user!=null) RechargeHistory(state,user.id){historyOrder=it}
+            if (providerId != null) StorePaging(productWindow)
+            if (providerId != null && rechargeProducts.isEmpty() && !productWindow.loading && productWindow.error == null)
+                CustomerEmpty("بسته‌ای یافت نشد","برای این شبکه بستهٔ شارژ موجود نیست.", Icons.Outlined.SimCard)
+            else if (rechargeProducts.isNotEmpty()) {
                 Text("مبالغ پیشنهادی",style = ArianaTypography.SectionHeading)
                 rechargeProducts.forEach { product ->
                     val allowed = canBuyRecharge(product)
-                    ProductPackageCard(product,currency,{ if(allowed && rechargeConnectionReady && normalizedPhone != null) onProceedToCheckout(product.id,null,normalizedPhone) },
+                    ProductPackageCard(product,currency,{ if(allowed && rechargeConnectionReady && normalizedPhone != null) onProceedToCheckout(product.id,null,normalizedPhone,requireNotNull(selectedProvider).code) },
                         buyEnabled = rechargeAvailable,saleAvailable = allowed)
                 }
             }
-        }
     }
 }
 
 @Composable
 fun InternetPackagesScreen(state: ArianaAppUiState, onBack: () -> Unit, onBuyPackage: (ProductPackage) -> Unit,
     onBuyWithRecipient: ((ProductPackage, String) -> Unit)? = null,
-    onRecharge: ((String,Long?,String)->Unit)? = null) {
+    onRecharge: ((String,Long?,String,String)->Unit)? = null) {
     val providerWindow=rememberCatalogWindow(state,"telecom_providers",mapOf("is_active" to "true"))
     val providerRows=providerWindow.rows.mapNotNull{it.provider}
-    var country by rememberSaveable { mutableIntStateOf(-1) }
     var selectedProviderId by rememberSaveable { mutableStateOf("ALL") }
     var duration by rememberSaveable { mutableIntStateOf(0) }
     var phone by rememberSaveable { mutableStateOf("") }
-    val names = listOf("افغانستان")
-    val flags = listOf(com.example.R.drawable.ref_flag0, com.example.R.drawable.ref_flag1, com.example.R.drawable.ref_flag2,
-        com.example.R.drawable.ref_flag3, com.example.R.drawable.ref_flag4, com.example.R.drawable.ref_flag5)
     val user = (state.authState as? AuthUiState.Authenticated)?.user
     val currency = state.wallet?.currency ?: user?.currency ?: Currency.AFN
+    var showingProducts by rememberSaveable { mutableStateOf(false) }
     val productWindow=rememberCatalogWindow(state,"catalog_products",mapOf("visible" to "true","service_type" to "internet_package",
-        "provider_id" to selectedProviderId.takeUnless{it=="ALL"}.orEmpty(),"duration" to duration.takeUnless{it==0}?.toString().orEmpty()),enabled=country==0)
+        "provider_id" to selectedProviderId.takeUnless{it=="ALL"}.orEmpty(),"duration" to duration.takeUnless{it==0}?.toString().orEmpty()),enabled=showingProducts)
     val pageState=state.withCatalogRows(productWindow.rows)
     val providers=(providerRows+pageState.providers).distinctBy{it.id}.filter{it.isActive}
-    val internetGames = pageState.games.filter { it.isActive && it.serviceType == ServiceType.INTERNET_PACKAGE }.associateBy { it.id }
+    val internetGames = pageState.games.filter { it.isActive && it.marketKind.isEmpty() && it.serviceType == ServiceType.INTERNET_PACKAGE }.associateBy { it.id }
     val activeProviderIds = providers.map { it.id }.toSet()
-    val durations = listOf("همه","روزانه","هفتگی","ماهانه","شبانه","نامحدود")
-    val packages = pageState.products.filter { product ->
-        country == 0 && product.gameId in internetGames && product.isVisibleInCatalog() &&
-            (selectedProviderId == "ALL" || product.providerId == selectedProviderId) &&
-            (duration == 0 || when(duration) {
-                1 -> Regex("روز|daily", RegexOption.IGNORE_CASE).containsMatchIn("${product.validityLabel} ${product.title}")
-                2 -> Regex("هفت|weekly", RegexOption.IGNORE_CASE).containsMatchIn("${product.validityLabel} ${product.title}")
-                3 -> Regex("ماه|monthly", RegexOption.IGNORE_CASE).containsMatchIn("${product.validityLabel} ${product.title}")
-                4 -> Regex("شب|night", RegexOption.IGNORE_CASE).containsMatchIn("${product.validityLabel} ${product.title}")
-                else -> "نامحدود" in (product.validityLabel.orEmpty()+product.title)
-            })
-    }.sortedBy { it.sortOrder }
-    var showingProducts by rememberSaveable { mutableStateOf(false) }
-    var typeOpen by rememberSaveable { mutableStateOf(false) }
+    val durations = listOf("همه","روزانه","هفتگی","ماهانه","شبانه","نامحدود","ساعتی","ترکیبی")
+    val terms = listOf("", "روز|daily", "هفت|weekly", "ماه|monthly", "شب|night", "نامحدود|unlimited", "ساعت|hour", "ترکیبی|combo|mixed")
+    fun matches(item: ProductPackage, index: Int) = index == 0 ||
+        Regex(terms[index], RegexOption.IGNORE_CASE).containsMatchIn(item.validityLabel.orEmpty()+" "+item.title)
+    val available = pageState.products.filter { product ->
+        product.gameId in internetGames && product.isVisibleInCatalog() &&
+            (selectedProviderId == "ALL" || product.providerId == selectedProviderId)
+    }
+    val filterIndices = durations.indices.filter { it == 0 || it == duration || available.any { p -> matches(p,it) } }
+    val packages = available.filter { matches(it,duration) }.sortedBy { it.sortOrder }
     var rechargeOpen by rememberSaveable { mutableStateOf(false) }
-    if(country==0) {
-        fun leave() {
-            if(typeOpen) typeOpen=false
-            else if(rechargeOpen) rechargeOpen=false
-            else if(showingProducts) showingProducts=false
-            else country=-1
-        }
-        androidx.activity.compose.BackHandler { leave() }
-        if(rechargeOpen && onRecharge!=null) {
-            MobileRechargeScreen(state,{leave()},onRecharge,phone,selectedProviderId)
-            return
-        }
-        val order=listOf("ETISALAT","SALAAM","ROSHAN","AWCC","ATOMA")
-        ReferenceFrame(Modifier.safeDrawingPadding()) {
-            Box(Modifier.fillMaxSize().then(if(typeOpen)Modifier.blur(4.ru) else Modifier)){
-                if(showingProducts){
-                    val offers=packages.map { product ->
-                        val price=product.priceFor(currency)
-                        val provider=providers.firstOrNull { it.id==product.providerId }
-                        val allowed=state.isOnline && product.isAvailableForPurchase(currency,internetGames[product.gameId],activeProviderIds)
-                        val click:(()->Unit)?=if(allowed) ({
-                            if(onBuyWithRecipient!=null && phone.isNotBlank())onBuyWithRecipient(product,phone) else onBuyPackage(product)
-                        }) else null
-                        ReferenceOffer(product.title,provider?.let{referenceProviderArtwork(it.code)},null,
-                            if(price>0)formatCurrencyAmount(price,currency).substringBeforeLast(" ") else "—",currency.symbolLabel,click,imageUrl=com.example.data.remote.catalogArtworkUrl(product.imageKey))
-                    }
-                    Column { BusinessPageControls(productWindow)
-                        OffersPage("بسته انترنت افغانستان",durations,duration,{duration=it},offers,{leave()},LocalCustomerHome.current)
-                    }
-                } else {
-                    val choices=providers.sortedBy{order.indexOf(it.code.uppercase()).let{n->if(n<0)99 else n}}.map { provider ->
-                        val art=when(provider.code.uppercase()){
-                            "ETISALAT" -> com.example.R.drawable.af_operator_0
-                            "ROSHAN" -> com.example.R.drawable.af_operator_2
-                            "AWCC" -> com.example.R.drawable.af_operator_3
-                            else -> referenceProviderArtwork(provider.code)
-                        }
-                        CarrierOption(provider.persianName.ifBlank{provider.name},art,selectedProviderId==provider.id, {
-                            selectedProviderId=if(selectedProviderId==provider.id)"ALL" else provider.id
-                        })
-                    }
-                    Column { BusinessPageControls(providerWindow)
-                        OperatorPage(choices,phone,{phone=it},{leave()},LocalCustomerHome.current,{typeOpen=true})
-                    }
-                }
-            }
-            if(typeOpen) NativeReferenceModal({typeOpen=false}) {
-                TypeDialog({typeOpen=false},onRecharge?.let { {typeOpen=false;rechargeOpen=true} }) { typeOpen=false;showingProducts=true }
-            }
-        }
+    fun leave() {
+        if (rechargeOpen) rechargeOpen = false
+        else if (showingProducts) showingProducts = false
+        else onBack()
+    }
+    androidx.activity.compose.BackHandler(enabled = showingProducts || rechargeOpen) { leave() }
+    if (rechargeOpen && onRecharge != null) {
+        MobileRechargeScreen(state, ::leave, onRecharge, phone, selectedProviderId)
         return
     }
-    androidx.activity.compose.BackHandler(enabled = country >= 0) { country = -1 }
-    Column(Modifier.fillMaxSize().background(ArianaColors.Background).statusBarsPadding()) {
-        AppHeader(title = if(country < 0) "انتخاب کشور" else "بسته‌های انترنت ${names[country]}", showBack = true,
-            onBack = { if(country >= 0) country = -1 else onBack() })
-        Spacer(Modifier.height(8.dp))
-        if(!state.isOnline) OfflineIndicator(lastSyncEpochMs = state.localPrefs.lastSyncEpochMs)
-        if(country < 0) {
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-                ReferencePanel {
-                    names.indices.chunked(2).forEach { row ->
-                        Row(Modifier.fillMaxWidth().padding(2.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            row.forEach { index ->
-                                Surface(Modifier.weight(1f).heightIn(min = 112.dp).clickable { country = index }.testTag("country_$index"),
-                                    shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, Color(0xFFE3EAF3)), color = Color.White) {
-                                    Column(Modifier.padding(vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(flags[index]), names[index],
-                                            Modifier.size(72.dp,48.dp).clip(RoundedCornerShape(6.dp)))
-                                        Text(names[index], style = ArianaTypography.BodyMedium)
-                                    }
-                                }
-                            }
-                        }
-                        Spacer(Modifier.height(8.dp))
+    Column(Modifier.fillMaxSize().background(ArianaColors.Background).safeDrawingPadding()) {
+        if (!state.isOnline) CustomerOffline(state.localPrefs.lastSyncEpochMs)
+        if (showingProducts) {
+            val offers = packages.map { product ->
+                val price = product.priceFor(currency)
+                val provider = providers.firstOrNull { it.id == product.providerId }
+                val allowed = product.isAvailableForPurchase(currency,internetGames[product.gameId],activeProviderIds)
+                val click: (() -> Unit)? = if (allowed && state.isOnline) ({
+                    if (onBuyWithRecipient != null && phone.isNotBlank()) onBuyWithRecipient(product, phone)
+                    else onBuyPackage(product)
+                }) else null
+                ReferenceOffer(product.title, provider?.let { referenceProviderArtwork(it.code) }, null,
+                    if (price > 0) formatCurrencyAmount(price,currency).substringBeforeLast(" ") else "—",
+                    currency.code, click,
+                    description = listOfNotNull(product.amountLabel, product.validityLabel, product.description)
+                        .filter { it.isNotBlank() && it != product.title }.distinct().joinToString(" · "),
+                    imageUrl = com.example.data.remote.catalogArtworkUrl(provider?.logoKey.orEmpty()) ?: com.example.data.remote.catalogArtworkUrl(product.imageKey),
+                    unavailable = if (!state.isOnline) "آفلاین" else "فروش غیرفعال")
+            }
+            val network = providers.find { it.id == selectedProviderId }
+            Page("بسته‌های " + (network?.persianName ?: "انترنت"), ::leave) {
+                Entry(phone, { next ->
+                    phone = next
+                    val code = AfghanPhoneUtils.operatorCode(next)
+                    if (code != null) {
+                        val id = providers.firstOrNull { it.code.equals(code,true) || code=="ATOMA" && it.code.equals("MTN",true) }?.id
+                        if (selectedProviderId != id) { duration=0; selectedProviderId=id ?: "UNAVAILABLE" }
                     }
+                }, "شماره موبایل", KeyboardType.Phone, "internet_phone")
+                if (selectedProviderId=="UNAVAILABLE") CustomerLabel("این شبکه فعال نیست.")
+                offers.forEach { PlanCard(it) }
+                if (offers.isEmpty() && !productWindow.loading && productWindow.error == null)
+                    CustomerLabel("بسته‌ای یافت نشد")
+                var filters by rememberSaveable { mutableStateOf(false) }
+                if (filterIndices.size > 1) TextButton(onClick = { filters = !filters }) {
+                    CustomerLabel("مدت بسته · " + durations[duration], color = LinkBlue)
                 }
+                if (filters) StoreFilters(filterIndices.map { durations[it] }, filterIndices.indexOf(duration)) { duration = filterIndices[it]; filters = false }
+                StorePaging(productWindow)
             }
         } else {
-            Box(Modifier.padding(16.dp)){EmptyState("بسته‌ای یافت نشد","برای این انتخاب بسته‌ای در کاتالوگ موجود نیست.")}
+            val choices = providers.map { provider ->
+                CarrierOption(provider.persianName.ifBlank { provider.name }, referenceProviderArtwork(provider.code),
+                    selectedProviderId == provider.id, { duration=0; selectedProviderId = provider.id; showingProducts = true },
+                    logoUrl = com.example.data.remote.catalogArtworkUrl(provider.logoKey))
+            }
+            OperatorPage(choices, phone, { phone = it }, ::leave, null, null,
+                onRecharge?.let { { rechargeOpen = true } }, heading = "بسته‌های اینترنت", direct = true) {
+                StorePaging(providerWindow)
+                TextButton(onClick = { duration=0; selectedProviderId = "ALL"; showingProducts = true },
+                    modifier = Modifier.testTag("internet_show_packages")) { CustomerLabel("همهٔ شبکه‌ها", color = LinkBlue) }
+            }
         }
     }
+}
+
+@Composable private fun RechargeHistory(state:ArianaAppUiState,user:String,open:(Order)->Unit){
+    val params=mapOf("user_id" to user,"service_type" to "mobile_recharge")
+    val cached=state.userOrders.filter{it.userId==user&&it.serviceType==ServiceType.MOBILE_RECHARGE}
+    val window=rememberBusinessWindow(state,Pair("recharge",params),cached){source,cursor->source.orders(params,cursor)}
+    var summary by remember(user){mutableStateOf("")}
+    LaunchedEffect(user,state.isOnline,window.rows.firstOrNull()?.updatedAtEpochMs){
+        summary=""
+        if(state.isOnline&&com.example.data.remote.JahanApi.currentUserOrNull()?.id==user)try{
+            val rows=org.json.JSONArray(com.example.data.remote.JahanApi.request(io.ktor.http.HttpMethod.Get,"/api/recharges/summary").data)
+            summary=(0 until rows.length()).joinToString("\n"){i->
+                val row=rows.getJSONObject(i)
+                val face=if(row.isNull("face"))"مبلغ خدمت نامعلوم" else "مجموع شارژ "+row.getString("face")+" "+row.getString("unit")
+                row.getString("count")+" شارژ موفق · "+face+" · مجموع برداشت "+formatCurrencyAmount(row.getLong("debit"),Currency.fromCode(row.getString("currency")))
+            }
+        }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){summary="جمع شارژها دریافت نشد."}
+    }
+    val rows = window.rows.filter { it.userId == user && it.serviceType == ServiceType.MOBILE_RECHARGE }
+    var expanded by rememberSaveable(user) { mutableStateOf<String?>(null) }
+    if (rows.isNotEmpty()) Column(Modifier.fillMaxWidth().background(Color(0xffd8ecff),RoundedCornerShape(10.dp)).padding(9.dp)) {
+        rows.forEach { order ->
+            val info = runCatching { org.json.JSONObject(order.receiptInfo.orEmpty()) }.getOrNull()
+            fun field(k: String) = info?.optString(k)?.takeUnless { it == "null" }.orEmpty()
+            val openRow = (expanded ?: rows.first().id) == order.id
+            val face = order.faceLabel().replace(" افغانی", " AFN")
+            Column(Modifier.padding(bottom = 5.dp).fillMaxWidth().background(Color.White,RoundedCornerShape(9.dp)).padding(10.dp)) {
+                Row(Modifier.fillMaxWidth().heightIn(min = if (openRow) 43.dp else 50.dp).clickable { expanded = if (openRow) "" else order.id },
+                    verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.Start) {
+                    NetworkArt(referenceProviderArtwork(field("code")), com.example.data.remote.catalogArtworkUrl(field("logo")))
+                    Column(Modifier.weight(1f)) {
+                        CustomerLabel("\u2066$face\u2069")
+                        order.receiptField("customer")?.let { CustomerLabel(it) }
+                        CustomerLabel(order.recipientId, size = 12, color = Color(0xff6e7d89))
+                    }
+                    Icon(if (openRow) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
+                        if (openRow) "بستن جزئیات" else "نمایش جزئیات", Modifier.size(24.dp),
+                        tint = if (openRow) Color(0xff585578) else Color(0xff128de8))
+                }
+                if (openRow) {
+                    Spacer(Modifier.height(4.dp))
+                    InfoLine("وضعیت انتقال", if (order.status == OrderStatus.COMPLETED) "موفقیت" else order.status.persianLabel, true)
+                    InfoLine("مبلغ", moneyCode(order.priceMinor,order.currency), true)
+                    val date = java.util.Date(order.createdAtEpochMs)
+                    InfoLine("تاریخ", java.text.SimpleDateFormat("yyyy/MM/dd",java.util.Locale.US).format(date))
+                    InfoLine("زمان", java.text.SimpleDateFormat("HH:mm",java.util.Locale.US).format(date))
+                    CustomerLabel("جزئیات رسید", Modifier.clickable { open(order) }, bold = true, color = LinkBlue)
+                }
+            }
+        }
+    }
+    if (summary.isNotBlank()) CustomerLabel(summary,size = 12)
+    StorePaging(window)
 }

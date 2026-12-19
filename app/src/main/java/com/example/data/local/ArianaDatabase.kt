@@ -26,7 +26,7 @@ import java.security.MessageDigest
         AuditLogEntity::class,
         AppSettingsEntity::class
     ],
-    version = 2,
+    version = 4,
     exportSchema = false
 )
 abstract class ArianaDatabase : RoomDatabase() {
@@ -36,10 +36,28 @@ abstract class ArianaDatabase : RoomDatabase() {
         @Volatile
         private var INSTANCE: ArianaDatabase? = null
 
+        internal val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE orders ADD COLUMN receiptInfo TEXT")
+            }
+        }
+
         private val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE products ADD COLUMN catalogVisible INTEGER NOT NULL DEFAULT 0")
                 db.execSQL("ALTER TABLE products ADD COLUMN imageKey TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
+        internal val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE games ADD COLUMN homeOrder INTEGER NOT NULL DEFAULT 1000")
+                db.execSQL("ALTER TABLE games ADD COLUMN marketKind TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE games ADD COLUMN countryName TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE games ADD COLUMN dialPrefix TEXT NOT NULL DEFAULT '+93'")
+                db.execSQL("ALTER TABLE games ADD COLUMN nationalLength INTEGER NOT NULL DEFAULT 9")
+                db.execSQL("ALTER TABLE games ADD COLUMN deliveryVerified INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE providers ADD COLUMN logoKey TEXT NOT NULL DEFAULT ''")
             }
         }
 
@@ -57,7 +75,7 @@ abstract class ArianaDatabase : RoomDatabase() {
                     context.applicationContext,
                     ArianaDatabase::class.java,
                     cacheName()
-                ).addMigrations(MIGRATION_1_2).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2,MIGRATION_2_3,MIGRATION_3_4).build().also { INSTANCE = it }
             }
         }
     }

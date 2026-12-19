@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.JahanStyle
+
 import android.content.ContentResolver
 import android.content.Intent
 import android.graphics.Bitmap
@@ -9,7 +11,16 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Refresh
+import com.example.ui.components.formatPersianDateTime
+import com.example.ui.components.SegmentedControl
+import androidx.compose.ui.Alignment
+import com.example.ui.components.AppTextField
+import com.example.ui.theme.ArianaTypography
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -86,8 +97,9 @@ fun HawalaScreen(user: UserProfile, onBack: () -> Unit) {
     var currencyFilter by rememberSaveable { mutableStateOf("") }
     var query by rememberSaveable { mutableStateOf("") }
     var page by rememberSaveable { mutableIntStateOf(0) }
-    var pending by remember { mutableStateOf(JahanApi.pendingHawala()) }
-    var receipt by remember { mutableStateOf<ReceiptSelection?>(null) }
+    var pending by remember(user.id) { mutableStateOf(JahanApi.pendingHawala()) }
+    var receipt by remember(user.id) { mutableStateOf<ReceiptSelection?>(null) }
+    var review by remember(user.id) { mutableStateOf<Map<String,JsonElement>?>(null) }
     var preview by remember { mutableStateOf<Bitmap?>(null) }
     var download by remember { mutableStateOf<ByteArray?>(null) }
     var saveName by remember { mutableStateOf("receipt.pdf") }
@@ -119,27 +131,81 @@ fun HawalaScreen(user: UserProfile, onBack: () -> Unit) {
     val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if(uri!=null) work { receipt=withContext(Dispatchers.IO) { readHawalaReceipt(context.contentResolver,uri) } }
     }
-    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        AppHeader(title=if(manager)"مدیریت حواله‌ها" else "حواله",showBack=true,onBack=onBack)
-        Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            if(!manager) TextButton(onClick={tab=0;detail=null},enabled=!busy) { HawalaText("درخواست جدید") }
-            TextButton(onClick={tab=1;detail=null},enabled=!busy) { HawalaText(if(manager)"حواله‌ها" else "درخواست‌های من") }
-            if(manager) TextButton(onClick={tab=2;detail=null},enabled=!busy) { HawalaText("تنظیمات و گزارش") }
-            TextButton(onClick={work { detail?.let { detail=HawalaRemote.detail(it.request.id) };refresh() }},enabled=!busy) { HawalaText("تازه‌سازی") }
+    var capture by rememberSaveable { mutableStateOf<String?>(null) }
+    fun captureUri(file:File)=androidx.core.content.FileProvider.getUriForFile(context,context.packageName+".identity-files",file)
+    val camera=rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()){ok->
+        val file=capture?.let{File(it)}
+        capture=null
+        if(file!=null&&ok)work{
+            try{receipt=withContext(Dispatchers.IO){readHawalaReceipt(context.contentResolver,captureUri(file))}}
+            finally{file.delete()}
+        }else file?.delete()
+    }
+    fun managerBack() {
+        when {
+            detail != null -> { detail = null; preview = null }
+            tab != 1 -> tab = 1
+            else -> onBack()
+        }
+    }
+    BackHandler(enabled = manager && (detail != null || tab != 1)) { if (!busy) managerBack() }
+    fun customerBack() {
+        if (detail != null) { detail = null; preview = null; tab = 1 } else onBack()
+    }
+    BackHandler(enabled = !manager && detail != null) { if (!busy) customerBack() }
+    Column(Modifier.fillMaxSize().background(if (manager) ArianaColors.Background else androidx.compose.ui.graphics.Color.White).safeDrawingPadding()
+        .then(if (manager) Modifier else Modifier.imePadding())) {
+        if (manager) {
+            AdminPanelHeader(when { detail != null -> "جزئیات حواله"; tab == 2 -> "تنظیمات حواله"; else -> "حواله‌ها" }) {
+                if (!busy) managerBack()
+            }
+        } else {
+            Box(Modifier.fillMaxWidth().padding(horizontal = 15.dp).padding(top = 10.dp)) {
+                PageTitle(if (detail == null) "درخواست حواله" else "جزئیات حواله") { if (!busy) customerBack() }
+            }
         }
         if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         if(message.isNotEmpty()) HawalaText(message,Modifier.padding(16.dp),color=ArianaColors.PrimaryBlue)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
+        val scroll = rememberScrollState()
+        LaunchedEffect(detail?.request?.id, tab, page) { scroll.scrollTo(0) }
+        Column(Modifier.weight(1f).verticalScroll(scroll).then(if (manager) Modifier.padding(16.dp)
+            else Modifier.padding(horizontal = 15.dp).padding(bottom = 36.dp)),
             verticalArrangement=Arrangement.spacedBy(12.dp)) {
             val current=detail
             if(current!=null) {
                 val row=current.request
-                HawalaText(row.sender_name+" ← "+row.recipient_name,style=MaterialTheme.typography.titleLarge)
-                HawalaText(row.sender_phone+" · "+row.recipient_phone)
-                HawalaText(row.destination_country+"، "+row.destination_city)
-                HawalaText(row.amount+" "+row.currency)
-                HawalaText(HawalaRemote.statuses[row.status].orEmpty())
-                HawalaText(row.description);HawalaText(row.created_at)
+                if (manager) {
+                    AdminPanelGroup {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            AdminRow("فرستنده", row.sender_name)
+                            AdminRow("گیرنده", row.recipient_name)
+                            AdminRow("مبلغ", row.amount + " " + row.currency)
+                            AdminRow("مقصد", row.destination_country + "، " + row.destination_city)
+                            AdminRow("وضعیت", HawalaRemote.statuses[row.status].orEmpty())
+                            AdminRow("تماس فرستنده", row.sender_phone)
+                            AdminRow("تماس گیرنده", row.recipient_phone)
+                            if (row.description.isNotBlank()) HawalaText(row.description)
+                            HawalaText(row.created_at, style = ArianaTypography.Caption)
+                        }
+                    }
+                    TextButton(enabled = !busy, onClick = { work { detail = HawalaRemote.detail(row.id); refresh() } }) { HawalaText("تازه‌سازی") }
+                } else {
+                    CustomerGroup {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            HawalaText(row.amount + " " + row.currency, style = ArianaTypography.ScreenTitle)
+                            HawalaText(HawalaRemote.statuses[row.status].orEmpty(), color = CustomerBlue)
+                            MoneyField("فرستنده", row.sender_name + "\n" + row.sender_phone)
+                            MoneyField("گیرنده", row.recipient_name + "\n" + row.recipient_phone)
+                            MoneyField("مقصد", row.destination_country + "، " + row.destination_city)
+                            if (row.description.isNotBlank()) MoneyField("توضیحات", row.description)
+                            MoneyField("ثبت درخواست", customerHawalaDate(row.created_at))
+                        }
+                    }
+                }
+                if(!manager) JahanReceipt(Receipt("رسید درخواست حواله",listOf(
+                    "شناسه" to row.id,"مبلغ" to (row.amount+" "+row.currency),
+                    "گیرنده" to row.recipient_name,"شماره" to row.recipient_phone,
+                    "وضعیت" to HawalaRemote.statuses[row.status].orEmpty(),"تاریخ" to customerHawalaDate(row.created_at))))
                 if(row.admin_note.isNotBlank()) HawalaText(row.admin_note)
                 if(row.rejection_reason.isNotBlank()) HawalaText("دلیل رد: "+row.rejection_reason)
                 OutlinedButton(onClick={work {
@@ -149,7 +215,7 @@ fun HawalaScreen(user: UserProfile, onBack: () -> Unit) {
                     val bytes=checkNotNull(download)
                     val extension=when { bytes.take(5).toByteArray().contentEquals("%PDF-".toByteArray())->"pdf";bytes.firstOrNull()==0x89.toByte()->"png";bytes.firstOrNull()==0xff.toByte()->"jpg";else->"webp" }
                     saveName="receipt-"+row.id+"."+extension;fileSave.launch(saveName)
-                }},enabled=!busy) { HawalaText("دانلود امن رسید") }
+                }},enabled=!busy) { HawalaText("دانلود اصل رسید بانکی") }
                 OutlinedButton(onClick={work {
                     val bytes=JahanApi.downloadHawala(row.receipt_id)
                     preview=withContext(Dispatchers.IO) { receiptPreview(bytes,context.cacheDir) }
@@ -161,20 +227,34 @@ fun HawalaScreen(user: UserProfile, onBack: () -> Unit) {
                     var reason by rememberSaveable(row.id,row.revision) { mutableStateOf("") }
                     HawalaField("توضیحات مدیر",note,!busy) { note=it.take(2000) }
                     HawalaField("دلیل رد",reason,!busy) { reason=it.take(500) }
+                    var pendingAction by remember(row.id, row.revision) { mutableStateOf<String?>(null) }
                     HawalaRemote.nextStatuses(row.status).forEach { next ->
-                        OutlinedButton(onClick={work {
-                            require(next!="rejected" || reason.isNotBlank()) { "دلیل رد را وارد کنید." }
-                            HawalaRemote.review(row,next,note,if(next=="rejected")reason else "")
-                            detail=HawalaRemote.detail(row.id);refresh()
-                        }},enabled=!busy) { HawalaText(HawalaRemote.statuses[next].orEmpty()) }
+                        OutlinedButton(onClick = { pendingAction = next }, modifier = Modifier.fillMaxWidth(),
+                            enabled = !busy && (next != "rejected" || reason.isNotBlank())) {
+                            HawalaText(HawalaRemote.statuses[next].orEmpty(), color = if (next == "rejected") ArianaColors.Error else PanelBlue)
+                        }
+                    }
+                    pendingAction?.let { next ->
+                        AlertDialog(onDismissRequest = { pendingAction = null },
+                            title = { HawalaText("تأیید تغییر وضعیت حواله") },
+                            text = { HawalaText(row.recipient_name + "\n" + row.amount + " " + row.currency + "\n" + HawalaRemote.statuses[next].orEmpty()) },
+                            confirmButton = { TextButton(enabled = !busy, onClick = {
+                                pendingAction = null
+                                work {
+                                    require(next != "rejected" || reason.isNotBlank()) { "دلیل رد را وارد کنید." }
+                                    HawalaRemote.review(row, next, note, if (next == "rejected") reason else "")
+                                    detail = HawalaRemote.detail(row.id); refresh()
+                                }
+                            }) { HawalaText("تأیید") } },
+                            dismissButton = { TextButton(onClick = { pendingAction = null }) { HawalaText("انصراف") } })
                     }
                     OutlinedButton(onClick={work { HawalaRemote.review(row,row.status,note,"");detail=HawalaRemote.detail(row.id) }},enabled=!busy) { HawalaText("ثبت توضیحات") }
                 }
-                TextButton(onClick={detail=null;preview=null}) { HawalaText("بازگشت به فهرست") }
+                TextButton(onClick={detail=null;preview=null;if(!manager)tab=1}) { HawalaText("بازگشت به فهرست") }
             } else if(tab==0 && !manager) {
                 settings?.let { s ->
                     if(!s.enabled) HawalaText("خدمت حواله فعلاً غیرفعال است.")
-                    HawalaContacts(s)
+                    if (!s.enabled) HawalaContacts(s)
                 }
                 if(pending!=null) {
                     HawalaText("یک درخواست در انتظار دریافت نتیجه است. پیش از درخواست جدید، نتیجه آن را پیگیری کنید.")
@@ -189,33 +269,89 @@ fun HawalaScreen(user: UserProfile, onBack: () -> Unit) {
                         JahanApi.rememberHawala(null);pending=null;receipt=null
                         message="پیش‌نویس ثبت‌نشده حذف شد."
                     }},enabled=!busy) { HawalaText("لغو پیش‌نویس ثبت‌نشده") }
-                } else HawalaForm(user,receipt?.name,receipt?.bytes,receipt?.mime,
+                } else if (settings?.enabled == true) HawalaForm(user,receipt?.name,receipt?.bytes,receipt?.mime,
                     enabled=!busy && settings?.enabled==true,
                     choose={picker.launch(arrayOf("image/jpeg","image/png","image/webp","application/pdf"))},
+                    capturePhoto={
+                        runCatching {
+                            val dir=File(context.cacheDir,"identity-capture").apply{mkdirs()}
+                            val file=File.createTempFile("hawala-",".jpg",dir)
+                            capture=file.path;camera.launch(captureUri(file))
+                        }.onFailure{capture?.let{File(it).delete()};capture=null;message="دوربین در دسترس نیست."}
+                    },
                     remove={receipt=null},
-                    submit={fields -> work {
-                        val selected=requireNotNull(receipt) { "رسید بانکی را انتخاب کنید." }
-                        val uploaded=JahanApi.uploadHawala(selected.bytes,selected.mime).decodeAs<HawalaReceipt>()
-                        val request=buildJsonObject {
-                            put("key",UUID.randomUUID().toString())
-                            put("payload",JsonObject(fields+("receipt_id" to JsonPrimitive(uploaded.id))))
-                        }
-                        JahanApi.rememberHawala(request);pending=request
-                        val accepted=HawalaRemote.submit(request)
-                        JahanApi.rememberHawala(null);pending=null;receipt=null
-                        detail=HawalaRemote.detail(accepted.id);refresh()
-                    }})
+                    submit = { fields -> review = fields })
+                settings?.takeIf { it.enabled }?.let { HawalaContacts(it) }
+                review?.let { fields ->
+                    AlertDialog(onDismissRequest = { review = null }, title = { HawalaText("بررسی حواله") },
+                        text = {
+                            Column(Modifier.verticalScroll(rememberScrollState())) {
+                                fun value(key: String) = fields.getValue(key).jsonPrimitive.content
+                                MoneyField("مبلغ", value("amount") + " " + value("currency"))
+                                MoneyField("فرستنده", value("sender_name") + " · " + value("sender_phone"))
+                                MoneyField("گیرنده", value("recipient_name") + " · " + value("recipient_phone"))
+                                MoneyField("مقصد", value("destination_country") + "، " + value("destination_city"))
+                                receipt?.let { MoneyField("رسید", it.name) }
+                            }
+                        },
+                        dismissButton = { TextButton(onClick = { review = null }) { HawalaText("ویرایش") } },
+                        confirmButton = { TextButton(enabled = !busy && settings?.enabled == true && receipt != null,
+                            onClick = {
+                            if (review == null) return@TextButton
+                            review = null
+                            work {
+                                val selected=requireNotNull(receipt) { "رسید بانکی را انتخاب کنید." }
+                                val uploaded=JahanApi.uploadHawala(selected.bytes,selected.mime).decodeAs<HawalaReceipt>()
+                                val request=buildJsonObject {
+                                    put("key",UUID.randomUUID().toString())
+                                    put("payload",JsonObject(fields+("receipt_id" to JsonPrimitive(uploaded.id))))
+                                }
+                                JahanApi.rememberHawala(request);pending=request
+                                val accepted=HawalaRemote.submit(request)
+                                JahanApi.rememberHawala(null);pending=null;receipt=null
+                                detail=HawalaRemote.detail(accepted.id);refresh()
+                            }
+                        }) { HawalaText("تأیید و ارسال") } })
+                }
             } else if(tab==1) {
-                HawalaChoice("وضعیت",status,listOf("")+HawalaRemote.statuses.keys.toList(),!busy,{if(it.isEmpty())"همه" else HawalaRemote.statuses[it].orEmpty()}){status=it}
-                HawalaChoice("ارز",currencyFilter,listOf("")+HawalaRemote.currencies,!busy,{it.ifEmpty{"همه"}}){currencyFilter=it}
-                HawalaField("جستجوی نام یا شماره",query,!busy){query=it.take(100)}
-                Button(onClick={page=0;work { refresh() }},enabled=!busy){HawalaText("جستجو")}
-                if(rows.isEmpty() && !busy) HawalaText("درخواستی یافت نشد.")
+                var expanded by rememberSaveable { mutableStateOf(false) }
+                if (manager) {
+                    AdminPanelGroup {
+                        AdminPanelRow("تنظیمات و گزارش حواله", Icons.Outlined.Settings) { if (!busy) tab = 2 }
+                    }
+                    AppTextField(query, { if (!busy) query = it.take(100) }, "", "جستجوی نام یا شماره")
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        TextButton(onClick = { expanded = !expanded }, enabled = !busy) {
+                            HawalaText(if (expanded) "بستن فیلتر" else if (status.isBlank() && currencyFilter.isBlank()) "وضعیت و ارز" else "فیلتر فعال")
+                        }
+                        TextButton(onClick = { page = 0; work { refresh() } }, enabled = !busy) { HawalaText("جستجو و تازه‌سازی") }
+                    }
+                }
+                if (!manager) {
+                    HawalaField("جستجوی نام یا شماره", query, !busy) { query = it.take(100) }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        TextButton(onClick = { expanded = !expanded }, enabled = !busy) {
+                            HawalaText(if (expanded) "بستن فیلتر" else if (status.isBlank() && currencyFilter.isBlank()) "وضعیت و ارز" else "فیلتر فعال")
+                        }
+                        TextButton(enabled = !busy, onClick = { page = 0; work { refresh() } }) { HawalaText("جستجو") }
+                    }
+                }
+                if (expanded) {
+                    HawalaChoice("وضعیت",status,listOf("")+HawalaRemote.statuses.keys.toList(),!busy,{if(it.isEmpty())"همه" else HawalaRemote.statuses[it].orEmpty()}){status=it}
+                    HawalaChoice("ارز",currencyFilter,listOf("")+HawalaRemote.currencies,!busy,{it.ifEmpty{"همه"}}){currencyFilter=it}
+                }
+                if(rows.isEmpty() && !busy && message.isBlank()) HawalaText("درخواستی یافت نشد.")
                 rows.forEach { row ->
-                    OutlinedCard(onClick={work { detail=HawalaRemote.detail(row.id);preview=null }},Modifier.fillMaxWidth(),enabled=!busy) {
+                    if (manager) AdminPanelGroup {
+                        AdminNavigationRow(row.recipient_name, Icons.AutoMirrored.Outlined.Send, row.amount + " " + row.currency + "\n" + row.created_at,
+                            HawalaRemote.statuses[row.status].orEmpty()) {
+                            work { detail = HawalaRemote.detail(row.id); preview = null }
+                        }
+                    } else OutlinedCard(onClick={work { detail=HawalaRemote.detail(row.id);preview=null }},Modifier.fillMaxWidth(),enabled=!busy) {
                         Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
-                            HawalaText(row.recipient_name);HawalaText(row.amount+" "+row.currency)
-                            HawalaText(HawalaRemote.statuses[row.status].orEmpty());HawalaText(row.created_at)
+                            HawalaText(row.recipient_name, style = ArianaTypography.CardTitle)
+                            HawalaText(row.amount+" "+row.currency, color = CustomerInk)
+                            HawalaText(HawalaRemote.statuses[row.status].orEmpty() + " · " + customerHawalaDate(row.created_at), style = ArianaTypography.Secondary)
                         }
                     }
                 }
@@ -224,11 +360,15 @@ fun HawalaScreen(user: UserProfile, onBack: () -> Unit) {
                     if(rows.size==50) TextButton(onClick={page++;work{refresh()}},enabled=!busy){HawalaText("بعدی")}
                 }
             } else if(manager) {
+                TextButton(onClick = { work { refresh() } }, enabled = !busy) { HawalaText("تازه‌سازی") }
                 settings?.let { s ->
                     var enabled by remember(s.revision) { mutableStateOf(s.enabled) }
                     var whatsapp by remember(s.revision) { mutableStateOf(s.whatsapp) }
                     var imo by remember(s.revision) { mutableStateOf(s.imo) }
-                    Row { Checkbox(enabled,onCheckedChange={enabled=it},enabled=!busy);HawalaText("خدمت حواله فعال باشد") }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        HawalaText("فعال بودن حواله")
+                        Switch(enabled, onCheckedChange = { enabled = it }, enabled = !busy)
+                    }
                     HawalaField("شماره WhatsApp با کد کشور",whatsapp,!busy){whatsapp=it.take(16)}
                     HawalaField("شماره IMO با کد کشور",imo,!busy){imo=it.take(16)}
                     Button(onClick={work {
@@ -241,28 +381,47 @@ fun HawalaScreen(user: UserProfile, onBack: () -> Unit) {
                 report.forEach { r -> HawalaText(HawalaRemote.statuses[r.status]+" · "+r.currency+" · "+r.count+" درخواست · "+r.amount) }
                 HawalaText("مبالغ حواله از کیف پول کسر نمی‌شوند. رسید، تأیید پرداخت محسوب نمی‌شود.")
             }
+            if (!manager) {
+                if (detail == null) SegmentedControl(listOf("درخواست جدید", "درخواست‌های من"), tab, { if (!busy) tab = it })
+                TextButton(onClick = { work { detail?.let { detail = HawalaRemote.detail(it.request.id) }; refresh() } },
+                    enabled = !busy) { CustomerLabel("تازه‌سازی",color = LinkBlue) }
+            }
         }
     }
 }
 @Composable
 internal fun HawalaForm(user: UserProfile,receiptName: String?,bytes: ByteArray?,mime: String?,enabled: Boolean,
-    choose: ()->Unit,remove: ()->Unit,submit: (Map<String,JsonElement>)->Unit) {
+    choose: ()->Unit,remove: ()->Unit,submit: (Map<String,JsonElement>)->Unit,capturePhoto:(()->Unit)?=null) {
     var sender by rememberSaveable(user.id){mutableStateOf(user.fullName)}
     var senderPhone by rememberSaveable(user.id){mutableStateOf(user.phone)}
     var recipient by rememberSaveable{mutableStateOf("")};var recipientPhone by rememberSaveable{mutableStateOf("")}
     var country by rememberSaveable{mutableStateOf("")};var city by rememberSaveable{mutableStateOf("")}
     var amount by rememberSaveable{mutableStateOf("")};var currency by rememberSaveable{mutableStateOf(user.currency.name)}
     var description by rememberSaveable{mutableStateOf("")};var error by remember{mutableStateOf("")}
-    HawalaField("نام فرستنده",sender,enabled){sender=it.take(100)}
-    HawalaField("شماره تماس فرستنده",senderPhone,enabled){senderPhone=it.take(20)}
-    HawalaField("نام گیرنده",recipient,enabled){recipient=it.take(100)}
-    HawalaField("شماره تماس گیرنده",recipientPhone,enabled){recipientPhone=it.take(20)}
-    HawalaField("کشور مقصد",country,enabled){country=it.take(80)}
-    HawalaField("شهر مقصد",city,enabled){city=it.take(80)}
-    HawalaField("مبلغ حواله",amount,enabled){amount=it.take(15)}
+    Paper {
+        Entry(amount, { amount = it.take(15) }, "مبلغ حواله", androidx.compose.ui.text.input.KeyboardType.Decimal, enabled = enabled)
+        Entry(recipientPhone, { recipientPhone = it.take(20) }, "شماره تماس گیرنده", androidx.compose.ui.text.input.KeyboardType.Phone, enabled = enabled)
+        BlueAction(if (receiptName == null) "افزودن رسید" else "تعویض رسید",enabled,onClick = choose)
+    }
+    var showDetails by rememberSaveable(user.id) { mutableStateOf(false) }
+    if (!showDetails && enabled && receiptName == null) {
+        TextButton(onClick = { showDetails = true }) {
+            CustomerLabel("ادامه · ارز، مشخصات حواله و دوربین", color = LinkBlue)
+        }
+        return
+    }
     HawalaChoice("نوع ارز",currency,HawalaRemote.currencies,enabled,{it}){currency=it}
-    HawalaField("توضیحات",description,enabled){description=it.take(2000)}
-    OutlinedButton(onClick=choose,enabled=enabled){HawalaText(if(receiptName==null)"انتخاب تصویر یا PDF رسید" else "تعویض رسید")}
+    capturePhoto?.let { TextButton(onClick = it,enabled = enabled) { CustomerLabel("گرفتن عکس رسید حواله",color = LinkBlue) } }
+    Paper {
+        CustomerLabel("فرستنده",bold = true)
+        Entry(sender,{sender=it.take(100)},"نام فرستنده",enabled = enabled)
+        Entry(senderPhone,{senderPhone=it.take(20)},"شماره تماس فرستنده",androidx.compose.ui.text.input.KeyboardType.Phone,enabled = enabled)
+        CustomerLabel("گیرنده و مقصد",bold = true)
+        Entry(recipient,{recipient=it.take(100)},"نام گیرنده",enabled = enabled)
+        Entry(country,{country=it.take(80)},"کشور مقصد",enabled = enabled)
+        Entry(city,{city=it.take(80)},"شهر مقصد",enabled = enabled)
+        HawalaField("توضیحات",description,enabled){description=it.take(2000)}
+    }
     if(receiptName!=null) {
         HawalaText(receiptName+" · "+((bytes?.size?:0)/1024).toString()+" KB")
         if(mime?.startsWith("image/")==true && bytes!=null) coil.compose.AsyncImage(bytes,"پیش‌نمایش رسید",Modifier.fillMaxWidth().heightIn(max=240.dp))
@@ -274,7 +433,7 @@ internal fun HawalaForm(user: UserProfile,receiptName: String?,bytes: ByteArray?
         }
         TextButton(onClick=remove,enabled=enabled){HawalaText("حذف رسید")}
     }
-    HawalaText("رسید برای بررسی دستی است و تأیید پرداخت محسوب نمی‌شود.")
+    HawalaText("فرستادن رسید به‌معنای تأیید پرداخت نیست.", style = ArianaTypography.Secondary)
     if(error.isNotBlank()) HawalaText(error,color=ArianaColors.Error)
     Button(onClick={
         val sp=HawalaRemote.normalizedPhone(senderPhone);val rp=HawalaRemote.normalizedPhone(recipientPhone)
@@ -289,7 +448,7 @@ internal fun HawalaForm(user: UserProfile,receiptName: String?,bytes: ByteArray?
 }
 @Composable
 private fun HawalaField(label: String,value: String,enabled: Boolean,change: (String)->Unit) {
-    OutlinedTextField(value,change,Modifier.fillMaxWidth(),enabled=enabled,label={HawalaText(label)},singleLine=label!="توضیحات"&&label!="توضیحات مدیر",
+    OutlinedTextField(value,change,Modifier.fillMaxWidth(),enabled=enabled,shape = JahanStyle.ControlShape, colors = JahanStyle.fieldColors(), label={HawalaText(label)},singleLine=label!="توضیحات"&&label!="توضیحات مدیر",
         visualTransformation=androidx.compose.ui.text.input.VisualTransformation { value ->
             androidx.compose.ui.text.input.TransformedText(com.example.ui.components.latinDigitText(value.text),
                 androidx.compose.ui.text.input.OffsetMapping.Identity)
@@ -344,3 +503,7 @@ private fun receiptPreview(bytes: ByteArray,cache: File): Bitmap {
     while(maxOf(bounds.outWidth,bounds.outHeight)/sample>1200) sample*=2
     return requireNotNull(BitmapFactory.decodeByteArray(bytes,0,bytes.size,BitmapFactory.Options().apply{inSampleSize=sample}))
 }
+
+private fun customerHawalaDate(raw: String): String = runCatching {
+    formatPersianDateTime(kotlin.time.Instant.parse(raw).toEpochMilliseconds())
+}.getOrDefault(raw)

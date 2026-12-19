@@ -24,6 +24,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.compose.ui.unit.sp
 import com.example.data.remote.PaymentMethodsRemote
 import com.example.data.repository.BackendMode
@@ -35,18 +39,15 @@ import com.example.ui.theme.ArianaColors
 import com.example.ui.theme.ArianaSpacing
 import com.example.ui.theme.ArianaTypography
 
-/**
- * Reference Image 2 Right — Orders Screen
- */
 @Composable
 fun OrdersScreen(
     state: ArianaAppUiState,
     onOpenOrderDetails: (String) -> Unit
 ) {
-    val filterLabels = listOf("همه", "در حال پردازش", "تکمیل شده", "لغو شده")
-    var selectedFilter by remember { mutableIntStateOf(0) }
-    var searchFilter by remember { mutableStateOf("") }
-    var showSearchField by remember { mutableStateOf(false) }
+    val filterLabels = listOf("همه", "در جریان", "تکمیل", "لغو")
+    var selectedFilter by rememberSaveable { mutableIntStateOf(0) }
+    var searchFilter by rememberSaveable { mutableStateOf("") }
+
 
     val cachedOrders = remember(state.userOrders, selectedFilter, searchFilter) {
         state.userOrders.filter { order ->
@@ -59,6 +60,7 @@ fun OrdersScreen(
             val queryMatches = searchFilter.isBlank() ||
                 order.orderNumber.contains(searchFilter, true) ||
                 order.packageLabel.contains(searchFilter, true) ||
+                order.productTitle.contains(searchFilter, true) ||
                 order.recipientId.contains(searchFilter, true)
             statusMatches && queryMatches
         }
@@ -67,92 +69,54 @@ fun OrdersScreen(
     val owner=(state.authState as? AuthUiState.Authenticated)?.user?.id.orEmpty()
     val params=mapOf("user_id" to owner,"q" to searchFilter,"status" to when(selectedFilter){1->"open";2->"completed";3->"cancelled";else->""})
     val page=rememberBusinessWindow(state,Pair("orders",params),cachedOrders) { source,cursor->source.orders(params,cursor) }
-    val filteredOrders=page.rows
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ArianaColors.Background)
-            .statusBarsPadding()
-    ) {
-        // Header matching Reference Image 2 Right
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(ArianaSpacing.HeaderHeight)
-                .padding(horizontal = ArianaSpacing.ScreenHorizontal),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = "سفارش‌ها",
-                style = ArianaTypography.ScreenTitle.copy(fontSize = 16.sp)
-            )
-            Box(
-                modifier = Modifier
-                    .size(42.dp)
-                    .shadow(4.dp, RoundedCornerShape(14.dp), ambientColor = ArianaColors.ShadowColor.copy(alpha = 0.06f))
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(ArianaColors.Surface)
-                    .border(1.dp, ArianaColors.Border, RoundedCornerShape(14.dp))
-                    .clickable { showSearchField = !showSearchField }
-                    .testTag("orders_filter_button"),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Tune,
-                    contentDescription = "فیلتر سفارش‌ها",
-                    tint = ArianaColors.TextPrimary,
-                    modifier = Modifier.size(20.dp)
-                )
+    val filteredOrders = page.rows.filter { it.userId == owner }
+    Page("سفارش‌ها") {
+        var choose by remember { mutableStateOf(false) }
+        var searchOpen by rememberSaveable { mutableStateOf(false) }
+        if (!state.isOnline) CustomerOffline(state.localPrefs.lastSyncEpochMs)
+        Box(Modifier.fillMaxWidth().padding(top = 5.dp, bottom = 8.dp)) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(9.dp))
+                .background(SoftField).border(1.dp,LineColor,RoundedCornerShape(9.dp))
+                .clickable { choose = true }.padding(horizontal = 11.dp),
+                horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                CustomerLabel(filterLabels[selectedFilter])
+                CustomerLabel("▾")
             }
-        }
-
-        if (!state.isOnline) {
-            OfflineIndicator(lastSyncEpochMs = state.localPrefs.lastSyncEpochMs)
-        }
-
-        Column(modifier = Modifier.padding(horizontal = ArianaSpacing.ScreenHorizontal)) {
-            if (showSearchField) {
-                SearchBar(
-                    query = searchFilter,
-                    onQueryChange = { searchFilter = it },
-                    placeholder = "جستجو بر اساس شماره سفارش یا محصول..."
-                )
-                Spacer(Modifier.height(10.dp))
-            }
-            SegmentedControl(
-                options = filterLabels,
-                selectedIndex = selectedFilter,
-                onSelect = { selectedFilter = it }
-            )
-            Spacer(Modifier.height(14.dp))
-        }
-
-        BusinessPageControls(page)
-        if (filteredOrders.isEmpty() && !page.loading) {
-            Box(modifier = Modifier.padding(horizontal = ArianaSpacing.ScreenHorizontal)) {
-                EmptyState(
-                    title = "سفارشی یافت نشد",
-                    subtitle = "در این بخش هنوز سفارشی ثبت نشده است.",
-                    icon = Icons.Outlined.ShoppingBag
-                )
-            }
-        } else {
-            LazyColumn(
-                contentPadding = PaddingValues(
-                    start = ArianaSpacing.ScreenHorizontal,
-                    end = ArianaSpacing.ScreenHorizontal,
-                    bottom = 24.dp
-                ),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                items(filteredOrders, key = { it.id },contentType = { "order" }) { order ->
-                    OrderCard(
-                        order = order,
-                        onClick = { onOpenOrderDetails(order.id) }
-                    )
+            DropdownMenu(choose, { choose = false }) {
+                filterLabels.forEachIndexed { index, label ->
+                    DropdownMenuItem(text = { CustomerLabel(label) }, onClick = { selectedFilter = index; choose = false })
                 }
+                DropdownMenuItem(text = { CustomerLabel("جستجوی سفارش") }, onClick = { searchOpen = true; choose = false })
             }
+        }
+        if (searchOpen || searchFilter.isNotBlank()) Entry(searchFilter,
+            { searchFilter = AfghanPhoneUtils.toAsciiDigits(it.take(100)) }, "شماره سفارش، محصول یا گیرنده", tag = "orders_filter_button")
+        filteredOrders.forEach { order ->
+            val (ink, badge) = when (order.status) {
+                OrderStatus.COMPLETED -> ArianaColors.Success to ArianaColors.SuccessSoft
+                OrderStatus.CANCELLED -> ArianaColors.Error to ArianaColors.ErrorSoft
+                else -> ArianaColors.Pending to ArianaColors.PendingSoft
+            }
+            Column(Modifier.padding(bottom = 9.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                .background(Color.White).border(1.dp, LineColor, RoundedCornerShape(10.dp))
+                .clickable { onOpenOrderDetails(order.id) }.padding(12.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    CustomerLabel("#" + order.orderNumber, Modifier.weight(1f), bold = true)
+                    CustomerLabel(if (order.status == OrderStatus.PROCESSING) "در جریان" else order.status.persianLabel,
+                        Modifier.background(badge, RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 4.dp),
+                        size = 13, bold = true, color = ink)
+                }
+                InfoLine(order.productTitle, order.recipientId, inline = true)
+                order.receiptField("customer")?.let { InfoLine("نام مشتری",it,true) }
+                order.receiptField("network")?.let { InfoLine("شبکه",it,true) }
+                InfoLine(customerDate(order.createdAtEpochMs), moneyCode(order.priceMinor,order.currency), true)
+            }
+        }
+        CustomerPageControls(page)
+        if (filteredOrders.isEmpty() && !page.loading && page.error == null) {
+            CustomerLabel("سفارشی پیدا نشد")
+            if (selectedFilter != 0 || searchFilter.isNotBlank())
+                TextButton(onClick = { selectedFilter = 0; searchFilter = "" }) { CustomerLabel("نمایش همه سفارش‌ها") }
         }
     }
 }
@@ -164,29 +128,29 @@ fun OrderDetailsScreen(
     history: List<OrderStatusHistoryItem>,
     onBack: () -> Unit
 ) {
-    val historyPage=rememberBusinessWindow(state,Pair("order-history",order?.id),history){source,cursor->
-        source.history(mapOf("order_id" to checkNotNull(order).id),cursor)
-    }
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ArianaColors.Background)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(bottom = 24.dp)
-    ) {
-        AppHeader(title = "جزئیات سفارش", showBack = true, onBack = onBack)
-
+    Page("جزئیات سفارش", onBack) {
         if (order == null) {
-            Box(Modifier.padding(16.dp)) { LoadingState() }
-            return
+            LoadingState()
+            return@Page
         }
-
-        Column(
-            modifier = Modifier.padding(horizontal = ArianaSpacing.ScreenHorizontal, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
+        val historyPage = rememberBusinessWindow(state, Pair("order-history", order.id), history) { source, cursor ->
+            source.history(mapOf("order_id" to order.id), cursor)
+        }
+        if (!state.isOnline) CustomerOffline(state.localPrefs.lastSyncEpochMs)
+        Paper {
+            InfoLine("شمارهٔ سفارش", "#" + order.orderNumber, inline = true)
+            order.receiptField("customer")?.let { InfoLine("نام مشتری",it,true) }
+            order.receiptField("sender")?.let { InfoLine("ثبت‌کننده",it,true) }
+            order.receiptField("network")?.let { InfoLine("شبکه",it,true) }
+            InfoLine("گیرنده", order.recipientId, inline = true)
+            if (order.serviceType == ServiceType.MOBILE_RECHARGE && order.receiptInfo != null)
+                InfoLine("مبلغ شارژ",order.faceLabel().replace(" افغانی"," AFN"), true)
+            else InfoLine("مبلغ سفارش",moneyCode(order.priceMinor,order.currency),true)
+            InfoLine("تاریخ",customerDate(order.createdAtEpochMs), inline = true)
+        }
+        var details by rememberSaveable(order.id) { mutableStateOf(false) }
+        TextButton(onClick = { details = !details }) { CustomerLabel(order.status.persianLabel + " · جزئیات و رسید",color = LinkBlue) }
+        if (details) {
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = ArianaColors.Surface,
@@ -203,7 +167,8 @@ fun OrderDetailsScreen(
                     )
                     Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(order.packageLabel, style = ArianaTypography.SectionHeading)
+                        Text(order.productTitle, style = ArianaTypography.SectionHeading)
+                        if (order.packageLabel != order.productTitle) Text(order.packageLabel, style = ArianaTypography.Secondary)
                         Spacer(Modifier.height(4.dp))
                         StatusIndicator(status = order.status)
                     }
@@ -216,6 +181,7 @@ fun OrderDetailsScreen(
                 border = BorderStroke(1.dp, ArianaColors.Border)
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OrderReceipt(order)
                     DetailRow("شماره سفارش", order.orderNumber)
                     DetailRow("نوع خدمت", order.serviceType.persianLabel)
                     DetailRow("شناسه دریافت‌کننده", order.recipientId)
@@ -240,8 +206,8 @@ fun OrderDetailsScreen(
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("تاریخچه وضعیت سفارش", style = ArianaTypography.SectionHeading)
-                    BusinessPageControls(historyPage)
-                    if (historyPage.rows.isEmpty() && !historyPage.loading) {
+                    CustomerPageControls(historyPage)
+                    if (historyPage.rows.isEmpty() && !historyPage.loading && historyPage.error == null) {
                         Text("ثبت‌شده در تاریخ ${formatPersianDateTime(order.createdAtEpochMs)}", style = ArianaTypography.Secondary)
                     } else {
                         historyPage.rows.forEach { item ->
@@ -256,9 +222,9 @@ fun OrderDetailsScreen(
                                 Spacer(Modifier.width(10.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(item.toStatus.persianLabel, style = ArianaTypography.CardTitle)
-                                    Text(item.note, style = ArianaTypography.Secondary)
+                                    if (item.note.isNotBlank()) Text(item.note, style = ArianaTypography.Secondary)
                                     Text(
-                                        text = "${item.changedBy} • ${formatPersianDateTime(item.createdAtEpochMs)}",
+                                        text = formatPersianDateTime(item.createdAtEpochMs),
                                         style = ArianaTypography.Caption.copy(color = ArianaColors.TextMuted)
                                     )
                                 }
@@ -274,8 +240,9 @@ fun OrderDetailsScreen(
 @Composable
 private fun DetailRow(label: String, value: String) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, style = ArianaTypography.Secondary)
-        Text(value, style = ArianaTypography.BodyMedium.copy(fontWeight = FontWeight.SemiBold))
+        Text(label, Modifier.weight(.42f), style = ArianaTypography.Secondary)
+        Spacer(Modifier.width(8.dp))
+        Text(value, Modifier.weight(.58f), textAlign = androidx.compose.ui.text.style.TextAlign.End, style = ArianaTypography.BodyMedium.copy(fontWeight = FontWeight.SemiBold))
     }
 }
 
@@ -389,6 +356,11 @@ fun WalletScreen(
     }
 }
 
+internal fun validCustomerPaymentReference(raw: String): Boolean {
+    val normalized = raw.filterNot { it.isWhitespace() || it == '-' || it == '\u200c' || it == '\u200d' }
+    return raw.trim().length <= 120 && normalized.length >= 3 && !normalized.equals("admin", true)
+}
+
 @Composable
 fun AddBalanceRequestScreen(
     state: ArianaAppUiState,
@@ -404,115 +376,152 @@ fun AddBalanceRequestScreen(
     val methods = rememberPaymentMethods(user.id, currency.code, canLoadMethods, methodsRefresh, paymentMethods)
     var selectionKey by rememberSaveable(user.id, currency.code) { mutableStateOf<String?>(null) }
     val selected = selectedPaymentMethod(methods.rows, selectionKey, currency.code)
-    var amountText by rememberSaveable { mutableStateOf("") }
-    var paymentRef by rememberSaveable { mutableStateOf("") }
-    var notes by rememberSaveable { mutableStateOf("") }
-    var receiptUri by rememberSaveable { mutableStateOf<String?>(null) }
-    val requestId = rememberSaveable { java.util.UUID.randomUUID().toString() }
+    var amountText by rememberSaveable(user.id, currency.code) { mutableStateOf("") }
+    var paymentRef by rememberSaveable(user.id, currency.code) { mutableStateOf("") }
+    var notes by rememberSaveable(user.id, currency.code) { mutableStateOf("") }
+    var receiptUri by rememberSaveable(user.id, currency.code) { mutableStateOf<String?>(null) }
+    val requestId = rememberSaveable(user.id, currency.code) { java.util.UUID.randomUUID().toString() }
     var localError by remember { mutableStateOf<String?>(null) }
 
-    ReferenceFrame(Modifier.safeDrawingPadding()) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ArianaColors.Background)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(bottom = 24.dp)
-    ) {
-        ReferenceTop("شارژ موجودی کیف پول", onBack)
-
-        if (!state.isOnline) {
-            OfflineIndicator(lastSyncEpochMs = state.localPrefs.lastSyncEpochMs)
-        }
-
-        Column(
-            modifier = Modifier.padding(horizontal = ArianaSpacing.ScreenHorizontal, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            BalancePanel(currency.symbolLabel, state.wallet?.let { formatCurrencyAmount(it.balanceMinor,currency) } ?: "—", state.wallet?.balanceMinor == 0L, Modifier.height(118.ru))
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = ArianaColors.PrimaryBlueSoft,
-                border = BorderStroke(1.dp, ArianaColors.PrimaryBlue.copy(alpha = 0.25f))
-            ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    var switchTo by remember(user.id, currency.code, methodsRefresh, canLoadMethods) { mutableStateOf<String?>(null) }
+    switchTo?.let { next ->
+        AlertDialog(onDismissRequest = { switchTo = null }, title = { Text("تغییر روش پرداخت") },
+            text = { Text("مبلغ، شماره پیگیری، توضیحات و رسید قبلی پاک می‌شوند. برای روش جدید، مشخصات پرداخت را دوباره وارد کنید.") },
+            confirmButton = {
+                TextButton(enabled = !state.actionInProgress, onClick = {
+                    amountText = ""; paymentRef = ""; notes = ""; receiptUri = null
+                    selectionKey = next
+                    switchTo = null
+                    localError = null
+                }) { Text("تغییر روش") }
+            },
+            dismissButton = { TextButton(onClick = { switchTo = null }) { Text("انصراف") } })
+    }
+    var reviewing by remember(user.id, currency.code, selectionKey, methodsRefresh, canLoadMethods) { mutableStateOf(false) }
+    Page("افزایش موجودی", onBack) form@{
+            if (!state.isOnline) CustomerOffline(state.localPrefs.lastSyncEpochMs)
+            Paper {
+                Entry(amountText, { amountText = it.replace('٫','.'); localError = null }, "مبلغ",
+                    if (currency == Currency.USD) KeyboardType.Decimal else KeyboardType.Number, "amount_input")
+                Entry(paymentRef, { paymentRef = it.take(120); localError = null }, "شمارهٔ پیگیری", tag = "deposit_reference")
+                if (state.settings.receiptUploadEnabled) DepositAttachment(receiptUri, { receiptUri = it })
+            }
+            var paymentOpen by rememberSaveable(user.id) { mutableStateOf(false) }
+            if (!paymentOpen && selectionKey == null && receiptUri == null && localError == null && state.actionError == null) {
+                TextButton(onClick = { paymentOpen = true }) { CustomerLabel("انتخاب روش پرداخت", color = LinkBlue) }
+                return@form
+            }
+            Spacer(Modifier.height(9.dp))
+            Text("ارز حساب  ·  " + currency.persianName, style = ArianaTypography.BodyMedium)
+            CustomerGroup {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     CustomerPaymentMethodPicker(
                         userId = user.id, state = methods, selected = selected, online = canLoadMethods,
-                        onChoose = { selectionKey = it; localError = null },
+                        onChoose = { key ->
+                            if (!state.actionInProgress && key != selectionKey) {
+                                if (selectionKey != null && (amountText.isNotBlank() || paymentRef.isNotBlank() || notes.isNotBlank() || receiptUri != null))
+                                    switchTo = key
+                                else { selectionKey = key; localError = null }
+                            }
+                        },
                         onRefresh = { methodsRefresh++ },
                         remote = paymentMethods
                     )
                     Text(
-                        text = "توجه: ثبت درخواست به‌تنهایی موجودی را افزایش نمی‌دهد؛ پس از بررسی و تایید مدیر حساب شما شارژ می‌شود.",
+                        text = "موجودی پس از تأیید پرداخت توسط مدیر افزایش می‌یابد.",
                         style = ArianaTypography.Caption.copy(color = ArianaColors.PrimaryDarkBlue, fontWeight = FontWeight.Bold)
                     )
                 }
             }
 
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = ArianaColors.Surface,
-                border = BorderStroke(1.dp, ArianaColors.Border)
-            ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    AmountInput(
-                        value = amountText,
-                        onValueChange = { amountText = it; localError = null },
-                        currency = currency
-                    )
-                    AppTextField(
-                        value = paymentRef,
-                        testTag="deposit_reference",
-                        onValueChange = { paymentRef = it.take(120); localError = null },
-                        label = "شماره پیگیری / مرجع پرداخت",
-                        placeholder = "شماره درج‌شده روی رسید یا مرجع پرداخت",
-                        leadingIcon = Icons.Outlined.ConfirmationNumber
-                    )
-                    AppTextField(
-                        value = notes,
-                        onValueChange = { notes = it.take(1000) },
-                        label = "توضیحات پرداخت",
-                        placeholder = "نام بانک، صرافی یا یادداشت...",
-                        leadingIcon = Icons.Outlined.Description,
-                        singleLine = false
-                    )
-                    if (state.settings.receiptUploadEnabled) {
-                        ReceiptAttachmentPicker(
-                            selectedUri = receiptUri,
-                            onUriSelected = { receiptUri = it }
-                        )
-                    }
+            if (selected == null) {
+                if (selectionKey != null && !methods.loading && !methods.failed && canLoadMethods) {
+                    Text("روش قبلی تغییر کرده است. مشخصات روش پرداخت را دوباره بررسی کنید.", style = ArianaTypography.Secondary)
                 }
+                return@form
             }
-
+            AppTextField(notes, { notes = it.take(1000) }, "توضیحات پرداخت (اختیاری)", singleLine = false)
             val err = localError ?: state.actionError
             if (!err.isNullOrBlank()) {
                 ErrorState(message = err)
             }
 
             PrimaryButton(
-                text = "ثبت درخواست شارژ",
+                text = "بررسی درخواست شارژ",
                 isLoading = state.actionInProgress,
-                enabled = canLoadMethods && selected != null && !state.actionInProgress,
+                enabled = canLoadMethods && !state.actionInProgress,
                 onClick = {
                     val parsed = parseCurrencyInputToMinor(amountText, currency)
                     if (parsed == null || parsed <= 0L) {
                         localError = if(currency == Currency.USD) "مبلغ مثبت با حداکثر دو رقم اعشار وارد کنید." else "برای این ارز مبلغ صحیح و بدون اعشار وارد کنید."
-                    } else if (paymentRef.trim().length < 3) {
-                        localError = "شماره پیگیری یا مرجع پرداخت را وارد کنید."
-                    } else if (selected != null) {
-                        onSubmitRequest(parsed, paymentRef, notes,
-                            receiptUri.takeIf { state.settings.receiptUploadEnabled }, requestId,
-                            selected.id, selected.revision)
+                    } else if (!validCustomerPaymentReference(paymentRef)) {
+                        localError = "شماره پیگیری باید دست‌کم سه حرف یا رقم داشته باشد."
+                    } else {
+                        localError = null
+                        reviewing = true
                     }
                 },
                 testTag = "submit_deposit_request_button"
             )
+            if (reviewing) {
+                val parsed = parseCurrencyInputToMinor(amountText, currency)
+                ReferenceDialog("بررسی درخواست شارژ", { reviewing = false }, actions = {
+                    TextButton(onClick = { reviewing = false }) { Text("ویرایش") }
+                    Button(onClick = {
+                        if (reviewing && parsed != null && !state.actionInProgress && canLoadMethods) {
+                            reviewing = false
+                            onSubmitRequest(parsed, paymentRef, notes, receiptUri.takeIf { state.settings.receiptUploadEnabled },
+                                requestId, selected.id, selected.revision)
+                        }
+                    }, enabled = parsed != null && !state.actionInProgress && canLoadMethods,
+                        modifier = Modifier.testTag("confirm_deposit_request_button")) { Text("ثبت درخواست") }
+                }) {
+                    MoneyField("مبلغ", parsed?.let { formatCurrencyAmount(it, currency) }.orEmpty())
+                    MoneyField("روش پرداخت", selected.name)
+                    MoneyField("حساب مقصد", selected.accountNumber)
+                    MoneyField("شماره پیگیری", paymentRef)
+                    if (notes.isNotBlank()) MoneyField("توضیحات", notes)
+                    if (state.settings.receiptUploadEnabled) Text(if (receiptUri == null) "بدون پیوست" else "رسید پیوست شده است")
+                    Text("پس از ثبت، وضعیت درخواست را در کیف پول ببینید.", style = ArianaTypography.Secondary)
+                }
+            }
+    }
+}
+
+@Composable private fun DepositAttachment(uri: String?, change: (String?) -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var choose by remember { mutableStateOf(false) }
+    var cameraFile by rememberSaveable { mutableStateOf<String?>(null) }
+    var cameraError by remember { mutableStateOf(false) }
+    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { result ->
+        if (result != null) change(result.toString())
+    }
+    fun fileUri(file: java.io.File) = androidx.core.content.FileProvider.getUriForFile(
+        context, context.packageName + ".identity-files", file)
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
+        cameraFile?.let { path ->
+            val file = java.io.File(path)
+            if (success && file.length() > 0) change(fileUri(file).toString()) else file.delete()
         }
+        cameraFile = null
     }
-    }
+    BlueAction(if (uri == null) "افزودن رسید" else "تعویض رسید") { choose = true }
+    if (uri != null) TextButton(onClick = { change(null) }) { CustomerLabel("حذف تصویر رسید") }
+    if (cameraError) CustomerLabel("دوربین در دسترس نیست.")
+    if (choose) AlertDialog(onDismissRequest = { choose = false },title = { CustomerLabel("افزودن رسید",bold = true) },
+        confirmButton = { TextButton(onClick = {
+            choose = false
+            gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        }) { CustomerLabel("گالری") } }, dismissButton = { TextButton(onClick = {
+            choose = false
+            cameraError = false
+            runCatching {
+                val dir = java.io.File(context.cacheDir, "identity-capture").apply { mkdirs() }
+                val file = java.io.File.createTempFile("deposit-", ".jpg", dir)
+                cameraFile = file.path
+                camera.launch(fileUri(file))
+            }.onFailure { cameraFile?.let { java.io.File(it).delete() }; cameraFile = null; cameraError = true }
+        }) { CustomerLabel("دوربین") } })
 }
 
 @Composable

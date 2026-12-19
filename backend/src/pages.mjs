@@ -4,7 +4,7 @@ import {json} from './json.mjs';
 // Keyset windows: never materialize an entire business table in an API/client response.
 const resources=new Set(['profiles','orders','ledger_transactions','deposit_requests','notifications','order_status_history']);
 const searchColumns={profiles:['full_name','phone','email'],orders:['order_number','product_title','package_label','recipient_id'],ledger_transactions:['reference_id','description','amount_minor']};
-const allowedFilters={profiles:['id'],orders:['id','user_id','status'],ledger_transactions:['user_id','type','direction'],
+const allowedFilters={profiles:['id'],orders:['id','user_id','status','service_type'],ledger_transactions:['user_id','type','direction'],
  deposit_requests:['user_id','status'],notifications:['user_id','is_read'],order_status_history:['order_id']};
 const escape=value=>'%'+value.trim().replace(/[\\%_]/g,x=>'\\'+x)+'%';
 export function businessPages(app,db,{withUser,manager}){
@@ -22,7 +22,8 @@ export function businessPages(app,db,{withUser,manager}){
   }
   if(params.has('q')){
    const value=params.get('q');assert(searchColumns[table]&&value.length<=100,400,'unsupported_search');
-   if(value.trim()){const p=bind(escape(value));where.push('('+searchColumns[table].map(k=>col(k)+'::text ILIKE '+p).join(' OR ')+')');}
+   const normalized=table==='profiles'?value.replace(/[۰-۹٠-٩]/g,c=>String(c.charCodeAt(0)&15)).replace(/[\s()-]/g,'').replace(/^(?:\+?93|0)(?=7\d{8}$)/,''):value;
+   if(value.trim()){const p=bind(escape(table==='profiles'&&/^7\d{8}$/.test(normalized)?normalized:value));where.push('('+searchColumns[table].map(k=>col(k)+'::text ILIKE '+p).join(' OR ')+')');}
   }
   for(const [key,op] of [['from','>='],['until','<']])if(params.has(key)){
    assert(table==='ledger_transactions',400,'unsupported_filter');
@@ -42,7 +43,7 @@ export function businessPages(app,db,{withUser,manager}){
    where.push('('+col('created_at')+(ascending?'>':'<')+p+' OR ('+col('created_at')+'='+p+' AND '+col('id')+'>'+i+'))');
   }
   const profile=table==='profiles';
-  const data=profile?"to_jsonb(t)||jsonb_build_object('wallet',to_jsonb(w))":'to_jsonb(t)';
+  const data=profile?"to_jsonb(t)||jsonb_build_object('wallet',to_jsonb(w))":table==='orders'?"to_jsonb(t)||jsonb_build_object('receipt',public.jahan_receipt_info(t.id))":'to_jsonb(t)';
   const filter=where.length?' WHERE '+where.join(' AND '):'';
   const order=' ORDER BY '+col('created_at')+(ascending?' ASC':' DESC')+','+col('id')+' ASC';
   // Bound the profile side before joining. LIMIT in the lateral lookup prevents a full RLS wallet scan.

@@ -21,6 +21,7 @@ internal class BusinessWindow<T>(val active: Boolean, initial: List<T>) {
     var revision by mutableIntStateOf(0)
     private val trail=mutableListOf<BusinessCursor?>(null)
     val cursor get()=trail.last()
+    var loadedCursor: BusinessCursor? = null
     val page get()=trail.lastIndex
     fun forward(){if(!loading&&next!=null){trail.add(next);revision++}}
     fun previous(){if(!loading&&trail.size>1){trail.removeAt(trail.lastIndex);revision++}}
@@ -41,13 +42,15 @@ internal fun <T> rememberBusinessWindow(
     val changes by source.changes.collectAsState()
     LaunchedEffect(window,window.revision,changes,state.actionInProgress,state.actionMessage) {
         if(state.actionInProgress)return@LaunchedEffect
-        window.loading=true;window.error=null;window.rows=emptyList();window.next=null
+        window.loading=true;window.error=null
+        if(window.cursor!=window.loadedCursor) { window.rows=emptyList();window.next=null }
         try {
-            delay(200)
+            val filters=(key as? Pair<*,*>)?.second as? Map<*,*>
+            if(window.page==0 && !filters?.get("q")?.toString().isNullOrBlank()) delay(180)
             val page=currentLoad(source,window.cursor)
-            window.rows=page.rows;window.next=page.next
+            window.rows=page.rows;window.next=page.next;window.loadedCursor=window.cursor
         }catch(e:CancellationException){throw e}
-        catch(_:Exception){window.error=if(state.isOnline)"دریافت این صفحه تأیید نشد؛ دوباره تلاش کنید." else "این صفحه در حافظهٔ دستگاه موجود نیست."}
+        catch(_:Exception){window.rows=emptyList();window.next=null;window.error=if(state.isOnline)"دریافت این صفحه تأیید نشد؛ دوباره تلاش کنید." else "این صفحه در حافظهٔ دستگاه موجود نیست."}
         finally{window.loading=false}
     }
     return window

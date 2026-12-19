@@ -17,7 +17,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.focus.focusRequester
+import androidx.activity.compose.BackHandler
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -38,18 +39,21 @@ import com.example.ui.theme.ArianaTypography
 fun AdminUsersScreen(
     state: ArianaAppUiState,
     onBack: () -> Unit,
-    onOpenUserDetail: (String) -> Unit
+    onOpenUserDetail: (String) -> Unit,
+    showRequests: Boolean = false,
+    onRegistrations: (() -> Unit)? = null,
+    choosingForCredit: Boolean = false
 ) {
     val manager = (state.authState as? AuthUiState.Authenticated)?.user
         ?.takeIf { it.role == UserRole.ADMIN && it.isActive }
-    var showAssistance by remember(manager?.id) { mutableStateOf(false) }
+    var showAssistance by remember(manager?.id, showRequests) { mutableStateOf(showRequests) }
     if (showAssistance && manager != null && state.isOnline && JahanConfig.isConfigured) {
         val operator = remember(manager.id) { AccountAssistanceOperator(manager.id) }
         AdminAccountAssistanceDialog(operator = operator, onClose = { showAssistance = false })
     }
     LaunchedEffect(state.isOnline) { if (!state.isOnline) showAssistance = false }
 
-    var query by remember { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf("") }
     val cachedFiltered = remember(state.allUsers, query) {
         state.allUsers.filter {
             query.isBlank() ||
@@ -74,65 +78,77 @@ fun AdminUsersScreen(
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
-        AppHeader(title = "تمام کاربران", showBack = true, onBack = onBack)
-
-        Column(Modifier.padding(horizontal = ArianaSpacing.ScreenHorizontal)) {
-            SearchBar(query = query, onQueryChange = { query = it }, placeholder = "جستجوی نام، موبایل یا ایمیل...")
-            if (manager != null && JahanConfig.isConfigured) {
-                OutlinedButton(
-                    onClick = { showAssistance = true },
-                    enabled = state.isOnline,
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
-                ) { Text("درخواست‌های ایجاد و بازیابی حساب") }
+        AdminPanelHeader(if (choosingForCredit) "انتخاب مشتری برای شارژ" else "مشتریان", onBack)
+        LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
+            item {
+                SearchBar(query, { query = it.take(100) }, placeholder = "جستجوی نام، موبایل یا ایمیل")
+                Spacer(Modifier.height(12.dp))
+                if (!choosingForCredit) {
+                    AdminPanelGroup {
+                        onRegistrations?.let { AdminPanelRow("درخواست‌های عضویت", Icons.Outlined.PersonAdd, onClick = it) }
+                        if (manager != null && JahanConfig.isConfigured && state.isOnline)
+                            AdminPanelRow("ایجاد و بازیابی حساب", Icons.Outlined.Key) { showAssistance = true }
+                    }
+                    Spacer(Modifier.height(16.dp))
+                }
+                if (!state.isOnline) OfflineIndicator(lastSyncEpochMs = state.localPrefs.lastSyncEpochMs)
+                if (page.loading || page.error != null) BusinessPageControls(page)
+                if (filtered.isEmpty() && !page.loading && page.error == null)
+                    Text("مشتری پیدا نشد.", style = ArianaTypography.Secondary, modifier = Modifier.padding(16.dp))
             }
-            Spacer(Modifier.height(12.dp))
-        }
-
-        BusinessPageControls(page)
-        LazyColumn(
-            contentPadding = PaddingValues(horizontal = ArianaSpacing.ScreenHorizontal, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            
             items(filtered, key = { it.id }, contentType = { "customer" }) { user ->
                 val wallet = visibleWallets[user.id]
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .clickable { onOpenUserDetail(user.id) },
-                    shape = RoundedCornerShape(18.dp),
-                    color = ArianaColors.Surface,
-                    border = BorderStroke(1.dp, ArianaColors.Border)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        ProfileAvatar(fullName = user.fullName, size = 46.dp)
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(user.fullName, style = ArianaTypography.CardTitle)
-                                if (user.role == UserRole.ADMIN) {
-                                    Text("مدیر", style = ArianaTypography.Caption.copy(color = ArianaColors.PrimaryBlue, fontWeight = FontWeight.Bold))
-                                }
-                                if (!user.isActive) {
-                                    Text("مسدود", style = ArianaTypography.Caption.copy(color = ArianaColors.Error, fontWeight = FontWeight.Bold))
-                                }
-                            }
-                            Text(user.phone, style = ArianaTypography.Secondary)
+                val subtitle = listOfNotNull(user.phone.ifBlank { user.email }.takeIf { it.isNotBlank() },
+                    if (user.role == UserRole.ADMIN) "مدیر" else null, if (!user.isActive) "مسدود" else null).joinToString(" • ")
+                GroupedAdminItem(user == filtered.first(), user == filtered.last()) {
+                    Row(Modifier.fillMaxWidth().clickable { onOpenUserDetail(user.id) }.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AdminGlyph(Icons.Outlined.Person)
+                        Column(Modifier.weight(1f)) {
+                            Text(user.fullName, style = ArianaTypography.BodyMedium)
+                            if (subtitle.isNotBlank()) Text(subtitle, style = ArianaTypography.Caption)
                         }
-                        if (wallet != null) {
-                            Text(
-                                text = formatCurrencyAmount(wallet.balanceMinor, wallet.currency),
-                                style = ArianaTypography.BodyMedium.copy(color = ArianaColors.PrimaryBlue, fontWeight = FontWeight.Bold)
-                            )
-                        }
+                        if (wallet != null) Text(formatCurrencyAmount(wallet.balanceMinor, wallet.currency),
+                            style = ArianaTypography.Caption, modifier = Modifier.widthIn(max = 106.dp))
+                        Icon(Icons.Outlined.ChevronLeft, null, Modifier.size(16.dp), tint = ArianaColors.TextSecondary)
                     }
                 }
             }
+            if (!page.loading && page.error == null && (page.page > 0 || page.next != null)) item { BusinessPageControls(page) }
         }
+    }
+}
+
+@Composable
+private fun GroupedAdminItem(first: Boolean, last: Boolean, content: @Composable () -> Unit) {
+    val top = if (first) 17.dp else 0.dp
+    val bottom = if (last) 17.dp else 0.dp
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(top, top, bottom, bottom), color = ArianaColors.Surface) {
+        Column {
+            content()
+            if (!last) HorizontalDivider(Modifier.padding(horizontal = 12.dp), color = ArianaColors.Divider)
+        }
+    }
+}
+
+@Composable
+private fun AdminGlyph(icon: ImageVector) {
+    Box(Modifier.size(36.dp).background(Color(0xffeef4ff), RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) {
+        Icon(icon, null, Modifier.size(20.dp), tint = ArianaColors.PrimaryBlue)
+    }
+}
+
+@Composable
+private fun CustomerHistory(state: ArianaAppUiState, customer: UserProfile, onOrder: ((String) -> Unit)?) {
+    val window = rememberBusinessWindow(state, "history" to customer.id, state.allOrders.filter { it.userId == customer.id }) { source, cursor ->
+        source.orders(mapOf("user_id" to customer.id), cursor)
+    }
+    Text(customer.fullName, style = ArianaTypography.CardTitle)
+    BusinessPageControls(window)
+    if (!window.loading && window.error == null && window.rows.isEmpty()) Text("هنوز سفارشی ثبت نشده است.")
+    window.rows.forEach { order ->
+        if (onOrder != null) OrderCard(order = order, onClick = { onOrder(order.id) })
+        else Text(order.productTitle + " • " + order.status.persianLabel + " • " + formatCurrencyAmount(order.priceMinor, order.currency))
     }
 }
 
@@ -145,7 +161,9 @@ fun AdminUserDetailScreen(
         amountMinor: Long, isCredit: Boolean, reference: String, notes: String,
         expectedCurrency: Currency, idempotencyKey: String, onSuccess: () -> Unit
     ) -> Unit,
-    onToggleActive: (Boolean) -> Unit
+    onToggleActive: (Boolean) -> Unit,
+    onOrder: ((String) -> Unit)? = null,
+    startCredit: Boolean = false
 ) {
     val cached=state.allUsers.firstOrNull { it.id==targetUserId }?.let {
         com.example.data.repository.CustomerRow(it,state.allWallets.firstOrNull { w->w.userId==targetUserId })
@@ -155,11 +173,17 @@ fun AdminUserDetailScreen(
     }
     val user=detail.rows.firstOrNull()?.user
     val wallet=detail.rows.firstOrNull()?.wallet
-    val amountFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    var mode by rememberSaveable(targetUserId) { mutableStateOf(if (startCredit) "credit" else "profile") }
+    var confirmToggle by remember(targetUserId) { mutableStateOf(false) }
+    val leave: () -> Unit = {
+        if (mode == "profile" || (mode == "credit" && startCredit)) onBack() else mode = "profile"
+    }
+    BackHandler(enabled = mode != "profile") { leave() }
     var amountText by remember { mutableStateOf("") }
     var reference by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
-    var isCredit by remember { mutableStateOf(true) }
+    var draftCurrency by remember(targetUserId) { mutableStateOf<Currency?>(null) }
+    val isCredit = true
     var localErr by remember { mutableStateOf<String?>(null) }
     var requestId by rememberSaveable(targetUserId) { mutableStateOf(java.util.UUID.randomUUID().toString()) }
     var submittedIntentHash by rememberSaveable(targetUserId) { mutableStateOf<String?>(null) }
@@ -169,11 +193,14 @@ fun AdminUserDetailScreen(
             .fillMaxSize()
             .background(ArianaColors.Background)
             .statusBarsPadding()
-            .navigationBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(bottom = 24.dp)
+            .navigationBarsPadding().imePadding()
     ) {
-        AppHeader(title = "جزئیات و شارژ دستی کاربر", showBack = true, onBack = onBack)
+        AdminPanelHeader(when (mode) {
+            "credit" -> "شارژ دستی"
+            "history" -> "سفارش‌های مشتری"
+            "returns" -> "اصلاح یا برگشت اعتبار"
+            else -> "پروفایل مشتری"
+        }, leave)
 
         if (user == null || wallet == null) {
             Box(Modifier.padding(16.dp)) {
@@ -185,11 +212,35 @@ fun AdminUserDetailScreen(
             return
         }
 
+        if(mode=="returns"){
+            var writing by remember { mutableStateOf(false) }
+            key(targetUserId,wallet.currency) {
+                TreasuryBook(wallet.currency,writing,customerId=targetUserId,customerName=user.fullName,changed={detail.refresh()}){writing=it}
+            }
+            return
+        }
+        val scroll = key(mode) { rememberScrollState() }
         Column(
-            modifier = Modifier.padding(horizontal = ArianaSpacing.ScreenHorizontal, vertical = 10.dp),
+            modifier = Modifier.verticalScroll(scroll).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            if (user.role == UserRole.CUSTOMER) LegacyPhoneRecovery(targetUserId)
+        ) content@{
+            if (mode == "history") {
+                CustomerHistory(state, user, onOrder)
+                return@content
+            }
+            val staleDraft = draftCurrency != null && draftCurrency != wallet.currency
+            LaunchedEffect(wallet.currency) {
+                if (staleDraft) {
+                    amountText = ""
+                    reference = ""
+                    notes = ""
+                    localErr = "ارز حساب تغییر کرده است. مبلغ و سند را دوباره بررسی کنید."
+                }
+                draftCurrency = wallet.currency
+            }
+            val available = !staleDraft && state.isOnline && !state.actionInProgress && !detail.loading &&
+                detail.error == null && wallet.currency == user.currency && wallet.userId == targetUserId
+            if (!state.isOnline) OfflineIndicator(lastSyncEpochMs = state.localPrefs.lastSyncEpochMs)
             if (!state.actionMessage.isNullOrBlank()) {
                 Surface(shape = RoundedCornerShape(14.dp), color = ArianaColors.SuccessSoft, modifier = Modifier.fillMaxWidth()) {
                     Text(state.actionMessage, color = ArianaColors.Success, modifier = Modifier.padding(12.dp))
@@ -200,45 +251,62 @@ fun AdminUserDetailScreen(
                 ErrorState(err)
             }
 
-            BalanceCard(
-                balanceMinor = wallet.balanceMinor,
-                currency = wallet.currency,
-                onAddBalanceClick = { amountFocus.requestFocus() }
-            )
-
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = ArianaColors.Surface,
-                border = BorderStroke(1.dp, ArianaColors.Border)
-            ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(user.fullName, style = ArianaTypography.SectionHeading)
-                    Text("شماره موبایل: ${user.phone}", style = ArianaTypography.Secondary)
-                    Text("واحد پولی حساب: ${wallet.currency.persianName} (${wallet.currency.code})", style = ArianaTypography.Secondary)
-                    Text("وضعیت حساب: ${if (user.isActive) "فعال" else "غیرفعال شده"}", style = ArianaTypography.Secondary)
-                    if (user.role != UserRole.ADMIN) {
-                        Spacer(Modifier.height(4.dp))
-                        SecondaryButton(
-                            text = if (user.isActive) "غیرفعال کردن حساب کاربر" else "فعال‌سازی مجدد حساب",
-                            tint = if (user.isActive) ArianaColors.Error else ArianaColors.Success,
-                            enabled = state.isOnline,
-                            onClick = { onToggleActive(!user.isActive) }
-                        )
+            if (mode == "profile") {
+                AdminPanelGroup {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        ProfileAvatar(fullName = user.fullName, size = 56.dp)
+                        Text(user.fullName, style = ArianaTypography.SectionHeading)
+                        if (user.phone.isNotBlank()) Text(user.phone, style = ArianaTypography.Secondary)
+                        if (user.email.isNotBlank()) Text(user.email, style = ArianaTypography.Secondary)
+                        Text(if (user.isActive) "فعال" else "غیرفعال", style = ArianaTypography.BodyMedium,
+                            color = if (user.isActive) ArianaColors.Success else ArianaColors.Error)
+                    }
+                    HorizontalDivider(color = ArianaColors.Divider)
+                    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("موجودی", Modifier.weight(1f), style = ArianaTypography.Secondary)
+                        Text(formatCurrencyAmount(wallet.balanceMinor, wallet.currency), style = ArianaTypography.CardTitle)
                     }
                 }
+                PrimaryButton(text = "شارژ دستی", enabled = available && user.isActive, onClick = { mode = "credit" })
+                AdminPanelGroup {
+                    AdminPanelRow("ویرایش یا برگشت اعتبار", Icons.Outlined.History) { mode = "returns" }
+                    AdminPanelRow("تاریخچه سفارش‌ها", Icons.Outlined.History) { mode = "history" }
+                    if (user.role == UserRole.CUSTOMER && state.isOnline) {
+                        if (available && submittedIntentHash == null) {
+                            AdminCurrencyChange(user, wallet, onChanged = {
+                                amountText = ""
+                                reference = ""
+                                notes = ""
+                                localErr = null
+                                detail.refresh()
+                            })
+                        }
+                        CustomerEvidence(targetUserId)
+                        LegacyPhoneRecovery(targetUserId)
+                    }
+                }
+                if (user.role != UserRole.ADMIN) {
+                    SecondaryButton(text = if (user.isActive) "غیرفعال کردن حساب" else "فعال‌سازی مجدد حساب",
+                        tint = if (user.isActive) ArianaColors.Error else ArianaColors.Success,
+                        enabled = available, onClick = { confirmToggle = true })
+                    if (confirmToggle) ConfirmationDialog(
+                        title = if (user.isActive) "غیرفعال کردن حساب" else "فعال‌سازی مجدد حساب",
+                        message = "تغییر وضعیت حساب «" + user.fullName + "» را تأیید می‌کنید؟",
+                        confirmText = "تأیید", isDestructive = user.isActive,
+                        onDismiss = { confirmToggle = false }, onConfirm = {
+                            confirmToggle = false
+                            if (available) onToggleActive(!user.isActive)
+                        }
+                    )
+                }
+                return@content
             }
-
-            // Manual Balance Charge / Adjustment Form
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = ArianaColors.Surface,
-                border = BorderStroke(1.dp, ArianaColors.Border)
-            ) {
+            AdminPanelGroup {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("ثبت سند مالی و شارژ دستی موجودی", style = ArianaTypography.SectionHeading)
-                    Text("تخصیص از صندوق همین ارز. برای برگشت، سند اصلی را در صندوق انتخاب کنید.")
+                    Text(user.fullName, style = ArianaTypography.CardTitle)
+                    Text("موجودی فعلی  " + formatCurrencyAmount(wallet.balanceMinor, wallet.currency), style = ArianaTypography.Secondary)
                     AmountInput(
-                        modifier = Modifier.focusRequester(amountFocus),
                         value = amountText,
                         onValueChange = { amountText = it; localErr = null },
                         currency = wallet.currency,
@@ -247,21 +315,22 @@ fun AdminUserDetailScreen(
                     AppTextField(
                         value = reference,
                         onValueChange = { reference = it; localErr = null },
-                        label = "مرجع پرداخت (Payment Reference)",
+                        label = "شماره سند",
                         placeholder = "مثال: CASH-KABUL-104", testTag="admin_credit_reference"
                     )
                     AppTextField(
                         value = notes,
                         onValueChange = { notes = it },
-                        label = "توضیحات سند مالی",
+                        label = "دلیل شارژ",
                         placeholder = "دریافت نقدی یا حواله بانکی...", testTag="admin_credit_note"
                     )
-                    var confirming by remember { mutableStateOf(false) }
-                    PrimaryButton(text="بررسی شارژ از صندوق",enabled=state.isOnline && amountText.isNotBlank() && reference.isNotBlank() && notes.isNotBlank(),onClick={confirming=true})
+                    Text("مبلغ از صندوق " + wallet.currency.persianName + " به همین حساب منتقل می‌شود.", style = ArianaTypography.Secondary)
+                    var confirming by remember(wallet.currency) { mutableStateOf(false) }
+                    PrimaryButton(text="بررسی شارژ از صندوق",enabled=available && user.isActive && amountText.isNotBlank() && reference.isNotBlank() && notes.isNotBlank(),onClick={confirming=true})
                     if(confirming) AlertDialog(onDismissRequest={confirming=false},title={Text("تأیید انتقال از صندوق")},text={Text("مشتری: "+user.fullName+"\nمبلغ: "+amountText+" "+wallet.currency.symbolLabel+"\nمرجع: "+reference)},dismissButton={TextButton(onClick={confirming=false}){Text("انصراف")}},confirmButton={
                     PrimaryButton(
                         text = if (isCredit) "وصول پرداخت را تأیید می‌کنم" else "ثبت معامله اصلاحی",
-                        enabled = state.isOnline,
+                        enabled = available && user.isActive,
                         isLoading = state.actionInProgress,
                         onClick = {
                             confirming=false
@@ -283,6 +352,7 @@ fun AdminUserDetailScreen(
                                     localErr = null
                                     submittedIntentHash = intent
                                     onManualAdjustBalance(parsed, isCredit, cleanRef, cleanNotes, expected, requestId) {
+                                        mode = "profile"
                                         amountText = ""
                                         reference = ""
                                         notes = ""
@@ -308,21 +378,35 @@ fun AdminCatalogScreen(
     onSaveProvider: (TelecomProvider) -> Unit,
     onSaveCategory: (ServiceCategory) -> Unit,
     onSaveBanner: (Banner) -> Unit,
-    @Suppress("UNUSED_PARAMETER") onDeleteBanner: (String) -> Unit
+    @Suppress("UNUSED_PARAMETER") onDeleteBanner: (String) -> Unit,
+    initialTab: Int = -1
 ) {
     val tabs = listOf("بسته‌ها و قیمت", "بازی‌ها و خدمات", "اپراتورها", "دسته‌بندی‌ها", "بنرها")
-    var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedTab by rememberSaveable(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 4)) }
+    var query by rememberSaveable(selectedTab) { mutableStateOf("") }
+    val filters = if (query.isBlank()) emptyMap() else mapOf("q" to query.trim())
+    val names = listOf("بسته", "بازی یا خدمت", "اپراتور", "دسته‌بندی", "بنر")
     var editingProduct by remember { mutableStateOf<ProductPackage?>(null) }
     var editingService by remember { mutableStateOf<GameService?>(null) }
     var editingProvider by remember { mutableStateOf<TelecomProvider?>(null) }
     var editingCategory by remember { mutableStateOf<ServiceCategory?>(null) }
     var editingBanner by remember { mutableStateOf<Banner?>(null) }
     var retirement by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
-    val productsWindow=rememberCatalogWindow(state,"catalog_products",enabled=selectedTab==0)
-    val gamesWindow=rememberCatalogWindow(state,"games",enabled=selectedTab==1||editingProduct!=null)
-    val providersWindow=rememberCatalogWindow(state,"telecom_providers",enabled=selectedTab==2||editingProduct!=null)
-    val categoriesWindow=rememberCatalogWindow(state,"categories",enabled=selectedTab==3||editingService!=null)
-    val bannersWindow=rememberCatalogWindow(state,"banners",enabled=selectedTab==4)
+    val productsWindow = rememberCatalogWindow(state, "catalog_products", filters, enabled = selectedTab == 0)
+    val gamesWindow = rememberCatalogWindow(state, "games", if (selectedTab == 1) filters else emptyMap(),
+        enabled = selectedTab == 1 || selectedTab == 0 || editingBanner != null)
+    val providersWindow = rememberCatalogWindow(state, "telecom_providers", if (selectedTab == 2) filters else emptyMap(),
+        enabled = selectedTab == 2 || editingProduct != null)
+    val categoriesWindow = rememberCatalogWindow(state, "categories", if (selectedTab == 3) filters else emptyMap(),
+        enabled = selectedTab == 3 || selectedTab == 1)
+    val bannersWindow = rememberCatalogWindow(state, "banners", filters, enabled = selectedTab == 4)
+    val window = when (selectedTab) {
+        0 -> productsWindow
+        1 -> gamesWindow
+        2 -> providersWindow
+        3 -> categoriesWindow
+        else -> bannersWindow
+    }
     val productContext=state.withCatalogRows(productsWindow.rows)
     val catalogState=state.copy(
         products=productsWindow.rows.mapNotNull{it.product},
@@ -340,214 +424,93 @@ fun AdminCatalogScreen(
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
-        AppHeader(title = "مدیریت محصولات و کاتالوگ", showBack = true, onBack = onBack)
-
-        Column(Modifier.padding(horizontal = ArianaSpacing.ScreenHorizontal)) {
+        AdminPanelHeader(if (initialTab < 0) "مدیریت خدمات" else tabs[selectedTab], onBack)
+        if (initialTab < 0) Box(Modifier.padding(horizontal = 16.dp)) {
             SegmentedControl(options = tabs, selectedIndex = selectedTab, onSelect = { selectedTab = it })
-            Spacer(Modifier.height(10.dp))
-            state.actionError?.let { message ->
-                ErrorState(message = message)
-                Spacer(Modifier.height(8.dp))
-            }
-            if (!state.actionMessage.isNullOrBlank()) {
-                Surface(shape = RoundedCornerShape(12.dp), color = ArianaColors.SuccessSoft, modifier = Modifier.fillMaxWidth()) {
-                    Text(state.actionMessage, color = ArianaColors.Success, modifier = Modifier.padding(10.dp))
-                }
-                Spacer(Modifier.height(8.dp))
-            }
         }
-
-        BusinessPageControls(when(selectedTab){0->productsWindow;1->gamesWindow;2->providersWindow;3->categoriesWindow;else->bannersWindow})
-        LazyColumn(
-            contentPadding = PaddingValues(horizontal = ArianaSpacing.ScreenHorizontal, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            when (selectedTab) {
-                0 -> {
-                    item {
-                        SecondaryButton(
-                            text = "+ افزودن بسته جدید",
-                            enabled = canEdit && catalogState.games.isNotEmpty(),
-                            onClick = {
-                                editingProduct = ProductPackage(
-                                    id = "",
-                                    gameId = "",
-                                    providerId = null,
-                                    title = "",
-                                    subtitle = "",
-                                    tabGroup = "PACKAGES",
-                                    amountLabel = "",
-                                    validityLabel = null,
-                                    description = "",
-                                    priceAfn = 0L,
-                                    priceUsdMinor = 0L,
-                                    priceToman = 0L,
-                                    isActive = false,
-                                    sortOrder = catalogState.products.size + 1
-                                )
-                            }
-                        )
+        val entries = window.rows.filter { entry ->
+            window.active || query.isBlank() || listOfNotNull(entry.product?.title, entry.game?.name, entry.provider?.persianName,
+                entry.category?.title, entry.banner?.title).any { it.contains(query.trim(), true) }
+        }
+        LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
+            item {
+                if (!state.isOnline) OfflineIndicator(lastSyncEpochMs = state.localPrefs.lastSyncEpochMs)
+                state.actionError?.let { ErrorState(it) }
+                state.actionMessage?.let { Text(it, color = ArianaColors.Success, modifier = Modifier.padding(10.dp)) }
+                PrimaryButton(text = "+ افزودن " + names[selectedTab], enabled = canEdit, onClick = {
+                    when (selectedTab) {
+                        0 -> editingProduct = ProductPackage("", "", null, "", "", "PACKAGES", "", null, "", 0L,
+                            0L, 0L, false, catalogState.products.size + 1, catalogVisible = false)
+                        1 -> editingService = GameService("", "", "", "", "", "", "", ServiceType.GAME_TOPUP, true, false, false)
+                        2 -> editingProvider = TelecomProvider("", "", "", "", 0xFF1769CDL, false)
+                        3 -> editingCategory = ServiceCategory("", "", "", CategoryType.OTHER, catalogState.categories.size + 1, false)
+                        4 -> editingBanner = Banner("", "", "", "", "", "", catalogState.banners.size + 1, false)
                     }
-                    items(catalogState.products, key = { it.id }) { product ->
-                        if(canEdit) DocumentedCost(product=product.id)
-                        Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            color = ArianaColors.Surface,
-                            border = BorderStroke(1.dp, ArianaColors.Border)
-                        ) {
-                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                    Text(product.title, style = ArianaTypography.CardTitle, modifier = Modifier.weight(1f))
-                                    TextButton(onClick = { editingProduct = product }, enabled = canEdit, modifier=Modifier.testTag("edit_"+product.id)) {
-                                        Text("ویرایش بسته", color = ArianaColors.PrimaryBlue)
-                                    }
-                                    CatalogArchiveButton(canEdit && (product.isActive || product.catalogVisible)) {
-                                        retirement = product.title to { onSaveProduct(product.copy(isActive = false, catalogVisible = false)) }
-                                    }
-                                }
-                                val operator = catalogState.providers.firstOrNull { it.id == product.providerId }?.persianName
-                                val details = listOfNotNull(operator, product.validityLabel?.takeIf { it.isNotBlank() }).joinToString(" • ")
-                                if (details.isNotBlank()) Text(details, style = ArianaTypography.Caption)
-                                Text(
-                                    text = "AFN: ${formatCurrencyAmount(product.priceAfn, Currency.AFN)} | USD: ${formatCurrencyAmount(product.priceUsdMinor, Currency.USD)} | TOMAN: ${formatCurrencyAmount(product.priceToman, Currency.TOMAN)}",
-                                    style = ArianaTypography.Caption
-                                )
-                                Text(
-                                    text = when {
-                                        product.isActive && product.catalogVisible -> "نمایش به مشتری • فروش فعال"
-                                        product.catalogVisible -> "نمایش به مشتری • فروش غیرفعال"
-                                        else -> "پنهان • فروش غیرفعال"
-                                    },
-                                    style = ArianaTypography.Caption.copy(color = if (product.isActive) ArianaColors.Success else ArianaColors.TextSecondary)
-                                )
-                            }
-                        }
-                    }
+                })
+                Spacer(Modifier.height(12.dp))
+                if (selectedTab == 1) Text("برای افزودن خدمت به صفحه اصلی، در ویرایش خدمت «نمایش در صفحه اصلی مشتری» را روشن کنید.", style = ArianaTypography.Secondary)
+                if (selectedTab == 4) Text("پنج بنر فعال با کمترین شماره بالای کیف پول مشتری نمایش داده می‌شوند.", style = ArianaTypography.Secondary)
+                if (selectedTab == 0) CatalogSaleRate(canEdit) { productsWindow.refresh() }
+                SearchBar(query, { query = it.take(100) }, placeholder = "جستجو در " + tabs[selectedTab])
+                Spacer(Modifier.height(12.dp))
+                if (window.loading || window.error != null) BusinessPageControls(window)
+                else if (entries.isEmpty()) Text("موردی پیدا نشد.", style = ArianaTypography.Secondary, modifier = Modifier.padding(16.dp))
+            }
+            items(entries, key = { e ->
+                selectedTab.toString() + "_" + when (selectedTab) {
+                    0 -> e.product?.id
+                    1 -> e.game?.id
+                    2 -> e.provider?.id
+                    3 -> e.category?.id
+                    else -> e.banner?.id
                 }
-                1 -> {
-                    item { SecondaryButton(text = "+ افزودن بازی یا خدمت", enabled = canEdit && catalogState.categories.any { it.isActive }, onClick = {
-                        editingService = GameService("", "", "", "", "", "", "", ServiceType.GAME_TOPUP, true, false, false)
-                    }) }
-                    items(catalogState.games, key = { it.id }) { game ->
-                        Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            color = ArianaColors.Surface,
-                            border = BorderStroke(1.dp, ArianaColors.Border)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(game.name, style = ArianaTypography.CardTitle)
-                                    Text(game.description, style = ArianaTypography.Secondary)
-                                }
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    TextButton(onClick = { editingService = game }, enabled = canEdit) {
-                                        Text("ویرایش")
-                                    }
-                                    CatalogArchiveButton(canEdit && game.isActive) {
-                                        retirement = game.name to { onSaveGame(game.copy(isActive = false)) }
-                                    }
-                                }
+            }) { entry ->
+                GroupedAdminItem(entry == entries.first(), entry == entries.last()) {
+                    when (selectedTab) {
+                        0 -> entry.product?.let { product ->
+                            val status = when {
+                                !product.catalogVisible -> "پنهان"
+                                !product.isActive -> "فروش بسته"
+                                else -> "فعال"
                             }
+                            val price = Currency.entries.mapNotNull { currency ->
+                                product.priceFor(currency).takeIf { it > 0L }?.let { formatCurrencyAmount(it, currency) }
+                            }.joinToString(" • ")
+                            val detail = listOfNotNull(entry.provider?.persianName, product.validityLabel, price)
+                                .filter { it.isNotBlank() }.joinToString(" • ")
+                            CatalogLine(product.title, detail, Icons.Outlined.Inventory2, status, canEdit,
+                                canArchive = product.isActive || product.catalogVisible, tag = "edit_" + product.id,
+                                onEdit = { editingProduct = product },
+                                onArchive = { retirement = product.title to { onSaveProduct(product.copy(isActive = false, catalogVisible = false)) } })
                         }
-                    }
-                }
-                2 -> {
-                    item { SecondaryButton(text = "+ افزودن اپراتور", enabled = canEdit, onClick = {
-                        editingProvider = TelecomProvider("", "", "", "", 0xFF1769CDL, false)
-                    }) }
-                    items(catalogState.providers, key = { it.id }) { prov ->
-                        Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            color = ArianaColors.Surface,
-                            border = BorderStroke(1.dp, ArianaColors.Border)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(prov.persianName, style = ArianaTypography.CardTitle)
-                                    Text("کد: ${prov.code}", style = ArianaTypography.Caption)
-                                }
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    TextButton(onClick = { editingProvider = prov }, enabled = canEdit) {
-                                        Text("ویرایش")
-                                    }
-                                    CatalogArchiveButton(canEdit && prov.isActive) {
-                                        retirement = prov.persianName to { onSaveProvider(prov.copy(isActive = false)) }
-                                    }
-                                }
-                            }
+                        1 -> entry.game?.let { game ->
+                            CatalogLine(game.name, game.serviceType.persianLabel, Icons.Outlined.SportsEsports,
+                                when { !game.isActive -> "غیرفعال"; game.isPopular -> "صفحه اصلی"; else -> "فقط خدمات" }, canEdit, game.isActive,
+                                onEdit = { editingService = game },
+                                onArchive = { retirement = game.name to { onSaveGame(game.copy(isActive = false)) } })
                         }
-                    }
-                }
-                3 -> {
-                    item { SecondaryButton(text = "+ افزودن دسته‌بندی", enabled = canEdit, onClick = {
-                        editingCategory = ServiceCategory("", "", "", CategoryType.OTHER, catalogState.categories.size + 1, false)
-                    }) }
-                    items(catalogState.categories, key = { it.id }) { cat ->
-                        Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            color = ArianaColors.Surface,
-                            border = BorderStroke(1.dp, ArianaColors.Border)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(cat.title, style = ArianaTypography.CardTitle, modifier = Modifier.weight(1f))
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    TextButton(onClick = { editingCategory = cat }, enabled = canEdit) {
-                                        Text("ویرایش")
-                                    }
-                                    CatalogArchiveButton(canEdit && cat.isActive) {
-                                        retirement = cat.title to { onSaveCategory(cat.copy(isActive = false)) }
-                                    }
-                                }
-                            }
+                        2 -> entry.provider?.let { provider ->
+                            CatalogLine(provider.persianName, provider.code, Icons.Outlined.SignalCellularAlt,
+                                if (provider.isActive) "" else "غیرفعال", canEdit, provider.isActive,
+                                onEdit = { editingProvider = provider },
+                                onArchive = { retirement = provider.persianName to { onSaveProvider(provider.copy(isActive = false)) } })
                         }
-                    }
-                }
-                4 -> {
-                    item {
-                        SecondaryButton(
-                            text = "+ افزودن بنر جدید",
-                            enabled = canEdit,
-                            onClick = { editingBanner = Banner("", "", "", "", "", "", catalogState.banners.size + 1, false) }
-                        )
-                    }
-                    items(catalogState.banners, key = { it.id }) { ban ->
-                        Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            color = ArianaColors.Surface,
-                            border = BorderStroke(1.dp, ArianaColors.Border)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(ban.title.replace("\n", " "), style = ArianaTypography.CardTitle)
-                                    Text(ban.subtitle, style = ArianaTypography.Secondary)
-                                }
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    TextButton(onClick = { editingBanner = ban }, enabled = canEdit) { Text("ویرایش") }
-                                    CatalogArchiveButton(canEdit && ban.isActive) {
-                                        retirement = ban.title to { onSaveBanner(ban.copy(isActive = false)) }
-                                    }
-                                }
-                            }
+                        3 -> entry.category?.let { category ->
+                            CatalogLine(category.title, "", Icons.Outlined.Category, if (category.isActive) "" else "غیرفعال",
+                                canEdit, category.isActive, onEdit = { editingCategory = category },
+                                onArchive = { retirement = category.title to { onSaveCategory(category.copy(isActive = false)) } })
+                        }
+                        4 -> entry.banner?.let { banner ->
+                            CatalogLine(banner.title.replace("\n", " "), banner.subtitle, Icons.Outlined.Photo,
+                                if (banner.isActive) "ترتیب " + banner.sortOrder else "غیرفعال", canEdit, banner.isActive,
+                                onEdit = { editingBanner = banner },
+                                onArchive = { retirement = banner.title to { onSaveBanner(banner.copy(isActive = false)) } })
                         }
                     }
                 }
             }
+            if (!window.loading && window.error == null && (window.page > 0 || window.next != null))
+                item { BusinessPageControls(window) }
         }
     }
 
@@ -555,14 +518,18 @@ fun AdminCatalogScreen(
         CatalogProductEditor(product, catalogState.games, catalogState.providers, canEdit,
             onDismiss = { editingProduct = null },
             onSave = { updated -> editingProduct = null; onSaveProduct(updated) },
-            selectorControls = { Text("خدمات برای انتخاب");BusinessPageControls(gamesWindow);Text("اپراتورها برای انتخاب");BusinessPageControls(providersWindow) }
+            selectorControls = {
+                CatalogPages("خدمات", gamesWindow)
+                CatalogPages("اپراتورها", providersWindow)
+            },
+            guided = true
         )
     }
     editingService?.let { service ->
         CatalogServiceEditor(service, catalogState.categories, canEdit,
             onDismiss = { editingService = null },
             onSave = { updated -> editingService = null; onSaveGame(updated) },
-            selectorControls = { BusinessPageControls(categoriesWindow) }
+            selectorControls = { CatalogPages("دسته‌بندی‌ها", categoriesWindow) }
         )
     }
     editingProvider?.let { provider ->
@@ -580,7 +547,8 @@ fun AdminCatalogScreen(
     editingBanner?.let { banner ->
         CatalogBannerEditor(banner, catalogState.games, canEdit,
             onDismiss = { editingBanner = null },
-            onSave = { updated -> editingBanner = null; onSaveBanner(updated) }
+            onSave = { updated -> editingBanner = null; onSaveBanner(updated) },
+            selectorControls = { CatalogPages("خدمات", gamesWindow) }
         )
     }
     retirement?.let { (name, retire) ->
@@ -596,11 +564,49 @@ fun AdminCatalogScreen(
 }
 
 @Composable
+private fun CatalogPages(label: String, window: BusinessWindow<*>) {
+    if (window.active && (window.page > 0 || window.next != null || window.loading || window.error != null)) {
+        Text(label, style = ArianaTypography.Secondary)
+        BusinessPageControls(window)
+    }
+}
+
+@Composable
+private fun CatalogLine(
+    title: String, detail: String, image: ImageVector, status: String, enabled: Boolean,
+    canArchive: Boolean, tag: String = "", onEdit: () -> Unit, onArchive: () -> Unit
+) {
+    var menu by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().testTag(tag).clickable(enabled = enabled, onClick = onEdit)
+        .padding(start = 12.dp, end = 4.dp, top = 7.dp, bottom = 7.dp),
+        horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
+        AdminGlyph(image)
+        Column(Modifier.weight(1f)) {
+            Text(title, style = ArianaTypography.BodyMedium)
+            if (detail.isNotBlank()) Text(detail, style = ArianaTypography.Caption)
+        }
+        if (status.isNotEmpty()) Text(status, style = ArianaTypography.Caption, color =
+            if (status == "فعال") ArianaColors.Success else ArianaColors.TextSecondary,
+            modifier = Modifier.background(ArianaColors.Background, RoundedCornerShape(8.dp)).padding(5.dp))
+        Box {
+            IconButton(onClick = { menu = true }, enabled = enabled) {
+                Icon(Icons.Outlined.MoreVert, "گزینه‌های " + title, tint = ArianaColors.TextSecondary)
+            }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(text = { Text("ویرایش") }, onClick = { menu = false; onEdit() }, enabled = enabled)
+                DropdownMenuItem(text = { Text("بایگانی") }, onClick = { menu = false; onArchive() }, enabled = enabled && canArchive)
+            }
+        }
+    }
+}
+
+@Composable
 fun AdminBroadcastAndSettingsScreen(
     state: ArianaAppUiState,
     onBack: () -> Unit,
     onSendBroadcast: (title: String, body: String) -> Unit,
-    onSaveSettings: (AppSettings) -> Unit
+    onSaveSettings: (AppSettings) -> Unit,
+    section: String = "all"
 ) {
     var notifTitle by remember { mutableStateOf("") }
     var notifBody by remember { mutableStateOf("") }
@@ -619,41 +625,54 @@ fun AdminBroadcastAndSettingsScreen(
             .verticalScroll(rememberScrollState())
             .padding(bottom = 24.dp)
     ) {
-        AppHeader(title = "اعلان‌ها و تنظیمات سیستم", showBack = true, onBack = onBack)
+        AdminPanelHeader(when (section) {
+            "security" -> "امنیت حساب"
+            "announcements" -> "ارسال اعلان"
+            "settings" -> "تنظیمات عمومی"
+            else -> "اعلان‌ها و تنظیمات سیستم"
+        }, onBack)
 
         Column(
             modifier = Modifier.padding(horizontal = ArianaSpacing.ScreenHorizontal, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            ManagerPasswordSettings()
+        ) settingsBody@{
+            if (section == "security" || section == "all") ManagerPasswordSettings()
+            if (section == "security") return@settingsBody
+            state.actionError?.let { ErrorState(it) }
             if (!state.actionMessage.isNullOrBlank()) {
                 Surface(shape = RoundedCornerShape(12.dp), color = ArianaColors.SuccessSoft, modifier = Modifier.fillMaxWidth()) {
                     Text(state.actionMessage, color = ArianaColors.Success, modifier = Modifier.padding(12.dp))
                 }
             }
 
-            Surface(
+            if (section == "announcements" || section == "all") Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = ArianaColors.Surface,
                 border = BorderStroke(1.dp, ArianaColors.Border)
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("ارسال اعلان همگانی به مشتریان", style = ArianaTypography.SectionHeading)
+                    var review by remember { mutableStateOf(false) }
+                    Text("گیرندگان", style = ArianaTypography.Secondary)
+                    Text("همه مشتریان", style = ArianaTypography.CardTitle)
                     AppTextField(value = notifTitle, onValueChange = { notifTitle = it }, label = "عنوان اعلان")
                     AppTextField(value = notifBody, onValueChange = { notifBody = it }, label = "متن پیام", singleLine = false)
-                    PrimaryButton(
-                        text = "ارسال اعلان",
-                        enabled = state.isOnline,
-                        onClick = {
-                            onSendBroadcast(notifTitle, notifBody)
-                            notifTitle = ""
-                            notifBody = ""
-                        }
-                    )
+                    PrimaryButton(text = "پیش‌نمایش اعلان",
+                        enabled = state.isOnline && !state.actionInProgress && notifTitle.isNotBlank() && notifBody.isNotBlank(),
+                        onClick = { review = true })
+                    if (review) ConfirmationDialog(title = "ارسال به همه مشتریان",
+                        message = notifTitle + "\n" + notifBody, confirmText = "ارسال اعلان", onDismiss = { review = false },
+                        onConfirm = {
+                            review = false
+                            if (state.isOnline && !state.actionInProgress) {
+                                onSendBroadcast(notifTitle, notifBody)
+                                notifTitle = ""
+                                notifBody = ""
+                            }
+                        }, isDestructive = false)
                 }
             }
 
-            Surface(
+            if (section == "settings" || section == "all") Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = ArianaColors.Surface,
                 border = BorderStroke(1.dp, ArianaColors.Border)
@@ -665,12 +684,12 @@ fun AdminBroadcastAndSettingsScreen(
                     AppTextField(value = supportEmail, onValueChange = { supportEmail = it }, label = "ایمیل پشتیبانی")
                     AppTextField(value = paymentInst, onValueChange = { paymentInst = it }, label = "دستورالعمل پرداخت شارژ", singleLine = false)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("فعال بودن آپلود تصویر رسید", style = ArianaTypography.BodyMedium)
+                        Text("پیوست تصویر رسید", Modifier.weight(1f), style = ArianaTypography.BodyMedium)
                         Switch(checked = receiptEnabled, onCheckedChange = { receiptEnabled = it })
                     }
-                    SecondaryButton(
-                        text = "ذخیره تنظیمات سیستم",
-                        enabled = state.isOnline,
+                    PrimaryButton(
+                        text = "ذخیره تنظیمات",
+                        enabled = state.isOnline && !state.actionInProgress,
                         onClick = {
                             onSaveSettings(
                                 state.settings.copy(

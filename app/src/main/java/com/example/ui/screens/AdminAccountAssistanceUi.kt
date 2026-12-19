@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.JahanStyle
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -106,17 +108,16 @@ internal fun AdminAccountAssistanceDialog(
         )
     ) {
         Surface(
-            modifier = Modifier.fillMaxWidth().padding(20.dp).heightIn(max = 660.dp),
-            shape = RoundedCornerShape(18.dp),
-            color = ArianaColors.Surface
+            modifier = Modifier.fillMaxSize(),
+            color = ArianaColors.Background
         ) {
             Column(
-                modifier = Modifier.padding(18.dp),
+                modifier = Modifier.systemBarsPadding().imePadding().padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(if (unlockOnly) "ورود امن مدیر" else "درخواست‌های حساب",
-                        style = ArianaTypography.CardTitle, modifier = Modifier.weight(1f))
+                        style = ArianaTypography.ScreenTitle, modifier = Modifier.weight(1f))
                     TextButton(onClick = onClose, enabled = !busy) { Text(if (unlockOnly) "خروج از حساب" else "بستن") }
                 }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -300,7 +301,7 @@ internal fun AdminAccountAssistanceDialog(
                                     onValueChange = { value -> otp = value.mapNotNull { it.digitToIntOrNull()?.digitToChar() }.take(6).joinToString("") },
                                     singleLine = true,
                                     enabled = !busy,
-                                    label = { Text("کد شش‌رقمی رمزساز") },
+                                    shape = JahanStyle.ControlShape, colors = JahanStyle.fieldColors(), label = { Text("کد شش‌رقمی رمزساز") },
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                                     visualTransformation = PasswordVisualTransformation(),
                                     modifier = Modifier.fillMaxWidth().testTag("assistance_totp")
@@ -342,7 +343,7 @@ private fun VerifiedManagerIssuanceForm(
     var name by remember { mutableStateOf("") }
     var currency by remember { mutableStateOf<Currency?>(null) }
     var identityVerified by remember { mutableStateOf(false) }
-    val e164 = AfghanPhoneUtils.tryNormalizeToE164(phone)
+    val e164 = com.example.domain.model.accountMobile(phone)
     val cleanName = name.trim().takeIf { value ->
         value.length in 2..100 && value.none { Character.isISOControl(it) }
     }
@@ -366,7 +367,7 @@ private fun VerifiedManagerIssuanceForm(
                 onValueChange = { if (it.length <= 100) { name = it; identityVerified = false } },
                 enabled = !busy,
                 singleLine = true,
-                label = { Text("نام کامل مشتری") },
+                shape = JahanStyle.ControlShape, colors = JahanStyle.fieldColors(), label = { Text("نام کامل مشتری") },
                 modifier = Modifier.fillMaxWidth().testTag("assistance_invite_name")
             )
         }
@@ -375,7 +376,7 @@ private fun VerifiedManagerIssuanceForm(
             onValueChange = { if (it.length <= 32) { phone = it; identityVerified = false } },
             enabled = !busy,
             singleLine = true,
-            label = { Text("شماره موبایل مشتری") },
+            shape = JahanStyle.ControlShape, colors = JahanStyle.fieldColors(), label = { Text("شماره موبایل مشتری") },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
             modifier = Modifier.fillMaxWidth().testTag("assistance_invite_phone")
         )

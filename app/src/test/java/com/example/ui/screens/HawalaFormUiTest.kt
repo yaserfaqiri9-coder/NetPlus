@@ -45,7 +45,7 @@ class HawalaFormUiTest {
   compose.setContent{ArianaTheme{Column(Modifier.verticalScroll(rememberScrollState())){
    HawalaForm(user,null,null,null,false,{chosen=true},{},{sent=true})
   }}}
-  compose.onNodeWithText("انتخاب تصویر یا PDF رسید").performScrollTo().assertIsNotEnabled()
+  compose.onNodeWithText("افزودن رسید").performScrollTo().assertIsNotEnabled()
   compose.onNodeWithText("ارسال درخواست حواله").performScrollTo().assertIsNotEnabled()
   assertFalse(chosen);assertFalse(sent)
  }

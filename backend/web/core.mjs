@@ -36,7 +36,7 @@ export function hawalaPayload(data,receiptId) {
 }
 export function safeArtwork(row) {
  const key=String(row.image_key||'');
- if(/^np_media_[a-f0-9]{32}\.jpg$/.test(key))return '/storage/v1/object/public/catalog-media/'+key;
+ if(/^np_media_[a-f0-9]{32}(?:\.jpg)?$/.test(key))return '/storage/v1/object/public/catalog-media/'+key.replace(/\.jpg$/,'')+'.jpg';
  const text=(key+' '+(row.service_id||row.game_id||row.id||'')).toLowerCase();
  const art=text.includes('pubg')?'ref_gamepubg.webp':text.includes('free')?'ref_gamefree.webp':/cod|duty/.test(text)?'ref_gamecod.webp':text.includes('internet')?'ref_wifi.png':text.includes('recharge')?'ref_charge.png':text.includes('social')?'ref_social.png':'ref_tools.png';
  return '/assets/'+art;
@@ -49,7 +49,10 @@ export function afghanPhone(value){
  return '+93'+national;
 }
 export function operatorCode(value){
- let local;try{local='0'+afghanPhone(value).slice(3);}catch{return null;}
+ // Keep partial allocation detection separate from the full E.164 check used at submission.
+ const digits=ascii(value).replace(/[\s\-().]/g,'');
+ const local=/^(?:\+93|0093|93)/.test(digits)?'0'+digits.replace(/^(?:\+93|0093|93)0?/,''):digits.startsWith('7')?'0'+digits:digits;
+ if(!/^07\d{1,8}$/.test(local))return null;
  const four={'0711':'AWCC','0728':'ROSHAN','0729':'ROSHAN','0730':'ETISALAT','0744':'SALAAM','0747':'SALAAM','0748':'SALAAM','0749':'SALAAM','0764':'ATOMA','0765':'ATOMA','0766':'ATOMA','0767':'ATOMA'};
  return four[local.slice(0,4)]||({'070':'AWCC','075':'AFGHAN_TELECOM','077':'ATOMA','078':'ETISALAT','079':'ROSHAN'}[local.slice(0,3)])||null;
 }

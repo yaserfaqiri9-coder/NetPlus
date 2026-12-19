@@ -5,6 +5,5 @@ plugins {
   alias(libs.plugins.kotlin.serialization) apply false
   alias(libs.plugins.google.devtools.ksp) apply false
   alias(libs.plugins.secrets) apply false
-  // Firebase replaced with Supabase per architecture update
-  // alias(libs.plugins.google.services) apply false
+  alias(libs.plugins.google.services) apply false
 }

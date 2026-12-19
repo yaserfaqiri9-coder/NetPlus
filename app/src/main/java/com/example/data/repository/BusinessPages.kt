@@ -72,7 +72,7 @@ class BusinessPages(private val dao: ArianaDao, private val online: suspend () -
         if(online()) {
             val page=remote("orders",params,cursor)
             val rows=page.rows.map { JahanApi.json.decodeFromJsonElement<SupabaseOrderDto>(it).pageEntity() }
-            dao.upsertOrders(rows);BusinessPage(rows.map { it.toDomain() },page.next)
+            dao.upsertOrders(rows);BusinessPage(rows.mapIndexed { i,row -> row.toDomain().copy(receiptInfo=page.rows[i]["receipt"]?.toString()) },page.next)
         } else cachedPage(dao.orderPage(cachedQuery("orders",params,cursor)),{it.id},{it.createdAtEpochMs}) { it.toDomain() }
     }
     suspend fun ledger(params: Map<String,String>, cursor: BusinessCursor?): BusinessPage<LedgerTransaction> = withContext(Dispatchers.IO) {
@@ -112,7 +112,7 @@ private fun <E,T> cachedPage(rows: List<E>,id:(E)->String,at:(E)->Long,convert:(
 internal fun cachedQuery(resource: String, params: Map<String,String>, cursor: BusinessCursor?): SimpleSQLiteQuery {
     val table=if(resource=="profiles")"users" else resource
     require(table in setOf("users","orders","ledger_transactions","deposit_requests","notifications","order_status_history"))
-    val columns=mapOf("id" to "id","user_id" to "userId","order_id" to "orderId","status" to "status","type" to "type","is_read" to "isRead")
+    val columns=mapOf("id" to "id","user_id" to "userId","order_id" to "orderId","status" to "status","service_type" to "serviceType","type" to "type","is_read" to "isRead")
     val where=mutableListOf<String>();val args=mutableListOf<Any>()
     for((key,value) in params.filterValues { it.isNotBlank() })when(key) {
         "q" -> {
@@ -150,7 +150,7 @@ internal fun cachedQuery(resource: String, params: Map<String,String>, cursor: B
 
 internal fun SupabaseProfileDto.pageEntity()=UserEntity(id,fullName,phone,email,"",role,currency,isActive,avatarUrl,createdAt?.serverEpochMs()?:System.currentTimeMillis())
 internal fun SupabaseWalletDto.pageEntity()=WalletEntity(id,userId,currency,balanceMinor,System.currentTimeMillis())
-internal fun SupabaseOrderDto.pageEntity()=OrderEntity(id,orderNumber,userId,productId,productTitle,packageLabel,serviceType,recipientId,notes,currency,priceMinor,status,rejectionReason,idempotencyKey,imageKey,createdAt.serverEpochMs(),updatedAt.serverEpochMs())
+internal fun SupabaseOrderDto.pageEntity()=OrderEntity(id,orderNumber,userId,productId,productTitle,packageLabel,serviceType,recipientId,notes,currency,priceMinor,status,rejectionReason,idempotencyKey,imageKey,createdAt.serverEpochMs(),updatedAt.serverEpochMs(),receipt?.toString())
 internal fun SupabaseLedgerDto.pageEntity()=LedgerTransactionEntity(id,userId,walletId,type,amountMinor,direction=="credit",currency,balanceBeforeMinor,balanceAfterMinor,referenceId,description,createdBy.takeIf { it.isNotBlank() },idempotencyKey,createdAt.serverEpochMs())
 internal fun SupabaseDepositDto.pageEntity()=DepositRequestEntity(id,userId,userName,currency,amountMinor,paymentReference,notes,receiptUrl,status,adminNote,createdAt.serverEpochMs(),reviewedAt?.serverEpochMs())
 internal fun SupabaseNotificationDto.pageEntity()=NotificationEntity(id,userId,title,body,type,isRead,createdAt.serverEpochMs())

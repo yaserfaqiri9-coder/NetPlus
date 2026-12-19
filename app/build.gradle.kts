@@ -14,6 +14,7 @@ plugins {
   alias(libs.plugins.kotlin.serialization)
   alias(libs.plugins.google.devtools.ksp)
   alias(libs.plugins.secrets)
+  alias(libs.plugins.google.services)
 }
 
 // Select a separate public client configuration for local/staging builds without modifying .env.
@@ -258,8 +259,8 @@ android {
     manifestPlaceholders["googleAuthScheme"] = if (isolatedStagingApp.get()) "com.aistudio.arianagame.k7m2px.staging.auth" else "com.aistudio.arianagame.k7m2px.auth"
     minSdk = 24
     targetSdk = 36
-    versionCode = providers.environmentVariable("ARIANAGAME_VERSION_CODE").map(String::toInt).orElse(23).get()
-    versionName = providers.environmentVariable("ARIANAGAME_VERSION_NAME").orElse("2.4.1").get()
+    versionCode = providers.environmentVariable("ARIANAGAME_VERSION_CODE").map(String::toInt).orElse(33).get()
+    versionName = providers.environmentVariable("ARIANAGAME_VERSION_NAME").orElse("2.5.8").get()
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -341,6 +342,11 @@ secrets {
 
 // Dependencies configured for Supabase + Room + DataStore + Coil + Navigation Compose
 dependencies {
+  implementation("com.google.zxing:core:3.5.3")
+  implementation("com.google.firebase:firebase-messaging:26.0.1")
+  constraints { implementation("com.google.errorprone:error_prone_annotations:2.26.1") }
+  implementation("com.google.android.gms:play-services-basement:18.9.0")
+  implementation("com.google.firebase:firebase-measurement-connector:20.0.1")
   implementation("androidx.exifinterface:exifinterface:1.3.7")
   implementation("androidx.credentials:credentials:1.5.0")
   implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
@@ -395,4 +401,38 @@ tasks.register<Copy>("prepareNetPlusReleaseApk") {
       "NetPlus release APK was not packaged."
     }
   }
+}
+
+
+// Never reuse packaged release resources in ordinary debug or private prelaunch builds.
+val useIsolatedFirebase = isolatedStagingApp.get()
+val firebaseBuildDir = layout.buildDirectory
+val firebaseConfigRoot = layout.projectDirectory.dir("src")
+androidComponents.onVariants { variant ->
+  val taskName = "process" + variant.name.replaceFirstChar { it.uppercase() } + "GoogleServices"
+  tasks.named<com.google.gms.googleservices.GoogleServicesTask>(taskName).configure {
+  val target = when {
+    name == "processReleaseGoogleServices" -> "release"
+    name == "processDebugGoogleServices" && useIsolatedFirebase -> "debug"
+    else -> null
+  }
+  if (target == null) {
+    googleServicesJsonFiles.set(emptyList<File>())
+    missingGoogleServicesStrategy.set(com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy.IGNORE)
+    outputDirectory.set(firebaseBuildDir.dir("generated/noFirebase/$name"))
+    gmpAppId.set(firebaseBuildDir.file("noFirebase/$name.txt"))
+  } else {
+    googleServicesJsonFiles.set(listOf(firebaseConfigRoot.file("$target/google-services.json").asFile))
+    val appIdFile = gmpAppId
+    val resourcesDir = outputDirectory
+    val wantedId = if (target == "release") "1:696740191280:android:a283f483e936ac8ef821f5"
+      else "1:696740191280:android:15a40a7dbb9c62e5f821f5"
+    doLast {
+      val values = resourcesDir.get().file("values/values.xml").asFile.readText()
+      check(appIdFile.get().asFile.readText().trim() == wantedId &&
+        values.contains(">$wantedId</string>") && values.contains(">jahan-net-865a1</string>") &&
+        values.contains(">696740191280</string>")) { "Jahan Net Firebase variant mismatch" }
+    }
+  }
+}
 }

@@ -1,5 +1,8 @@
 package com.example.ui.components
 
+import com.example.ui.theme.JahanStyle
+
+import com.example.ui.screens.receipt
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -56,18 +59,17 @@ fun SearchBar(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .height(52.dp)
-            .shadow(4.dp, RoundedCornerShape(26.dp), ambientColor = ArianaColors.ShadowColor.copy(alpha = 0.05f))
-            .clip(RoundedCornerShape(26.dp))
+            .heightIn(min = 48.dp)
+            .clip(JahanStyle.ControlShape)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .testTag("search_bar"),
-        shape = RoundedCornerShape(26.dp),
-        color = ArianaColors.Surface,
+        shape = JahanStyle.ControlShape,
+        color = ArianaColors.SurfaceSubtle,
         border = BorderStroke(1.dp, ArianaColors.Border)
     ) {
         Row(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxWidth().heightIn(min = 48.dp)
                 .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -232,7 +234,7 @@ fun GameHeroImage(game: GameService, isFavorite: Boolean, onBack: () -> Unit, on
                 }
             }
             Spacer(Modifier.height(8.dp))
-            Surface(shape = RoundedCornerShape(15.dp), border = BorderStroke(1.dp, ArianaColors.Border), color = Color.White) {
+            Surface(shape = JahanStyle.CardShape, border = BorderStroke(1.dp, ArianaColors.Border), color = Color.White) {
                 Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     GameThumbnail(game.imageKey, game.name, Modifier.size(47.dp).clip(RoundedCornerShape(10.dp)))
                     Spacer(Modifier.width(12.dp))
@@ -256,7 +258,8 @@ internal fun ProductPackage.isAvailableForPurchase(
 
 @Composable
 fun ProductPackageCard(product: ProductPackage, currency: Currency, onBuyClick: () -> Unit, modifier: Modifier = Modifier,
-    buyEnabled: Boolean = true, saleAvailable: Boolean = product.isActive && product.priceFor(currency) > 0) {
+    buyEnabled: Boolean = true, saleAvailable: Boolean = product.isActive && product.priceFor(currency) > 0,
+    network: com.example.domain.model.TelecomProvider? = null) {
     val price = product.priceFor(currency)
     val saleEnabled = product.isActive && price > 0 && saleAvailable
     val priceText = if(!product.isActive && product.catalogVisible) "قیمت پیشنهادی: " + (if(price > 0) formatCurrencyAmount(price,currency) else "تعیین نشده")
@@ -265,16 +268,16 @@ fun ProductPackageCard(product: ProductPackage, currency: Currency, onBuyClick: 
     if(specs) ReferenceDialog(product.title, { specs = false }, Modifier.testTag("catalog_package_dialog_${product.id}"), actions = {
         TextButton(onClick = { specs = false }, modifier = Modifier.fillMaxWidth()) { Text("بستن") }
     }) {
-        CatalogPackageArtwork(product, Modifier.size(70.dp))
+        CatalogPackageArtwork(product, Modifier.size(70.dp),network)
         if(product.amountLabel.isNotBlank()) Text("مقدار بسته: ${product.amountLabel}")
         product.validityLabel?.takeIf { it.isNotBlank() }?.let { Text("اعتبار: $it") }
         if(product.description.isNotBlank()) Text(product.description)
         Text(priceText, fontWeight = FontWeight.Medium)
         if(!saleEnabled) Text("فروش غیرفعال", color = ArianaColors.TextSecondary)
     }
-    Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp), color = Color.White, border = BorderStroke(1.dp, ArianaColors.Border)) {
+    Surface(modifier.fillMaxWidth(), shape = JahanStyle.CardShape, color = Color.White, border = BorderStroke(1.dp, ArianaColors.Border)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-            CatalogPackageArtwork(product, Modifier.size(62.dp,60.dp))
+            CatalogPackageArtwork(product, Modifier.size(62.dp,60.dp),network)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f).clickable { specs = true }.testTag("catalog_package_details_${product.id}"), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(formatLatinCatalogLabel(product.title), style = ArianaTypography.CardTitle.copy(fontSize = 17.sp, lineHeight = 23.sp,
@@ -284,7 +287,7 @@ fun ProductPackageCard(product: ProductPackage, currency: Currency, onBuyClick: 
             }
             Spacer(Modifier.width(5.dp))
             Button(onClick = { if(saleEnabled && buyEnabled) onBuyClick() }, enabled = saleEnabled && buyEnabled,
-                shape = RoundedCornerShape(22.dp), contentPadding = PaddingValues(horizontal = if(saleEnabled) 14.dp else 8.dp, vertical = 0.dp),
+                shape = JahanStyle.ControlShape, contentPadding = PaddingValues(horizontal = if(saleEnabled) 14.dp else 8.dp, vertical = 0.dp),
                 modifier = Modifier.heightIn(min=44.dp).testTag("buy_package_${product.id}")) {
                 Text(if(saleEnabled) "خرید" else "فروش غیرفعال", style = ArianaTypography.BodyMedium.copy(color = if(saleEnabled && buyEnabled) Color.White else ArianaColors.TextSecondary, fontSize = if(saleEnabled) 13.sp else 10.sp))
             }
@@ -327,7 +330,7 @@ fun StatusIndicator(
 @Composable
 fun OrderCard(order: Order, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Surface(modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).clickable(onClick = onClick).testTag("order_card_${order.id}"),
-        shape = RoundedCornerShape(15.dp), color = Color.White, border = BorderStroke(1.dp, ArianaColors.Border)) {
+        shape = JahanStyle.CardShape, color = Color.White, border = BorderStroke(1.dp, ArianaColors.Border)) {
         Row(Modifier.padding(11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             GameThumbnail(order.imageKey, order.productTitle, Modifier.size(53.dp).clip(RoundedCornerShape(12.dp)))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -346,6 +349,7 @@ fun OrderCard(order: Order, onClick: () -> Unit, modifier: Modifier = Modifier) 
 fun TransactionRow(tx: LedgerTransaction, modifier: Modifier = Modifier) {
     var details by remember { mutableStateOf(false) }
     if(details) ReferenceDialog(tx.type.persianLabel, { details = false }) {
+        com.example.ui.screens.JahanReceipt(tx.receipt())
         Text(tx.notes)
         Text(formatPersianDateTime(tx.createdAtEpochMs))
         Text("پس از تراکنش: ${formatCurrencyAmount(tx.balanceAfterMinor, tx.currency)}")
@@ -353,7 +357,7 @@ fun TransactionRow(tx: LedgerTransaction, modifier: Modifier = Modifier) {
     }
     Row(modifier.fillMaxWidth().background(Color.White).clickable { details = true }.padding(12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Image(painterResource(if(tx.isCredit) com.example.R.drawable.ref_wallet else com.example.R.drawable.ref_coin), null,
+        Image(painterResource(if(tx.isCredit) com.example.R.drawable.jn_wallet else com.example.R.drawable.jn_games), null,
             Modifier.size(42.dp).clip(RoundedCornerShape(11.dp)).background(Color(0xFFEEF5FD)).padding(2.dp))
         Column(Modifier.weight(1f)) {
             Text(tx.type.persianLabel, style = ArianaTypography.BodyMedium.copy(fontSize = 13.sp))

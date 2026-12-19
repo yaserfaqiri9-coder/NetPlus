@@ -59,6 +59,11 @@ function digits(text) {
 }
 function phone(text) { return digits(text.trim()).replace(/^07/,'+937').replace(/^937/,'+937'); }
 const descriptions = {
+  DEPOSIT_DUPLICATE_CREDIT:'این مرجع برای همین مقصد قبلاً به حساب منظور شده است. سند بانکی را تطبیق دهید. برای پرداخت جداگانه، درخواست با مرجع واقعی و یکتای همان پرداخت لازم است.',
+  'insufficient treasury balance':'موجودی خزانه برای این شارژ کافی نیست.',
+  'documented opening required':'ماندهٔ افتتاحیهٔ مستند خزانه برای این ارز ثبت نشده است.',
+  DEPOSIT_ALREADY_REVIEWED:'این درخواست قبلاً بررسی شده است. فهرست را تازه کنید.',
+  DEPOSIT_CURRENCY_CHANGED:'ارز درخواست با ارز فعلی کیف پول یکسان نیست.',
   secondary_password_format:'رمز امنیتی دوم باید حداقل 12 نویسه و حداکثر 72 بایت باشد.',
   secondary_password_rejected:'رمز امنیتی دوم یا مشخصات فعلی پذیرفته نشد.',
   independent_password_required:'رمز اصلی و رمز امنیتی دوم باید متفاوت و مستقل باشند.',
@@ -77,6 +82,8 @@ const descriptions = {
   passkey_verification_failed:'کلید دستگاه تأیید نشد.', passkey_mismatch:'کلید انتخاب‌شده برای این حساب نیست.',
   passkey_enrollment_unavailable:'ثبت کلید برای این حساب در دسترس نیست.', session_expired:'نشست پایان یافته است. دوباره وارد شوید.',
   identity_photos_required:'تصویر تذکره و سلفی برای ثبت‌نام لازم است.', update_required:'برای ثبت‌نام، نسخه تازه اپلیکیشن را دریافت کنید.',
+  ORDER_PRICE_CHANGED:'قیمت تغییر کرد. مبلغ تازه را بررسی و دوباره تأیید کنید.',recovery_unavailable:'تکمیل امن حساب در سرور فعال نیست. حساب ساخته نشد.',pin_setup_required:'پیش از خرید پین خود را تعیین کنید.',pin_invalid:'پین و تکرار آن را بررسی کنید.',
+  pin_incorrect:'پین خرید نادرست است.',pin_blocked:'پس از 15 دقیقه دوباره تلاش کنید.',pin_required:'پین چهاررقمی را وارد کنید.',purchase_upgrade_required:'برای خرید نسخه جدید را نصب کنید.',registration_pending:'درخواست این شماره در انتظار بررسی است.',
   intake_expired:'مهلت ارسال تصاویر پایان یافته است. تصاویر را دوباره انتخاب و درخواست تازه بسازید.',
   registration_already_exists:'برای این شماره قبلاً حساب یا درخواست ثبت شده است. وضعیت ورود را بررسی کنید.',
   evidence_review_required:'پیش از تأیید، هر دو تصویر را باز و بررسی کنید.',
@@ -92,7 +99,10 @@ async function request(path, data, bearer, options = {}) {
       headers, body:data === undefined ? undefined : JSON.stringify(data), credentials:'omit', cache:'no-store', redirect:'error', signal:abort.signal });
     const text = await response.text();
     if (!response.ok) {
-      let code; try { code = JSON.parse(text).code; } catch {}
+      let code; try {
+        const fault=JSON.parse(text);code=fault.code;
+        if(code==='PT409'&&['documented opening required','insufficient treasury balance','ORDER_PRICE_CHANGED','DEPOSIT_DUPLICATE_CREDIT','DEPOSIT_ALREADY_REVIEWED','DEPOSIT_CURRENCY_CHANGED'].includes(fault.message))code=fault.message;
+      } catch {}
       const error = new Error(descriptions[code] || (response.status === 429 ? descriptions.rate_limit : 'درخواست انجام نشد. اتصال و مشخصات واردشده را بررسی کنید.'));
       error.status = response.status; error.code = code;
       if (code === 'passkey_challenge_expired') nextAssertion = null;
@@ -112,18 +122,36 @@ function remember(result) {
   session = { ...result, until:Date.now() + Number(result.expires_in) * 1000 };
   byId('logout').hidden = false;
 }
-async function accessToken() {
-  if (!session) throw new Error(descriptions.session_expired);
-  if (Date.now() > session.until - 30000) {
-    if (!refreshPromise) refreshPromise = request('auth/refresh',{refresh_token:session.refresh_token}).then(remember).catch(e=>{if([401,403].includes(e.status))reset();throw e;}).finally(()=>{refreshPromise=null;});
+async function accessToken(expiredToken) {
+  const prior=session;
+  if (!prior) throw new Error(descriptions.session_expired);
+  if (Date.now() > prior.until - 60000 || expiredToken===prior.access_token) {
+    if (!refreshPromise) {
+      const current=request('auth/refresh',{refresh_token:prior.refresh_token}).then(result=>{
+        if(session!==prior || result.session_id!==prior.session_id || result.user?.id!==prior.user.id)
+          throw new DOMException('Session changed','AbortError');
+        remember(result);
+      }).catch(e=>{if(session===prior&&[401,403].includes(e.status))reset();throw e;})
+        .finally(()=>{if(refreshPromise===current)refreshPromise=null;});
+      refreshPromise=current;
+    }
     await refreshPromise;
   }
-  if (!session) throw new Error(descriptions.session_expired);
+  if (!session || session.session_id!==prior.session_id) throw new Error(descriptions.session_expired);
   return session.access_token;
 }
 async function auth(path, data, options = {}) {
-  try { return await request(path, data, await accessToken(), options); }
-  catch (e) { if (e.status === 401) reset(); throw e; }
+  const id=session?.session_id, token=await accessToken();
+  try { return await request(path, data, token, options); }
+  catch (e) {
+    if (session?.session_id!==id || e.status!==401) throw e;
+    if(e.code==='session_revoked'){reset();throw e;}
+    if(e.code!=='session_expired')throw e;
+    const renewed=await accessToken(token);
+    // Only the authentication middleware can return session_expired before dispatch.
+    if(session?.session_id!==id)throw e;
+    return request(path,data,renewed,options);
+  }
 }
 async function action(work) {
   if (busy) return;
@@ -156,7 +184,13 @@ async function signedOut() {
   try { if (session) await auth('auth/logout',{}); } finally { reset(); }
 }
 byId('logout').onclick = () => action(signedOut);
-window.addEventListener('pageshow', event => { if (event.persisted) reset(); });
+window.addEventListener('pageshow', event => {
+  if (event.persisted && session) action(async()=>{
+    const owner=session.user.id;
+    const rows=await auth('data/profiles?id=eq.'+encodeURIComponent(owner));
+    if(session?.user.id===owner&&!rows.some(x=>x.id===owner&&x.is_active&&x.role===profile?.role))reset();
+  });
+});
 
 submit('register-form', async (form, data) => {
   await ensureIdentity();
@@ -165,7 +199,7 @@ submit('register-form', async (form, data) => {
 });
 submit('login-form', async (form, data) => {
   operationStage='password';
-  data.login = phone(data.login);
+  data.login = phone(data.login).replace(/^00(?=[0-9]+$)/,'+');
   const result = await request('auth/password',data); form.reset();
   if(privateOwnerAcceptance&&result.user?.id!=='df3f392f-36e7-4fe7-bd4b-a92eb399e035'){
     if(result.access_token)await request('auth/logout',{},result.access_token).catch(()=>{});
@@ -271,7 +305,7 @@ async function list() {
   if(!rows.length){const p=document.createElement('p');p.className='empty';p.textContent='درخواستی در انتظار بررسی نیست.';queue.append(p);return;}
   for(const row of rows){
     const line=document.createElement('div'), label=document.createElement('div'), name=document.createElement('bdi'), phoneLabel=document.createElement('small'), button=document.createElement('button');
-    line.className='row';name.textContent=row.name;phoneLabel.textContent=[row.phone,row.province].filter(Boolean).join(' · ');
+    line.className='row';name.textContent=row.name;phoneLabel.textContent=[row.phone,row.country,row.province].filter(Boolean).join(' · ');
     label.append(name,phoneLabel);button.className='quiet';button.textContent='بررسی';button.type='button';button.onclick=()=>action(()=>inspect(row));line.append(label,button);queue.append(line);
   }
 }
@@ -282,7 +316,7 @@ async function inspect(row){
   if(!window.registrationEvidence)throw new Error('آماده‌سازی بررسی تصاویر کامل نشده است. دوباره تلاش کنید.');
   const evidence=await window.registrationEvidence(row.id,data);
   selected={...row,identityMethod:data.identityMethod,evidence};byId('detail-name').textContent=row.name;byId('detail-phone').textContent=row.phone;
-  byId('detail-id').textContent=data.identityMethod==='photos'?'تصویر تذکره و سلفی خصوصی':String(data.nationalId||'—');
+  byId('detail-id').textContent=[data.nationalId||'—',row.country||'',row.requested_currency||'',row.province||''].filter(Boolean).join(' · ');
   byId('detail-evidence').append(evidence.element);
   byId('detail').hidden=false;byId('detail').scrollIntoView({block:'start'});
 }

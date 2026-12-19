@@ -66,7 +66,7 @@ class CatalogPages(private val dao:ArianaDao,private val online:suspend()->Boole
             }
             val visible=rows.take(50);val last=visible.lastOrNull()
             val next=if(rows.size>50&&last!=null)BusinessCursor(
-                (last.product?.sortOrder?:last.category?.sortOrder?:last.banner?.sortOrder?:0).toString(),
+                (last.product?.sortOrder?:last.category?.sortOrder?:last.banner?.sortOrder?:last.game?.homeOrder?:0).toString(),
                 checkNotNull(last.product?.id?:last.game?.id?:last.category?.id?:last.banner?.id?:last.provider?.id)) else null
             BusinessPage(visible,next)
         }
@@ -75,20 +75,28 @@ class CatalogPages(private val dao:ArianaDao,private val online:suspend()->Boole
 internal fun cachedCatalogQuery(resource:String,params:Map<String,String>,cursor:BusinessCursor?):SimpleSQLiteQuery {
     val table=when(resource){"catalog_products"->"products";"telecom_providers"->"providers";else->resource}
     require(table in setOf("products","games","providers","categories","banners"))
-    val sorted=table in setOf("products","categories","banners")
+    val home=params["home"]=="true"||params.containsKey("market")
+    val rank=if(home)"homeOrder" else "sortOrder"
+    val sorted=home||table in setOf("products","categories","banners")
     val where=mutableListOf<String>();val args=mutableListOf<Any>()
     val columns=mapOf("id" to "id","game_id" to "gameId","provider_id" to "providerId","tab_group" to "tabGroup","is_active" to "isActive","category_id" to "categoryId")
     fun match(fields:List<String>,terms:List<String>) {
         where+=terms.flatMap{term->fields.map{field->args+="%"+term.replace("\\","\\\\").replace("%","\\%").replace("_","\\_")+"%";"coalesce($field,'') LIKE ? ESCAPE '\\'"} }.joinToString(" OR ","(",")")
     }
     for((key,value) in params.filterValues{it.isNotBlank()})when(key) {
+        "for_game" -> {require(table=="providers");where+="t.isActive=1 AND EXISTS(SELECT 1 FROM products x WHERE x.providerId=t.id AND x.catalogVisible=1 AND x.gameId=?)";args+=value}
+        "market" -> {require(table=="games");where+="t.isActive=1 AND t.marketKind=?";args+=value}
+        "home" -> {
+            require(table=="games" && value=="true")
+            where+="t.isPopular=1 AND t.isActive=1 AND EXISTS(SELECT 1 FROM categories c WHERE c.id=t.categoryId AND c.isActive=1)"
+        }
         "visible" -> {require(table=="products"&&value=="true");where+="t.catalogVisible=1 AND g.isActive=1"}
         "provider_or_generic" -> {require(table=="products");where+="(t.providerId=? OR t.providerId IS NULL)";args+=value}
-        "service_type" -> {where+=(if(table=="products")"g." else "t.")+"serviceType=?";args+=value}
+        "service_type" -> {where+=(if(table=="products")"g.marketKind='' AND g." else "t.")+"serviceType=?";args+=value}
         "category_slug" -> {where+="EXISTS(SELECT 1 FROM categories c WHERE c.id=t.categoryId AND c.slug=?)";args+=value}
         "ids" -> {val ids=value.split(',');require(ids.size<=100);where+="t.id IN ("+ids.joinToString(","){"?"}+")";args.addAll(ids)}
         "q" -> match(when(table){"products"->listOf("t.title","t.subtitle","t.description","t.amountLabel","g.name");"games"->listOf("t.name","t.subtitle","t.description");"providers"->listOf("t.name","t.persianName","t.code");else->listOf("t.title")},listOf(value.trim()))
-        "duration" -> {require(table=="products");match(listOf("t.validityLabel","t.title"),checkNotNull(mapOf("1" to listOf("روز","daily"),"2" to listOf("هفت","weekly"),"3" to listOf("ماه","monthly"),"4" to listOf("شب","night"),"5" to listOf("نامحدود"))[value]))}
+        "duration" -> {require(table=="products");match(listOf("t.validityLabel","t.title"),checkNotNull(mapOf("1" to listOf("روز","daily"),"2" to listOf("هفت","weekly"),"3" to listOf("ماه","monthly"),"4" to listOf("شب","night"),"5" to listOf("نامحدود","unlimited"),"6" to listOf("ساعت","hour"),"7" to listOf("ترکیبی","combo","mixed"))[value]))}
         "section" -> {
             require(table=="games")
             val type=when(value){"1","2","6","7","8"->"other_service";"4"->"game_topup";else->null}
@@ -99,15 +107,15 @@ internal fun cachedCatalogQuery(resource:String,params:Map<String,String>,cursor
         else -> {val column=checkNotNull(columns[key]);where+="t.$column=?";args+=if(key=="is_active"){require(value in setOf("true","false"));if(value=="true")1 else 0}else value}
     }
     cursor?.let {
-        if(sorted){val at=it.at.toInt();where+="(t.sortOrder>? OR(t.sortOrder=? AND t.id>?))";args+=at;args+=at;args+=it.id}
+        if(sorted){val at=it.at.toInt();where+="(t.$rank>? OR(t.$rank=? AND t.id>?))";args+=at;args+=at;args+=it.id}
         else {where+="t.id>?";args+=it.id}
     }
     val join=if(table=="products")" LEFT JOIN games g ON g.id=t.gameId" else ""
     return SimpleSQLiteQuery("SELECT t.* FROM $table t"+join+(if(where.isEmpty())"" else where.joinToString(" AND "," WHERE "))+
-        " ORDER BY "+(if(sorted)"t.sortOrder ASC," else "")+"t.id ASC LIMIT 51",args.toTypedArray())
+        " ORDER BY "+(if(sorted)"t.$rank ASC," else "")+"t.id ASC LIMIT 51",args.toTypedArray())
 }
 internal fun SupabaseCategoryDto.catalogEntity()=CategoryEntity(id,slug,title,type,sortOrder,isActive)
 internal fun SupabaseBannerDto.catalogEntity()=BannerEntity(id,title,subtitle,badge,imageKey,targetGameId,sortOrder,isActive)
-internal fun SupabaseGameDto.catalogEntity()=GameServiceEntity(id,categoryId,name,subtitle,description,imageKey,badgeText,serviceType,requiresPlayerId,isPopular,isActive)
-internal fun SupabaseProviderDto.catalogEntity()=TelecomProviderEntity(id,code,name,persianName,brandColorHex,isActive)
+internal fun SupabaseGameDto.catalogEntity()=GameServiceEntity(id,categoryId,name,subtitle,description,imageKey,badgeText,serviceType,requiresPlayerId,isPopular,isActive,homeOrder,marketKind,countryName,dialPrefix,nationalLength,deliveryVerified)
+internal fun SupabaseProviderDto.catalogEntity()=TelecomProviderEntity(id,code,name,persianName,brandColorHex,isActive,logoKey)
 internal fun SupabaseProductDto.catalogEntity()=ProductPackageEntity(id,gameId,providerId,title,subtitle,tabGroup,amountLabel,validityLabel,description,priceAfn,priceUsdMinor,priceToman,isActive,sortOrder,catalogVisible,imageKey)

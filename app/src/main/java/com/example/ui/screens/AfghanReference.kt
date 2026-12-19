@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.JahanStyle
+
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -9,7 +11,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -78,9 +79,9 @@ internal fun ReferenceTop(title: String, back: (() -> Unit)? = null, home: (() -
 internal fun Action(label: String, onClick: (() -> Unit)?, modifier: Modifier = Modifier,
                     fill: Color = ActionBlue, ink: Color = Color.White, radius: Int = 8, height: Int = 42,
                     outline: Color? = null, icon: Int? = null, fontSize:Int=16) {
-    val shape=RoundedCornerShape(radius.ru)
+    val shape=if(radius == 8) JahanStyle.ControlShape else RoundedCornerShape(radius.ru)
     val edge=if(outline!=null) Modifier.border(1.ru,outline,shape) else Modifier
-    Row(modifier.heightIn(min=height.ru.coerceAtLeast(48.dp)).clip(shape).background(fill).then(edge)
+    Row(modifier.heightIn(min=height.ru.coerceAtLeast(48.dp)).clip(shape).then(if(fill == ActionBlue) Modifier.skySurface() else Modifier.background(fill)).then(edge)
         .clickable(enabled=onClick!=null,role=Role.Button){onClick?.invoke()}.padding(horizontal=8.ru),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center) {
         if(icon!=null && icon !in listOf(R.drawable.af_google,R.drawable.af_search)){Art(icon,20);Spacer(Modifier.width(7.ru))}
@@ -94,10 +95,10 @@ internal fun Entry(value: String, change: (String)->Unit, hint: String, modifier
                    floating: Boolean = false, ltr: Boolean = false, secret: Boolean = false,
                    readOnly: Boolean = false, height: Int = 54, keyboard: KeyboardType = KeyboardType.Text) {
     var visible by rememberSaveable { mutableStateOf(false) }
-    val shape=RoundedCornerShape(8.ru)
+    val shape=JahanStyle.ControlShape
     Box(modifier.fillMaxWidth().heightIn(min=height.ru.coerceAtLeast(56.dp))) {
-        val edge=if(floating)Modifier.border(1.ru,if(readOnly)Color(0xFFF0F1F3) else Color(0xFF92A5E0),shape) else Modifier
-        Box(Modifier.fillMaxWidth().heightIn(min=height.ru.coerceAtLeast(56.dp)).clip(shape).background(if(readOnly)Color(0xFFF6F6F6) else Mist).then(edge)
+        val edge=Modifier.border(1.dp, com.example.ui.theme.ArianaColors.Border, shape)
+        Box(Modifier.fillMaxWidth().heightIn(min=height.ru.coerceAtLeast(56.dp)).clip(shape).background(if(readOnly) Mist else com.example.ui.theme.ArianaColors.SurfaceSubtle).then(edge)
             .padding(horizontal=18.ru, vertical=12.dp),contentAlignment=if(ltr) Alignment.CenterEnd else Alignment.CenterStart) {
             BasicTextField(value,change,Modifier.fillMaxWidth().then(if(secret)Modifier.padding(end=48.dp) else Modifier)
                 .semantics { contentDescription=hint },readOnly=readOnly,singleLine=height<=60,
@@ -137,39 +138,35 @@ internal fun CustomerRail(active:Int,onSelect:(Int)->Unit, modifier:Modifier=Mod
 
 @Composable
 internal fun WelcomePage(login:()->Unit,register:()->Unit,guest:()->Unit,logo:Int,brand:String,google:(()->Unit)?=null,support:(()->Unit)?=null) {
-    ReferenceFrame {
-        Column {
-            ReferenceTop("ورود",home=null)
-            BoxWithConstraints(Modifier.fillMaxSize()) {
-                val pad=((maxHeight-550.ru)/2+36.ru).coerceAtLeast(12.ru)
-                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top=pad,bottom=20.ru),horizontalAlignment=Alignment.CenterHorizontally) {
-                    Art(logo,164,170,brand)
-                    Label("به "+brand+" خوش آمدید",Modifier.padding(top=8.ru,bottom=21.ru),20,Ink,FontWeight.Bold)
-                    Column(Modifier.width(404.ru),verticalArrangement=Arrangement.spacedBy(12.ru)) {
-                        Action("ورود",login,Modifier.fillMaxWidth())
-                        Action("ثبت نام با موبایل",register,Modifier.fillMaxWidth(),Color.White,ActionBlue,outline=ActionBlue)
-                        if(google!=null) Action("Sign in with Google",google,Modifier.fillMaxWidth(),Color.White,ActionBlue,outline=ActionBlue,icon=R.drawable.af_google)
-                        Spacer(Modifier.height(4.ru))
-                    }
-                    Action("ورود میهمان",guest,Modifier.width(404.ru),Color.White,Ink,height=46,outline=Color(0xFFC7BEFF),icon=R.drawable.af_guest)
-                    if(support!=null) Column(Modifier.padding(top=12.ru).size(144.ru,96.ru).clip(RoundedCornerShape(16.ru)).background(Mist)
-                        .clickable(enabled=support!=null,role=Role.Button){support?.invoke()},horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
-                        Art(R.drawable.af_support,34);Label("ارتباط با پشتیبانی",size=14)
-                    }
-                }
+    Column(
+        Modifier.fillMaxSize().background(com.example.ui.theme.ArianaColors.Background).safeDrawingPadding()
+            .verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 36.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Image(painterResource(logo), brand, Modifier.size(90.dp), contentScale = ContentScale.Fit)
+        Spacer(Modifier.height(20.dp))
+        Text("به $brand خوش آمدید", style = com.example.ui.theme.ArianaTypography.ScreenTitle, color = CustomerInk)
+        Spacer(Modifier.height(8.dp))
+        Text("بسته‌های انترنت، شارژ موبایل و خدمات بازی", style = com.example.ui.theme.ArianaTypography.Secondary, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(36.dp))
+        Column(Modifier.widthIn(max = 420.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            com.example.ui.components.PrimaryButton("ورود", login)
+            com.example.ui.components.SecondaryButton("ثبت نام با موبایل", register)
+            google?.let { com.example.ui.components.SecondaryButton("ادامه با گوگل", it) }
+            androidx.compose.material3.TextButton(onClick = guest, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Icon(Icons.Outlined.Storefront, null, tint = CustomerBlue)
+                Spacer(Modifier.width(8.dp))
+                Text("ورود میهمان", color = CustomerBlue)
             }
+            Text("برای دیدن خدمات و قیمت‌ها نیازی به حساب نیست.", style = com.example.ui.theme.ArianaTypography.Caption,
+                textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+            support?.let { androidx.compose.material3.TextButton(onClick = it, modifier = Modifier.fillMaxWidth()) { Text("ارتباط با پشتیبانی") } }
         }
     }
 }
 
-
 @Composable
 internal fun LiveRail(selected:Int, onSelect:(Int)->Unit) {
-    androidx.compose.material3.NavigationBar(containerColor = Color.White) {
-        listOf("خانه","خدمات","سفارش‌ها","کیف پول","حساب من").forEachIndexed { index, title ->
-            NavigationBarItem(selected = selected == index, onClick = { onSelect(index) },
-                icon = { Icon(listOf(Icons.Outlined.Home,Icons.Outlined.GridView,Icons.Outlined.ReceiptLong,Icons.Outlined.AccountBalanceWallet,Icons.Outlined.Person)[index],null) },
-                label = { Text(title, maxLines=2, textAlign=TextAlign.Center, style=androidx.compose.material3.MaterialTheme.typography.labelSmall) })
-        }
-    }
+    CustomerTabs(selected,onSelect)
 }

@@ -341,12 +341,13 @@ class ArianaViewModel(
         expectedCurrency: Currency,
         expectedPriceMinor: Long,
         customAmountMinor: Long? = null,
+        purchasePin: String = "", finalCustomer: String? = null,
         onSuccess: (Order) -> Unit
     ) {
         viewModelScope.launch {
             _actionLoading.value = true
             _transientError.value = null
-            val res = repository.placeOrder(userId, productId, recipientId, notes, idempotencyKey, expectedCurrency, expectedPriceMinor, customAmountMinor)
+            val res = repository.placeOrder(userId, productId, recipientId, notes, idempotencyKey, expectedCurrency, expectedPriceMinor, customAmountMinor,purchasePin,finalCustomer)
             _actionLoading.value = false
             res.onSuccess { order ->
                 _lastOrder.value = order

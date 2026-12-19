@@ -106,7 +106,13 @@ data class GameServiceEntity(
     val serviceType: String,
     val requiresPlayerId: Boolean,
     val isPopular: Boolean,
-    val isActive: Boolean
+    val isActive: Boolean,
+    @androidx.room.ColumnInfo(defaultValue = "1000") val homeOrder: Int = 1000,
+    @androidx.room.ColumnInfo(defaultValue = "''") val marketKind: String = "",
+    @androidx.room.ColumnInfo(defaultValue = "''") val countryName: String = "",
+    @androidx.room.ColumnInfo(defaultValue = "'+93'") val dialPrefix: String = "+93",
+    @androidx.room.ColumnInfo(defaultValue = "9") val nationalLength: Int = 9,
+    @androidx.room.ColumnInfo(defaultValue = "0") val deliveryVerified: Boolean = false
 ) {
     fun toDomain() = GameService(
         id = id,
@@ -119,7 +125,7 @@ data class GameServiceEntity(
         serviceType = ServiceType.fromDb(serviceType),
         requiresPlayerId = requiresPlayerId,
         isPopular = isPopular,
-        isActive = isActive
+        homeOrder = homeOrder, marketKind = marketKind, countryName = countryName, dialPrefix = dialPrefix, nationalLength = nationalLength, deliveryVerified = deliveryVerified, isActive = isActive
     )
 }
 
@@ -130,7 +136,8 @@ data class TelecomProviderEntity(
     val name: String,
     val persianName: String,
     val brandColorHex: Long,
-    val isActive: Boolean
+    val isActive: Boolean,
+    @androidx.room.ColumnInfo(defaultValue = "''") val logoKey: String = ""
 ) {
     fun toDomain() = TelecomProvider(
         id = id,
@@ -138,7 +145,7 @@ data class TelecomProviderEntity(
         name = name,
         persianName = persianName,
         brandColorHex = brandColorHex,
-        isActive = isActive
+        logoKey = logoKey, isActive = isActive
     )
 }
 
@@ -209,7 +216,8 @@ data class OrderEntity(
     val idempotencyKey: String,
     val imageKey: String,
     val createdAtEpochMs: Long,
-    val updatedAtEpochMs: Long
+    val updatedAtEpochMs: Long,
+    val receiptInfo: String? = null
 ) {
     fun toDomain() = Order(
         id = id,
@@ -228,7 +236,8 @@ data class OrderEntity(
         idempotencyKey = idempotencyKey,
         imageKey = imageKey,
         createdAtEpochMs = createdAtEpochMs,
-        updatedAtEpochMs = updatedAtEpochMs
+        updatedAtEpochMs = updatedAtEpochMs,
+        receiptInfo = receiptInfo
     )
 }
 

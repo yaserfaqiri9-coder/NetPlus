@@ -17,11 +17,38 @@ fun formatLatinCatalogLabel(raw: String): String {
 }
 
 @DrawableRes
-fun drawableForImageKey(imageKey: String): Int? = when (imageKey.lowercase()) {
-    "pubg", "np_pubg" -> R.drawable.ref_gamepubg
-    "freefire", "np_freefire" -> R.drawable.ref_gamefree
-    "cod", "np_cod" -> R.drawable.ref_gamecod
-    else -> null
+fun drawableForImageKey(imageKey: String): Int? = serviceIllustration("", imageKey)
+
+@DrawableRes
+fun serviceIllustration(title: String, key: String = "", market: String = ""): Int? {
+    val label = (title + " " + key).lowercase(Locale.ROOT).replace("‌", "").replace(" ", "")
+        .replace("ي", "ی").replace("ك", "ک")
+    fun has(vararg hints: String) = hints.any { it in label }
+    return when {
+        has("پابجی","pubg") -> R.drawable.jn_pubg
+        has("freefire","فریفایر") -> R.drawable.jn_freefire
+        key.lowercase() in setOf("np_cod","cod") || has("کالاف","کالآف","callofduty") -> R.drawable.jn_cod
+        has("ایمو","imo") -> R.drawable.jn_imo
+        has("لایکی","likee") -> R.drawable.jn_likee
+        has("تیکتاک","tiktok") -> R.drawable.jn_tiktok
+        has("سکههپی", "happy") -> R.drawable.jn_happy
+        has("پریمیوم","premium") -> R.drawable.jn_premium
+        has("استار","stars","تلگرام","telegram") -> R.drawable.jn_stars
+        has("وایفای","wifi","wi-fi") -> R.drawable.jn_wifi
+        has("تماسرایگان", "تماسهایرایگان", "مکالمهرایگان", "freecall", "free_call") -> R.drawable.jn_free_call
+        has("تماسبینالمللی", "تماسهایبینالمللی", "مکالمهبینالمللی", "internationalcall", "global_call") -> R.drawable.jn_global_call
+        has("بینالمللی","international", "svc_jn_intl") -> R.drawable.jn_international
+        market == "sms" || has("پیامک","sms") -> R.drawable.jn_sms
+        market == "voice" || has("مکالمه","تماس","voice") -> R.drawable.jn_voice
+        has("گیفت","هدیه","gift") -> R.drawable.jn_gift
+        has("اجتماعی","social") -> R.drawable.jn_social
+        has("ابزار","tools") -> R.drawable.jn_tools
+        market == "internet" || has("اینترنت","انترنت","internet") -> R.drawable.jn_internet
+        market == "recharge" || has("شارژموبایل","کردیتمبایل","recharge") -> R.drawable.jn_recharge
+        has("سکههایبازی","game_topup","gamecoin") -> R.drawable.jn_games
+        has("دیجیتالی","digital") -> R.drawable.jn_digital
+        else -> null
+    }
 }
 
 fun formatPersianDateTime(epochMs: Long): String {

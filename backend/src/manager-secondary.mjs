@@ -39,7 +39,12 @@ export function managerSecondaryRoutes(app,db,{body,writes,sessionResponse,allow
   const session=await sessionResponse(q,uid(c),'password','aal1',null,'secondary_password');
   await q.query("INSERT INTO jahannet_native.manager_secondary_sessions(session_id,user_id,credential_revision) VALUES($1,$2,$3)",[session.session_id,uid(c),revision]);
   await audit(q,c,event);await success(q,c);
-  await q.query('DELETE FROM auth.sessions WHERE user_id=$1 AND id<>$2',[uid(c),session.session_id]);
+  // A normal second-password verification consumes just its own first-step session.
+  // Recovery, enrollment and credential changes still revoke every other session.
+  if(event==='secondary_login_verified'){
+   const consumed=await q.query('DELETE FROM auth.sessions WHERE user_id=$1 AND id=$2',[uid(c),claims(c).session_id]);
+   assert(consumed.rowCount===1,401,'session_revoked');
+  }else await q.query('DELETE FROM auth.sessions WHERE user_id=$1 AND id<>$2',[uid(c),session.session_id]);
   return {...session,manager_auth_policy:'dual-static-password-v2'};
  }
  app.get('/api/auth/manager-secret/status',async c=>json(c,await db.transaction(null,async q=>{

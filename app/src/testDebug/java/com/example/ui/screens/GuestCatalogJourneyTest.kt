@@ -27,7 +27,7 @@ class GuestCatalogJourneyTest {
         }
         compose.onNodeWithText("خدمت آزمایشی").performClick()
         compose.onNodeWithText("بسته آزمایشی").performClick()
-        compose.onNodeWithText("خیر").performClick()
+        compose.onNodeWithText("بازگشت به فروشگاه").performClick()
         compose.runOnIdle {assertEquals(emptyList<String?>(),logins)}
         compose.onNodeWithText("بسته آزمایشی").performClick()
         compose.onNodeWithText("ورود به حساب کاربری").performClick()

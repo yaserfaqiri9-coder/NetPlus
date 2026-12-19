@@ -121,7 +121,13 @@ data class GameService(
     val serviceType: ServiceType,
     val requiresPlayerId: Boolean,
     val isPopular: Boolean,
-    val isActive: Boolean
+    val isActive: Boolean,
+    val homeOrder: Int = 1000,
+    val marketKind: String = "",
+    val countryName: String = "",
+    val dialPrefix: String = "+93",
+    val nationalLength: Int = 9,
+    val deliveryVerified: Boolean = false
 )
 
 data class TelecomProvider(
@@ -130,7 +136,8 @@ data class TelecomProvider(
     val name: String,
     val persianName: String,
     val brandColorHex: Long,
-    val isActive: Boolean
+    val isActive: Boolean,
+    val logoKey: String = ""
 )
 
 data class ProductPackage(
@@ -175,7 +182,8 @@ data class Order(
     val idempotencyKey: String,
     val imageKey: String,
     val createdAtEpochMs: Long,
-    val updatedAtEpochMs: Long
+    val updatedAtEpochMs: Long,
+    val receiptInfo: String? = null
 )
 
 data class OrderStatusHistoryItem(
@@ -248,7 +256,7 @@ data class AppSettings(
     val supportTelegram: String = "",
     val supportEmail: String = "",
     val paymentInstructions: String = "لطفاً مبلغ مورد نظر را از طریق نمایندگی یا حساب بانکی تاییدشده ارسال کرده و رسید یا شماره پیگیری را ثبت نمایید. افزایش موجودی پس از تایید مدیر انجام می‌شود.",
-    val termsText: String = "تمامی سفارشات دیجیتال به‌صورت دستی توسط تیم NetPlus بررسی و انجام می‌شوند. از وارد کردن شناسه (Player ID) یا شماره موبایل صحیح اطمینان حاصل کنید.",
+    val termsText: String = "تمامی سفارشات دیجیتال به‌صورت دستی توسط تیم جهان نت بررسی و انجام می‌شوند. از وارد کردن شناسه (Player ID) یا شماره موبایل صحیح اطمینان حاصل کنید.",
     val privacyText: String = "اطلاعات حساب، سوابق مالی و شناسه‌های بازی شما صرفاً برای پردازش سفارشات و پشتیبانی نگهداری می‌شوند.",
     val receiptUploadEnabled: Boolean = true,
     val appVersion: String = "1.0.0"

@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.theme.JahanStyle
+
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -43,21 +45,21 @@ val LocalReferenceMenu = staticCompositionLocalOf<() -> Unit> { {} }
 @Composable
 fun ReferenceIcon(name: String, description: String?, modifier: Modifier = Modifier, tint: Color = ArianaColors.TextPrimary) {
     val resource = when (name) {
-        "home" -> R.drawable.ref_icon_home
-        "trans" -> R.drawable.ref_icon_trans
-        "docs" -> R.drawable.ref_icon_docs
-        "team" -> R.drawable.ref_icon_team
-        "menu" -> R.drawable.ref_icon_menu
-        "report" -> R.drawable.ref_icon_report
-        "back" -> R.drawable.ref_icon_back
-        else -> R.drawable.ref_icon_bell
+        "home" -> R.drawable.jn_line_home
+        "trans" -> R.drawable.jn_line_trans
+        "docs" -> R.drawable.jn_line_docs
+        "team" -> R.drawable.jn_line_team
+        "menu" -> R.drawable.jn_line_menu
+        "report" -> R.drawable.jn_line_report
+        "back" -> R.drawable.jn_line_back
+        else -> R.drawable.jn_line_bell
     }
     Image(painterResource(resource), description, modifier.size(23.dp), colorFilter = ColorFilter.tint(tint))
 }
 
 @Composable
 fun ReferencePanel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = Color.White,
+    Surface(modifier.fillMaxWidth(), shape = JahanStyle.CardShape, color = Color.White, shadowElevation = JahanStyle.CardElevation,
         border = BorderStroke(1.dp, ArianaColors.Border)) {
         Column(Modifier.padding(12.dp), content = content)
     }
@@ -66,13 +68,13 @@ fun ReferencePanel(modifier: Modifier = Modifier, content: @Composable ColumnSco
 @Composable
 fun ReferenceWalletHero(balanceMinor: Long, currency: Currency, modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth().heightIn(min = 142.dp).clip(RoundedCornerShape(18.dp))
-        .background(Brush.linearGradient(listOf(Color(0xFF087CF1), Color(0xFF1260D9)))).padding(18.dp)) {
+        .background(JahanStyle.Sky).padding(18.dp)) {
         Column(Modifier.padding(end = 94.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text("موجودی کیف پول", style = ArianaTypography.BodyMedium, color = Color.White)
             Text(formatCurrencyAmount(balanceMinor, currency), style = ArianaTypography.BalanceAmount.copy(fontSize = 27.sp),
                 modifier = Modifier.testTag("wallet_hero_balance"))
         }
-        Image(painterResource(R.drawable.ref_wallet), null,
+        Image(painterResource(R.drawable.jn_wallet), null,
             Modifier.align(Alignment.CenterEnd).size(90.dp).clip(RoundedCornerShape(22.dp)).background(Color(0xEBFFFFFF)).padding(4.dp))
     }
 }
@@ -81,7 +83,7 @@ fun ReferenceWalletHero(balanceMinor: Long, currency: Currency, modifier: Modifi
 @Composable
 fun ReferenceDialog(title: String, onDismiss: () -> Unit, modifier: Modifier = Modifier,
     actions: @Composable RowScope.() -> Unit = {
-        Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth().height(48.dp),shape = RoundedCornerShape(12.dp)) { Text("بستن") }
+        Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),shape = JahanStyle.ControlShape) { Text("بستن") }
     }, content: @Composable ColumnScope.() -> Unit) {
     ReferenceModal(title,onDismiss,title.startsWith("جزئیات"),modifier,actions,content)
 }
@@ -108,7 +110,7 @@ private fun ReferenceModal(title: String,onDismiss: () -> Unit,sheet: Boolean,mo
                     scaleX = if(sheet) 1f else .98f + .02f * progress; scaleY = scaleX
                     alpha = if(sheet) 1f else .5f + .5f * progress
                 }.pointerInput(Unit) { detectTapGestures {} },
-                shape = if(sheet) RoundedCornerShape(topStart = 24.dp,topEnd = 24.dp) else RoundedCornerShape(22.dp),
+                shape = if(sheet) JahanStyle.SheetShape else JahanStyle.DialogShape,
                 color = Color.White,border = BorderStroke(1.dp,Color(0xFFE6EDF4)),shadowElevation = 8.dp) {
                 Column {
                     if(sheet) Box(Modifier.fillMaxWidth().height(24.dp).pointerInput(onDismiss) {
@@ -148,8 +150,8 @@ fun ReferencePurchaseSheet(title: String,onDismiss: () -> Unit,actions: @Composa
 @Composable
 fun ReferenceServiceGrid(onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
     val labels = listOf("بسته‌های انترنت", "تماس رایگان", "شبکه‌های اجتماعی", "شارژ موبایل", "سکه‌های بازی", "پابجی موبایل", "تماس بین‌المللی", "ابزارهای آنلاین", "خدمات دیگر", "کارت وای‌فای")
-    val art = listOf(R.drawable.ref_wifi, R.drawable.ref_call, R.drawable.ref_social, R.drawable.ref_charge,
-        R.drawable.ref_coin, R.drawable.ref_gamepubg, R.drawable.ref_world, R.drawable.ref_tools, R.drawable.ref_other, R.drawable.ref_card)
+    val art = listOf(R.drawable.jn_internet, R.drawable.jn_voice, R.drawable.jn_social, R.drawable.jn_recharge,
+        R.drawable.jn_games, R.drawable.jn_pubg, R.drawable.jn_international, R.drawable.jn_tools, R.drawable.jn_digital, R.drawable.ref_card)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(9.dp)) {
         labels.indices.chunked(3).forEach { row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -178,10 +180,10 @@ fun ReferenceServiceGrid(onSelect: (Int) -> Unit, modifier: Modifier = Modifier)
 }
 
 fun referenceProviderArtwork(code: String): Int? = when (code.uppercase()) {
-    "AWCC", "AFGHAN WIRELESS" -> R.drawable.ref_op0
-    "ROSHAN" -> R.drawable.ref_op1
-    "ETISALAT" -> R.drawable.ref_op2
-    "ATOMA", "MTN" -> R.drawable.ref_op3
-    "SALAAM" -> R.drawable.ref_op4
+    "AWCC", "AFGHAN WIRELESS" -> R.drawable.jn_operator_awcc
+    "ROSHAN" -> R.drawable.jn_operator_roshan
+    "ETISALAT" -> R.drawable.jn_operator_etisalat
+    "ATOMA", "MTN" -> R.drawable.jn_operator_atoma
+    "SALAAM" -> R.drawable.jn_operator_salaam
     else -> null
 }

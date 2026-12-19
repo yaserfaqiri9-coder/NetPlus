@@ -115,6 +115,10 @@ try{
  passed('null revision denied at SQL boundary and generic search retains RLS');
  await identityChecks({app,admin,actors,request,ok,filesRoot,passed});
  await financeChecks({admin,actors,db,passed});
+ if(secondaryPolicy) {
+   const {currencyChecks}=await import('./currency.integration.mjs');
+   await currencyChecks({admin,actors,db,passed,request,ok});
+ }
  await admin.query("UPDATE jahannet_native.sessions SET aal='aal1',amr='[{\"method\":\"password\"}]' WHERE id=$1",[actors.manager.sid]);
  assert.equal((await request('manager','manager/hawala/report')).status,403);
  assert.equal((await request('manager','manager/hawala/'+id,{status:'approved',revision:5,note:'',reason:''})).status,403);

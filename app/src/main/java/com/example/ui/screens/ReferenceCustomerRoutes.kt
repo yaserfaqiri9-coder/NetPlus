@@ -1,31 +1,26 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.outlined.Send
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.ContentScale
-import coil.compose.AsyncImage
 import com.example.R
 import com.example.domain.model.*
 import com.example.ui.ArianaAppUiState
-import com.example.ui.components.BusinessPageControls
 import com.example.ui.components.rememberCatalogWindow
 import com.example.ui.components.withCatalogRows
-import com.example.ui.components.rememberBusinessWindow
-import com.example.ui.components.OfflineIndicator
-import com.example.ui.components.formatPersianDateTime
-import com.example.ui.components.TransactionRow
 import com.example.ui.navigation.*
 
-private fun GameService.tile(navigate:(Any)->Unit):CatalogTile {
-    val art=com.example.ui.components.drawableForImageKey(imageKey) ?: when {
-        name.contains("PUBG",true)||name.contains("پابجی")->R.drawable.af_pubg
-        serviceType==ServiceType.MOBILE_RECHARGE -> R.drawable.ref_charge
-        serviceType==ServiceType.INTERNET_PACKAGE -> R.drawable.ref_wifi
-        else -> R.drawable.ref_other
-    }
-    val target=when(serviceType){
+internal fun GameService.packageMarket():String = when {
+    marketKind.isNotBlank() -> marketKind
+    id=="svc_jn_sms" || "پیامک" in name || "پیامپ" in name || name.contains("sms",true) -> "sms"
+    id=="svc_jn_voice" || "مکالمه" in name || "تماس" in name -> "voice"
+    else -> ""
+}
+
+internal fun GameService.tile(navigate:(Any)->Unit):CatalogTile {
+    val art = serviceArtwork()
+    val target=if(packageMarket() in listOf("voice","sms")) RouteGameDetails(id) else when(serviceType){
         ServiceType.MOBILE_RECHARGE->RouteMobileRecharge
         ServiceType.INTERNET_PACKAGE->RouteInternetPackages
         else->RouteGameDetails(id)
@@ -33,83 +28,50 @@ private fun GameService.tile(navigate:(Any)->Unit):CatalogTile {
     return CatalogTile(name,art,com.example.data.remote.catalogArtworkUrl(imageKey)){navigate(target)}
 }
 
+// Hawala is a separate shortcut. Catalog entries keep the order assigned in the panel.
+internal fun List<GameService>.serviceTiles(navigate: (Any) -> Unit): List<CatalogTile> =
+    map { it.tile(navigate) }.toMutableList().apply {
+        add(minOf(size, 10), CatalogTile("حواله", R.drawable.jn_transfer) { navigate(RouteHawala) })
+    }
+
 @Composable
 internal fun LiveHome(state:ArianaAppUiState,user:UserProfile,navigate:(Any)->Unit) {
-    val wallet=state.wallet
-    val currency=wallet?.currency?:user.currency
-    ReferenceFrame(Modifier.safeDrawingPadding()) {
-        CustomerHome(user.fullName,if(user.role==UserRole.ADMIN)"مدیر" else "مشتری",null,{
-            if(user.avatarUrl.isNullOrBlank()) Art(R.drawable.jahan_orbit,40)
-            else AsyncImage(user.avatarUrl,user.fullName,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
-        },{navigate(RouteIdentity)},currency.symbolLabel,wallet?.let{formatCurrencyAmount(it.balanceMinor,currency)}?:"—",
-            wallet?.balanceMinor==0L,listOf("کیف پول" to {navigate(RouteWallet)}),
-            state.banners.filter{it.isActive}.map{b->HomeStory(b.title,null){navigate(RouteGameDetails(b.targetGameId))}},
-            (listOf(CatalogTile("حواله",R.drawable.ref_transfer){navigate(RouteHawala)}) + state.games.filter{it.isActive}.take(5).map{it.tile(navigate)}),{navigate(RouteServices)}) {
-            if(!state.isOnline) OfflineIndicator(lastSyncEpochMs=state.localPrefs.lastSyncEpochMs)
-        }
-    }
+    Storefront(state, user, navigate)
 }
 
 @Composable
 internal fun LiveCategories(state:ArianaAppUiState,back:()->Unit,navigate:(Any)->Unit,refresh:()->Unit){
     val gameWindow=rememberCatalogWindow(state,"games",mapOf("is_active" to "true"))
-    val pageState=state.withCatalogRows(gameWindow.rows)
-    val services=gameWindow.rows.mapNotNull{it.game}.filter{it.isActive}
-    val categories=pageState.categories.filter{it.isActive}.sortedBy{it.sortOrder}
-    val grouped=categories.mapNotNull { category ->
-        services.filter{it.categoryId==category.id}.takeIf{it.isNotEmpty()}?.let{CatalogGroup(category.title,it.map{g->g.tile(navigate)})}
-    }
-    val remaining=services.filter{game->pageState.categories.none{it.id==game.categoryId}}
-    val groups=listOf(CatalogGroup("حواله",listOf(CatalogTile("حواله",R.drawable.ref_transfer){navigate(RouteHawala)}))) + grouped + if(remaining.isEmpty())emptyList() else listOf(CatalogGroup("محصولات دیگر",remaining.map{it.tile(navigate)}))
-    ReferenceFrame(Modifier.safeDrawingPadding()) {
-        Column {
-            BusinessPageControls(gameWindow)
-            CategoryPage(groups,(state.actionInProgress||gameWindow.loading)&&groups.isEmpty(),back,LocalCustomerHome.current,
-                null,refresh={gameWindow.refresh();refresh()})
+    val services = gameWindow.rows.filter { it.category?.isActive != false }.mapNotNull { it.game }
+        .filter { it.isActive }.distinctBy { it.id }
+    Page("همهٔ خدمات", back) {
+        if (!state.isOnline) CustomerOffline(state.localPrefs.lastSyncEpochMs)
+        StoreTiles(services.serviceTiles(navigate))
+        StorePaging(gameWindow)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            androidx.compose.material3.TextButton(onClick = { navigate(RouteSearch) }) { CustomerLabel("جستجوی بسته‌ها", color = LinkBlue) }
+            androidx.compose.material3.TextButton(enabled = !gameWindow.loading, onClick = { gameWindow.refresh(); refresh() }) {
+                CustomerLabel("تازه‌سازی خدمات", color = LinkBlue)
+            }
         }
     }
 }
 
 @Composable
-internal fun LiveMenu(back:()->Unit,navigate:(Any)->Unit,onLogout:(()->Unit)?=null){
-    ReferenceFrame(Modifier.safeDrawingPadding()){
-        AccountMenu(back,LocalCustomerHome.current,{index->
-            when(index){
-                0 -> ({navigate(RouteIdentity)})
-                6 -> ({navigate(RouteOrders)})
-                11 -> ({navigate(RouteSettingsSupport("support"))})
-                else -> null
-            }
-        }){
-            if(onLogout!=null) TextButton(onClick=onLogout){Label("خروج از حساب مشتری")}
-            listOf("حواله" to RouteHawala,"حساب کاربری" to RouteProfile,"کیف پول" to RouteWallet,
-                "اعلان‌ها" to RouteNotifications,"گزارش مالی" to RouteFinance,"همهٔ بسته‌ها" to RouteSearch).forEach{(label,route)->
-                TextButton(onClick={navigate(route)}){Label(label)}
-            }
-        }
-    }
+internal fun LiveMenu(back:()->Unit,navigate:(Any)->Unit,onLogout:(()->Unit)?=null) {
+    CustomerAccountMenu(back, navigate, onLogout)
 }
 
 @Composable
 internal fun LiveWallet(state:ArianaAppUiState,user:UserProfile,back:()->Unit,charge:()->Unit,history:()->Unit){
-    val wallet=state.wallet
-    val currency=wallet?.currency?:user.currency
-    val params=mapOf("user_id" to user.id)
-    val deposits=rememberBusinessWindow(state,Pair("wallet-deposits",user.id),state.userDeposits){source,cursor->source.deposits(params,cursor)}
-    ReferenceFrame(Modifier.safeDrawingPadding()) {
-        WalletOverview(currency.symbolLabel,wallet?.let{formatCurrencyAmount(it.balanceMinor,currency)}?:"—",
-            wallet?.balanceMinor==0L,charge.takeIf{state.isOnline},null,null,history,back,LocalCustomerHome.current){
-            if(!state.isOnline) OfflineIndicator(lastSyncEpochMs=state.localPrefs.lastSyncEpochMs)
-            BusinessPageControls(deposits)
-            deposits.rows.forEach{request ->
-                Label(formatCurrencyAmount(request.amountMinor,request.currency)+" · "+request.status.persianLabel)
-                Label(request.paymentReference,size=14)
-                request.adminNote?.takeIf { it.isNotBlank() }?.let { Label(it,size=14) }
-                Label(formatPersianDateTime(request.createdAtEpochMs),size=14)
-            }
-            if(state.userLedger.isEmpty()) BlankResult(R.drawable.af_empty_wallet,208,170)
-            else state.userLedger.take(10).forEach{TransactionRow(it)}
-        }
-    }
+    CustomerWallet(state, user, back, charge, history)
 }
 
+/** Navigation still uses the service id, artwork is never a pricing or routing key. */
+internal fun GameService.serviceArtwork(): Int =
+    com.example.ui.components.serviceIllustration(name, imageKey, marketKind.orEmpty()) ?: when (serviceType) {
+        ServiceType.MOBILE_RECHARGE -> R.drawable.jn_recharge
+        ServiceType.INTERNET_PACKAGE -> R.drawable.jn_internet
+        ServiceType.GAME_TOPUP -> R.drawable.jn_games
+        else -> R.drawable.jn_digital
+    }

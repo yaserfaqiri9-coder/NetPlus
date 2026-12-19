@@ -15,6 +15,21 @@ import androidx.compose.ui.text.style.TextAlign
 import com.example.R
 import com.example.ui.ArianaAppUiState
 
+// The historical 2047 design fixture still exercises this extra step.
+// Real customers now proceed directly from their network to the offers.
+@Composable
+private fun TypeDialog(back: () -> Unit, ok: () -> Unit) {
+    var selected by remember { mutableStateOf(false) }
+    ReferenceOverlay(back, Mist) {
+        Label("نوع شارژ خود را انتخاب کنید", weight = FontWeight.Medium)
+        Spacer(Modifier.height(32.ru))
+        Action("اینترنت", { selected = true }, Modifier.fillMaxWidth(), if (selected) Color(0xFFE5E9F8) else Mist,
+            ActionBlue, 18, 64, ActionBlue, R.drawable.af_internet_type)
+        Spacer(Modifier.height(24.ru))
+        Action("تایید خرید", if (selected) ok else null, Modifier.fillMaxWidth(), radius = 28)
+    }
+}
+
 private val iran=CatalogTile("بسته اینترنت",R.drawable.af_iran,null)
 private val afghan=CatalogTile("بسته انترنت افغانستان",R.drawable.af_afghanistan,null)
 private val game=CatalogTile("یوسی پابجی موبایل تخفیف دار🌵",R.drawable.af_pubg,null)

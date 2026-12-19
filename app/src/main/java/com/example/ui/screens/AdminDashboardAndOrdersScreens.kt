@@ -1,6 +1,12 @@
 package com.example.ui.screens
 
 import kotlinx.coroutines.launch
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.shape.CircleShape
 import kotlinx.serialization.json.put
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -20,6 +26,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -49,7 +56,11 @@ fun AdminDashboardScreen(
     onOpenBroadcastAndSettings: () -> Unit,
     onOpenPaymentMethods: () -> Unit,
     onOpenHawala: () -> Unit = {},
-    onLogout:(()->Unit)?=null
+    onLogout: (() -> Unit)? = null,
+    onRegistrations: () -> Unit = onOpenUsers,
+    onCredit: () -> Unit = onOpenUsers,
+    onNotifications: () -> Unit = onOpenUsers,
+    onActivity: () -> Unit = onOpenReports
 ) {
     val user = (state.authState as? AuthUiState.Authenticated)?.user
     if (user?.role != UserRole.ADMIN) {
@@ -63,125 +74,54 @@ fun AdminDashboardScreen(
     val liveAdminId = user.id.takeIf {
         user.isActive && state.isOnline && state.backendMode == BackendMode.LiveSupabase
     }
-    val counts = rememberAdminDashboardCounts(liveAdminId)
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ArianaColors.Background)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(bottom = 24.dp)
-    ) {
-        Row(Modifier.fillMaxWidth().background(ArianaColors.SurfaceMuted).padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            com.example.ui.components.ArianaLogoMark(size = 52.dp)
-            Column { Text("داشبورد مدیریت", style = ArianaTypography.ScreenTitle); Text(user.fullName,style = ArianaTypography.Secondary) }
-        }
-
-
-
-
-        if (!state.isOnline) {
-            OfflineIndicator(lastSyncEpochMs = state.localPrefs.lastSyncEpochMs)
-        }
-
-        Column(
-            modifier = Modifier.padding(horizontal = ArianaSpacing.ScreenHorizontal, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            DashboardSalesByCurrency(liveAdminId)
-            Text("نیازمند بررسی", style = ArianaTypography.SectionHeading)
-            // 6 Practical KPI Cards
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                AdminStatCard(
-                    title = "سفارشات در انتظار",
-                    value = counts?.openOrders?.toString() ?: "—",
-                    icon = Icons.Outlined.PendingActions,
-                    accentColor = ArianaColors.Pending,
-                    onClick = { onOpenOrders("PROCESSING") },
-                    modifier = Modifier.weight(1f)
-                )
-                AdminStatCard(
-                    title = "سفارشات تکمیل‌شده",
-                    value = counts?.completedOrders?.toString() ?: "—",
-                    icon = Icons.Outlined.TaskAlt,
-                    accentColor = ArianaColors.Success,
-                    onClick = { onOpenOrders("COMPLETED") },
-                    modifier = Modifier.weight(1f)
-                )
+    Column(Modifier.fillMaxSize().background(ArianaColors.Background).statusBarsPadding().navigationBarsPadding()
+        .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 24.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp))) {
+                Image(painterResource(com.example.R.drawable.jahan_orbit), androidx.compose.ui.res.stringResource(com.example.R.string.app_name),
+                    Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                AdminStatCard(
-                    title = "درخواست‌های شارژ",
-                    value = counts?.pendingDeposits?.toString() ?: "—",
-                    icon = Icons.Outlined.RequestQuote,
-                    accentColor = ArianaColors.PrimaryBlue,
-                    onClick = onOpenDeposits,
-                    modifier = Modifier.weight(1f)
-                )
-                AdminStatCard(
-                    title = "تعداد مشتریان",
-                    value = counts?.customers?.toString() ?: "—",
-                    icon = Icons.Outlined.Group,
-                    accentColor = ArianaColors.CategoryGamesIcon,
-                    onClick = onOpenUsers,
-                    modifier = Modifier.weight(1f)
-                )
+            Column(Modifier.weight(1f)) {
+                Text(androidx.compose.ui.res.stringResource(com.example.R.string.app_name), style = ArianaTypography.ScreenTitle, color = PanelInk)
+                Text("پنل مدیریت", style = ArianaTypography.Caption)
             }
-
-            PrimaryButton("مدیریت خدمات و بسته‌ها", onOpenCatalog)
-            if (liveAdminId != null) RegistrationReview()
-            // Admin Navigation Modules
-            Text("بخش‌های مدیریتی", style = ArianaTypography.SectionHeading)
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = ArianaColors.Surface,
-                border = BorderStroke(1.dp, ArianaColors.Border)
-            ) {
-                Column {
-                    AdminMenuItem(counts?.let { "مدیریت تمام سفارشات (${it.totalOrders})" } ?: "مدیریت تمام سفارشات", Icons.Outlined.ShoppingBag) { onOpenOrders("ALL") }
-                    HorizontalDivider(color = ArianaColors.Divider)
-                    AdminMenuItem(counts?.let { "درخواست‌های شارژ حساب (${it.pendingDeposits} جدید)" } ?: "درخواست‌های شارژ حساب", Icons.Outlined.AccountBalanceWallet, onOpenDeposits)
-                    HorizontalDivider(color = ArianaColors.Divider)
-                    AdminMenuItem("مشتریان و شارژ دستی حساب", Icons.Outlined.People, onOpenUsers)
-                    HorizontalDivider(color = ArianaColors.Divider)
-                    AdminMenuItem("بازی‌ها، بسته‌ها، قیمت‌ها، اپراتورها و بنرها", Icons.Outlined.Inventory2, onOpenCatalog)
-                    HorizontalDivider(color = ArianaColors.Divider)
-                    AdminMenuItem("گزارش فروش، دفتر مالی و تاریخچه فعالیت‌ها", Icons.Outlined.Assessment, onOpenReports)
-                    HorizontalDivider(color = ArianaColors.Divider)
-                    AdminMenuItem("ارسال اعلان و تنظیمات عمومی سیستم", Icons.Outlined.Settings, onOpenBroadcastAndSettings)
-                    HorizontalDivider(color = ArianaColors.Divider)
-                    AdminMenuItem("روش‌های پرداخت شارژ", Icons.Outlined.Payments, onOpenPaymentMethods)
-                    HorizontalDivider(color = ArianaColors.Divider)
-                    AdminMenuItem("حواله‌ها", Icons.Outlined.Send, onOpenHawala)
+            IconButton(onClick = onNotifications, modifier = Modifier.testTag("admin_notifications")) {
+                Surface(color = Color.White, shape = CircleShape, border = BorderStroke(1.dp, ArianaColors.Border)) {
+                    Icon(Icons.Outlined.Notifications, "اعلان‌ها", Modifier.padding(10.dp), tint = PanelInk)
                 }
             }
-            TreasuryPanel()
-            // The device credential provider manages the manager's passkey.
-            if(onLogout!=null) TextButton(onClick=onLogout){Text("خروج از حساب مدیر")}
         }
+        if (!state.isOnline) OfflineIndicator(lastSyncEpochMs = state.localPrefs.lastSyncEpochMs)
+        Spacer(Modifier.height(14.dp))
+        DashboardSalesByCurrency(liveAdminId, onOpenReports)
+        Text("نیاز به بررسی", Modifier.padding(top = 18.dp, bottom = 8.dp), style = ArianaTypography.SectionHeading, color = PanelInk)
+        AdminWorkQueue(liveAdminId, { onOpenOrders("OPEN") }, onOpenDeposits, onRegistrations)
+        Text("دسترسی سریع", Modifier.padding(top = 18.dp, bottom = 8.dp), style = ArianaTypography.SectionHeading, color = PanelInk)
+        Row(Modifier.fillMaxWidth()) {
+            listOf(Triple("شارژ دستی", Icons.Outlined.AddCard, onCredit),
+                Triple("بسته‌ها", Icons.Outlined.Inventory2, onOpenCatalog),
+                Triple("حواله‌ها", Icons.Outlined.Send, onOpenHawala),
+                Triple("گزارش‌ها", Icons.Outlined.BarChart, onOpenReports)).forEach { (label, icon, go) ->
+                Column(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable(onClick = go).padding(vertical = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Surface(Modifier.size(48.dp), shape = RoundedCornerShape(15.dp), color = Color.White,
+                        border = BorderStroke(1.dp, ArianaColors.Border)) {
+                        Icon(icon, null, Modifier.padding(12.dp), tint = PanelBlue)
+                    }
+                    Text(label, style = ArianaTypography.BodyMedium, fontSize = 12.sp, color = PanelInk)
+                }
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        AdminLatestActivity(liveAdminId, onActivity)
     }
 }
 
-@Composable
-private fun AdminMenuItem(title: String, icon: ImageVector, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-            Icon(icon, contentDescription = title, tint = ArianaColors.PrimaryBlue, modifier = Modifier.size(22.dp))
-            Spacer(Modifier.width(12.dp))
-            Text(title, style = ArianaTypography.BodyMedium)
-        }
-        Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = null, tint = ArianaColors.TextMuted)
-    }
+private fun groupShape(first: Boolean, last: Boolean): RoundedCornerShape {
+    val top = if (first) 18.dp else 0.dp
+    val bottom = if (last) 18.dp else 0.dp
+    return RoundedCornerShape(top, top, bottom, bottom)
 }
 
 @Composable
@@ -191,36 +131,39 @@ fun AdminOrdersScreen(
     onBack: () -> Unit,
     onOpenOrderDetail: (String) -> Unit
 ) {
-    val filters = listOf("همه", "در انتظار / پردازش", "تکمیل شده", "لغو شده")
-    var selectedTab by remember(initialFilter) {
+    val filters = listOf("همه", "در انتظار", "در جریان", "تکمیل", "لغو")
+    val statuses = listOf("", "pending", "processing", "completed", "cancelled")
+    var openOnly by rememberSaveable(initialFilter) { mutableStateOf(initialFilter == "OPEN") }
+    var selectedTab by rememberSaveable(initialFilter) {
         mutableIntStateOf(
             when (initialFilter) {
-                "PROCESSING", "PENDING" -> 1
-                "COMPLETED" -> 2
-                "CANCELLED" -> 3
+                "PENDING" -> 1
+                "PROCESSING" -> 2
+                "COMPLETED" -> 3
+                "CANCELLED" -> 4
                 else -> 0
             }
         )
     }
-    var search by remember { mutableStateOf("") }
+    var search by rememberSaveable { mutableStateOf("") }
 
-    val cachedFiltered = remember(state.allOrders, selectedTab, search) {
+    val status = if (openOnly) "open" else statuses[selectedTab]
+    val cachedFiltered = remember(state.allOrders, status, search) {
         state.allOrders.filter { o ->
-            val tabMatch = when (selectedTab) {
-                1 -> o.status == OrderStatus.PENDING || o.status == OrderStatus.PROCESSING
-                2 -> o.status == OrderStatus.COMPLETED
-                3 -> o.status == OrderStatus.CANCELLED
-                else -> true
+            val tabMatch = when (status) {
+                "open" -> o.status == OrderStatus.PENDING || o.status == OrderStatus.PROCESSING
+                "" -> true
+                else -> o.status.dbValue == status
             }
             val qMatch = search.isBlank() ||
                 o.orderNumber.contains(search, true) ||
                 o.recipientId.contains(search, true) ||
-                o.packageLabel.contains(search, true)
+                o.packageLabel.contains(search, true) || o.productTitle.contains(search, true)
             tabMatch && qMatch
         }
     }
 
-    val params=mapOf("q" to search,"status" to when(selectedTab){1->"open";2->"completed";3->"cancelled";else->""})
+    val params=mapOf("q" to search,"status" to status)
     val page=rememberBusinessWindow(state,Pair("adminOrders",params),cachedFiltered) { source,cursor->source.orders(params,cursor) }
     val filtered=page.rows
     Column(
@@ -230,27 +173,43 @@ fun AdminOrdersScreen(
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
-        AppHeader(title = "مدیریت سفارشات", showBack = true, onBack = onBack)
+        AdminPanelHeader(if (openOnly) "سفارش‌های منتظر و در جریان" else "سفارش‌ها", onBack)
 
         Column(modifier = Modifier.padding(horizontal = ArianaSpacing.ScreenHorizontal)) {
-            SearchBar(query = search, onQueryChange = { search = it }, placeholder = "جستجوی سفارش یا شناسه گیرنده...")
+            SearchBar(query = search, onQueryChange = { search = it.take(100) }, placeholder = "جستجوی سفارش یا شناسه گیرنده...")
             Spacer(Modifier.height(10.dp))
-            SegmentedControl(options = filters, selectedIndex = selectedTab, onSelect = { selectedTab = it })
+            if (openOnly) {
+                TextButton(onClick = { openOnly = false; selectedTab = 0 }) { Text("مشاهده همه سفارش‌ها") }
+            } else SegmentedControl(options = filters, selectedIndex = selectedTab, onSelect = { selectedTab = it })
             Spacer(Modifier.height(12.dp))
         }
 
-        BusinessPageControls(page)
-        if (filtered.isEmpty() && !page.loading) {
+        if (page.loading || page.error != null || page.page > 0 || page.next != null) BusinessPageControls(page)
+        if (filtered.isEmpty() && !page.loading && page.error == null) {
             Box(Modifier.padding(ArianaSpacing.ScreenHorizontal)) {
                 EmptyState(title = "سفارشی وجود ندارد", subtitle = "در این فیلتر سفارشی ثبت نشده است.")
             }
         } else {
             LazyColumn(
                 contentPadding = PaddingValues(horizontal = ArianaSpacing.ScreenHorizontal, vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(1.dp)
             ) {
                 items(filtered, key = { it.id },contentType = { "order" }) { order ->
-                    OrderCard(order = order, onClick = { onOpenOrderDetail(order.id) })
+                    val shape = groupShape(order.id == filtered.first().id, order.id == filtered.last().id)
+                    Row(Modifier.fillMaxWidth().clip(shape).background(Color.White)
+                        .clickable { onOpenOrderDetail(order.id) }.testTag("order_card_${order.id}")
+                        .padding(horizontal = 14.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(order.packageLabel, style = ArianaTypography.CardTitle, color = PanelInk)
+                            Text(order.orderNumber + " · " + formatCurrencyAmount(order.priceMinor, order.currency),
+                                style = ArianaTypography.Secondary)
+                            order.receiptField("customer")?.let { Text("مشتری: $it", style = ArianaTypography.BodyMedium) }
+                            order.receiptField("network")?.let { Text(it,style = ArianaTypography.Caption) }
+                            Text(order.recipientId, style = ArianaTypography.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        CopyRecipient(order)
+                        StatusIndicator(order.status)
+                    }
                 }
             }
         }
@@ -262,10 +221,11 @@ fun AdminOrderDetailScreen(
     state: ArianaAppUiState,
     order: Order?,
     onBack: () -> Unit,
-    onUpdateStatus: (OrderStatus, String) -> Unit
+    onUpdateStatus: (OrderStatus, String) -> Unit,
+    onCustomer: ((String) -> Unit)? = null
 ) {
-    var note by remember { mutableStateOf("") }
-    var confirmCancel by remember { mutableStateOf(false) }
+    var note by remember(order?.id) { mutableStateOf("") }
+    var confirmCancel by remember(order?.id) { mutableStateOf(false) }
     val scope=rememberCoroutineScope()
     var execution by remember(order?.id) { mutableStateOf<org.json.JSONObject?>(null) }
     var executionError by remember(order?.id) { mutableStateOf("") }
@@ -299,7 +259,7 @@ fun AdminOrderDetailScreen(
             .verticalScroll(rememberScrollState())
             .padding(bottom = 24.dp)
     ) {
-        AppHeader(title = "انجام و مدیریت سفارش", showBack = true, onBack = onBack)
+        AdminPanelHeader("جزئیات سفارش", onBack)
 
         if (order == null) {
             Box(Modifier.padding(16.dp)) { LoadingState() }
@@ -329,13 +289,21 @@ fun AdminOrderDetailScreen(
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(order.packageLabel, style = ArianaTypography.SectionHeading)
+                        Text(order.packageLabel, Modifier.weight(1f), style = ArianaTypography.SectionHeading)
                         StatusIndicator(order.status)
                     }
                     HorizontalDivider(color = ArianaColors.Divider)
                     AdminRow("شماره سفارش", order.orderNumber)
-                    AdminRow("مشتری", customer?.fullName ?: order.userId)
-                    AdminRow("شناسه دریافت‌کننده", order.recipientId)
+                    order.receiptField("customer")?.let { AdminRow("نام مشتری",it) }
+                    order.receiptField("sender")?.let { AdminRow("ثبت‌کننده",it) }
+                    order.receiptField("network")?.let { AdminRow("شبکه",it) }
+                    if (onCustomer != null) AdminPanelRow("حساب ثبت‌کننده", Icons.Outlined.Person, "مشاهده مشتری") {
+                        onCustomer(order.userId)
+                    }
+                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) { AdminRow("شناسه دریافت‌کننده", order.recipientId) }
+                        CopyRecipient(order)
+                    }
                     AdminRow("مبلغ", formatCurrencyAmount(order.priceMinor, order.currency))
                     AdminRow("تاریخ ثبت", formatPersianDateTime(order.createdAtEpochMs))
                     if (order.notes.isNotBlank()) AdminRow("توضیحات مشتری", order.notes)
@@ -349,14 +317,22 @@ fun AdminOrderDetailScreen(
                     border = BorderStroke(1.dp, ArianaColors.Border)
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("عملیات اجرایی مدیر", style = ArianaTypography.SectionHeading)
-                        if(connected){
-                            Text(when{execution==null->"وضعیت مسئول در حال بررسی";mine&&uncertain->"مسئول: شما؛ نتیجهٔ اپراتور نامعلوم";mine->"مسئول اجرا: شما";execution?.isNull("manager")==false->"مسئول دیگر: "+execution?.optString("manager");else->"بدون مسئول"})
-                            TextButton(enabled=!executionBusy,onClick={scope.launch{handleJob("read")}}){Text("تازه‌سازی وضعیت")}
-                            if(!mine && execution?.isNull("manager")==true) TextButton(enabled=!executionBusy,onClick={scope.launch{handleJob("claim")}}){Text("گرفتن مسئولیت اجرا")}
-                            if(mine) TextButton(enabled=!executionBusy && note.isNotBlank(),onClick={scope.launch{handleJob(if(uncertain)"resolved" else "uncertain")}}){Text(if(uncertain)"ثبت رفع ابهام با توضیح" else "ثبت نتیجهٔ نامعلوم اپراتور")}
-                            if(executionError.isNotEmpty()) Text(executionError)
-                        }
+                        if (connected && !mine) {
+                            when {
+                                executionBusy -> LinearProgressIndicator()
+                                execution == null -> {
+                                    Text(executionError.ifBlank { "بررسی وضعیت سفارش" })
+                                    TextButton(onClick={scope.launch{handleJob("read")}}){Text("بررسی دوباره")}
+                                }
+                                execution?.isNull("manager") == true ->
+                                    Column {
+                                        PrimaryButton(text="شروع انجام سفارش", enabled=state.isOnline, onClick={scope.launch{handleJob("claim")}})
+                                        Text("برای ویرایش یا برگشت وجه، ابتدا انجام سفارش را شروع کنید.",style=ArianaTypography.Secondary)
+                                    }
+                                else -> Text("سفارش در دست بررسی مدیر دیگری است.")
+                            }
+                        } else {
+                        if (uncertain) Text("نتیجهٔ تحویل نامعلوم است. دوباره ارسال نکنید.")
                         AppTextField(
                             value = note,
                             onValueChange = { note = it.take(500) },
@@ -364,8 +340,12 @@ fun AdminOrderDetailScreen(
                             testTag="execution_reference",
                             placeholder = "مثال: UC ارسال شد یا شماره اشتباه است"
                         )
+                        if(mine) TextButton(enabled=!executionBusy && state.isOnline && note.isNotBlank(),onClick={scope.launch{handleJob(if(uncertain)"resolved" else "uncertain")}}){
+                            Text(if(uncertain)"ثبت نتیجهٔ بررسی" else "نتیجهٔ تحویل نامعلوم است")
+                        }
+                        if (!uncertain) {
                         PrimaryButton(
-                            text = "تکمیل سفارش (انجام شد)",
+                            text = "تکمیل سفارش",
                             enabled = state.isOnline && (!connected || mine && !uncertain && note.isNotBlank()) && !executionBusy,
                             isLoading = state.actionInProgress,
                             onClick = { onUpdateStatus(OrderStatus.COMPLETED, note.ifBlank { "تحویل کامل خدمت توسط مدیر" }) },
@@ -377,6 +357,8 @@ fun AdminOrderDetailScreen(
                             tint = ArianaColors.Error,
                             onClick = { confirmCancel = true }
                         )
+                        }
+                        }
                     }
                 }
             } else {
@@ -385,14 +367,21 @@ fun AdminOrderDetailScreen(
                     color = ArianaColors.SurfaceMuted
                 ) {
                     Text(
-                        text = "این سفارش به وضعیت نهایی (${order.status.persianLabel}) رسیده و برای جلوگیری از تغییر تکراری یا برگشت وجه مضاعف قفل شده است.",
+                        text = "وضعیت نهایی: ${order.status.persianLabel}. سابقهٔ مالی این سفارش حفظ می‌شود.",
                         style = ArianaTypography.Secondary,
                         modifier = Modifier.padding(14.dp)
                     )
                 }
             }
+            JahanReceipt(order.publicReceipt())
+            var extra by remember(order.id) { mutableStateOf(false) }
             val admin = (state.authState as? AuthUiState.Authenticated)?.user
-            if (order.status == OrderStatus.COMPLETED && state.isOnline &&
+            if (connected && order.status==OrderStatus.COMPLETED)
+                TextButton(onClick={extra=!extra}) { Text(if(extra)"بستن گزینه‌ها" else "گزینه‌های مالی") }
+            if (connected && state.isOnline && admin?.role==UserRole.ADMIN && admin.isActive &&
+                (order.status==OrderStatus.COMPLETED || order.status!=OrderStatus.CANCELLED && mine && !uncertain && !executionBusy))
+                OrderCorrections(order,onBack)
+            if (extra && order.status == OrderStatus.COMPLETED && state.isOnline &&
                 state.backendMode == BackendMode.LiveSupabase && admin?.role == UserRole.ADMIN && admin.isActive
             ) {
                 AdminFulfillmentCostCard(adminId = admin.id, order = order)
@@ -419,7 +408,8 @@ fun AdminOrderDetailScreen(
 internal fun AdminRow(label: String, value: String) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(label, style = ArianaTypography.Secondary)
-        Text(value, style = ArianaTypography.BodyMedium.copy(fontWeight = FontWeight.SemiBold))
+        Text(value, Modifier.weight(1f).padding(start = 10.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End,
+            style = ArianaTypography.BodyMedium.copy(fontWeight = FontWeight.SemiBold))
     }
 }
 
@@ -447,7 +437,20 @@ fun AdminDepositsScreen(
         )
     }
 
-    val page=rememberBusinessWindow(state,"adminDeposits",state.allDeposits) { source,cursor->source.deposits(emptyMap(),cursor) }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    val status = listOf("pending", "approved", "rejected", "")[tab]
+    val cached = state.allDeposits.filter { status.isEmpty() || it.status.dbValue == status }
+    val page = rememberBusinessWindow(state, "adminDeposits" to status, cached) { source, cursor ->
+        source.deposits(mapOf("status" to status), cursor)
+    }
+    var selected by rememberSaveable { mutableStateOf<String?>(null) }
+    var decision by remember { mutableStateOf<Boolean?>(null) }
+    val current = page.rows.firstOrNull { it.id == selected }
+    fun closeDetail() { selected = null; decision = null }
+    BackHandler(enabled = selected != null && decision == null) { closeDetail() }
+    LaunchedEffect(page.loading, current?.id, current?.status, state.actionInProgress) {
+        if (!page.loading && !state.actionInProgress && current == null) closeDetail()
+    }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -455,7 +458,9 @@ fun AdminDepositsScreen(
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
-        AppHeader(title = "درخواست‌های شارژ حساب", showBack = true, onBack = onBack)
+        AdminPanelHeader(if (selected == null) "درخواست‌های شارژ" else "بررسی شارژ") {
+            if (selected == null) onBack() else closeDetail()
+        }
 
         if (!state.actionMessage.isNullOrBlank()) {
             Box(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
@@ -468,75 +473,94 @@ fun AdminDepositsScreen(
             Box(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) { ErrorState(state.actionError) }
         }
 
-        BusinessPageControls(page)
-        if (page.rows.isEmpty() && !page.loading) {
-            Box(Modifier.padding(ArianaSpacing.ScreenHorizontal)) {
-                EmptyState(title = "درخواست شارژی وجود ندارد", subtitle = "درخواست‌های ثبت‌شده توسط مشتریان اینجا نمایش داده می‌شوند.")
+        if (selected == null) {
+            Box(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                SegmentedControl(listOf("در انتظار", "تأیید شده", "رد شده", "همه"), tab, { tab = it })
             }
-        } else {
-            LazyColumn(
-                contentPadding = PaddingValues(horizontal = ArianaSpacing.ScreenHorizontal, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                items(page.rows, key = { it.id }, contentType = { "deposit" }) { dep ->
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = ArianaColors.Surface,
-                        border = BorderStroke(1.dp, ArianaColors.Border)
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(dep.userName, style = ArianaTypography.SectionHeading)
-                                Text(
-                                    text = formatCurrencyAmount(dep.amountMinor, dep.currency),
-                                    style = ArianaTypography.SectionHeading.copy(color = ArianaColors.PrimaryBlue)
-                                )
+            if (page.loading || page.error != null || page.page > 0 || page.next != null) BusinessPageControls(page)
+            if (page.rows.isEmpty() && !page.loading && page.error == null) {
+                Box(Modifier.padding(16.dp)) {
+                    EmptyState(title = "درخواستی پیدا نشد", subtitle = "در این بخش درخواست شارژ وجود ندارد.")
+                }
+            } else {
+                LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    items(page.rows, key = { it.id }, contentType = { "deposit" }) { dep ->
+                        Row(Modifier.fillMaxWidth().clip(groupShape(dep.id == page.rows.first().id, dep.id == page.rows.last().id))
+                            .background(Color.White).clickable { selected = dep.id }
+                            .testTag("admin_deposit_row").padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Icon(Icons.Outlined.CreditCard, null, Modifier.size(34.dp)
+                                .background(ArianaColors.CategoryRechargeBg, RoundedCornerShape(10.dp)).padding(7.dp),
+                                tint = ArianaColors.CategoryRechargeIcon)
+                            Column(Modifier.weight(1f)) {
+                                Text(dep.userName, style = ArianaTypography.CardTitle, color = PanelInk)
+                                Text(if (tab == 3) dep.status.persianLabel else dep.paymentReference, style = ArianaTypography.Caption,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
-                            Text("شماره پیگیری: ${dep.paymentReference}", style = ArianaTypography.BodyMedium)
-                            if (dep.notes.isNotBlank()) Text("توضیحات: ${dep.notes}", style = ArianaTypography.Secondary)
-                            if (state.backendMode == BackendMode.LiveSupabase && user?.role == UserRole.ADMIN) {
-                                TextButton(onClick = { selectedPaymentSnapshot = dep.id }, enabled = state.isOnline) {
-                                    Text("روش پرداخت زمان ثبت")
-                                }
-                            }
-                            if (state.backendMode == BackendMode.LiveSupabase && !dep.receiptUri.isNullOrBlank()) {
-                                TextButton(onClick = { selectedReceipt = dep }, enabled = state.isOnline) {
-                                    Text("مشاهدهٔ رسید خصوصی")
-                                }
-                            }
-                            Text("وضعیت: ${dep.status.persianLabel} • ${formatPersianDateTime(dep.createdAtEpochMs)}", style = ArianaTypography.Caption)
-
-                            if (dep.status == DepositStatus.PENDING) {
-                                AppTextField(
-                                    value = noteById[dep.id] ?: "",
-                                    onValueChange = { txt -> noteById = noteById + (dep.id to txt) },
-                                    label = "یادداشت مدیر",
-                                    placeholder = "تایید دریافت وجه..."
-                                )
-                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    PrimaryButton(
-                                        text = "تأیید و شارژ حساب",
-                                        enabled = state.isOnline && !state.actionInProgress,
-                                        onClick = { onReviewDeposit(dep.id, true, noteById[dep.id] ?: "") },
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    SecondaryButton(
-                                        text = "رد درخواست",
-                                        enabled = state.isOnline && !state.actionInProgress && !noteById[dep.id].isNullOrBlank(),
-                                        tint = ArianaColors.Error,
-                                        onClick = { noteById[dep.id]?.trim()?.takeIf(String::isNotEmpty)?.let { onReviewDeposit(dep.id, false, it) } },
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
-                            }
+                            Text(formatCurrencyAmount(dep.amountMinor, dep.currency), style = ArianaTypography.BodyMedium, color = PanelInk)
+                            Icon(Icons.Outlined.ChevronLeft, null, Modifier.size(17.dp), tint = ArianaColors.TextMuted)
                         }
                     }
                 }
             }
+        } else if (current == null) {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+        } else {
+            val dep = current
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)) {
+                AdminPanelGroup {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        AdminRow("مشتری", dep.userName)
+                        AdminRow("مبلغ", formatCurrencyAmount(dep.amountMinor, dep.currency))
+                        AdminRow("شماره پیگیری", dep.paymentReference)
+                        if (dep.notes.isNotBlank()) Text("توضیحات: ${dep.notes}", style = ArianaTypography.Secondary)
+                        if (state.backendMode == BackendMode.LiveSupabase && user?.role == UserRole.ADMIN) {
+                            TextButton(onClick = { selectedPaymentSnapshot = dep.id }, enabled = state.isOnline) {
+                                Text("روش پرداخت زمان ثبت")
+                            }
+                        }
+                        if (state.backendMode == BackendMode.LiveSupabase && !dep.receiptUri.isNullOrBlank()) {
+                            TextButton(onClick = { selectedReceipt = dep }, enabled = state.isOnline) {
+                                Text("مشاهدهٔ رسید خصوصی")
+                            }
+                        }
+                        Text("وضعیت: ${dep.status.persianLabel} • ${formatPersianDateTime(dep.createdAtEpochMs)}", style = ArianaTypography.Caption)
+
+                        if (dep.status == DepositStatus.PENDING) {
+                            AppTextField(
+                                value = noteById[dep.id] ?: "",
+                                onValueChange = { txt -> noteById = noteById + (dep.id to txt) },
+                                label = "یادداشت مدیر",
+                                placeholder = "برای رد درخواست دلیل را بنویسید"
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                PrimaryButton(text = "تأیید و شارژ", enabled = state.isOnline && !state.actionInProgress,
+                                    onClick = { decision = true }, modifier = Modifier.weight(1f))
+                                SecondaryButton(text = "رد درخواست", tint = ArianaColors.Error,
+                                    enabled = state.isOnline && !state.actionInProgress && !noteById[dep.id].isNullOrBlank(),
+                                    onClick = { decision = false }, modifier = Modifier.weight(1f))
+                            }
+                        } else if (!dep.adminNote.isNullOrBlank()) {
+                            AdminRow("یادداشت مدیر", dep.adminNote)
+                        }
+                    }
+                }
+            }
+            decision?.let { approve ->
+                val note = noteById[dep.id].orEmpty().trim()
+                val title = if (approve) "تأیید و شارژ حساب" else "تأیید رد درخواست"
+                ConfirmationDialog(title, dep.userName + "\n" + formatCurrencyAmount(dep.amountMinor, dep.currency) +
+                    "\nشماره پیگیری: " + dep.paymentReference + if (note.isNotBlank()) "\n" + note else "",
+                    confirmText = "تأیید", isDestructive = !approve, onConfirm = {
+                        decision = null
+                        if (state.isOnline && !state.actionInProgress && dep.status == DepositStatus.PENDING &&
+                            (approve || note.isNotBlank())) onReviewDeposit(dep.id, approve, note)
+                    }, onDismiss = { decision = null })
+            }
         }
     }
 }
-
 
 @Composable
 private fun PrivateReceiptDialog(

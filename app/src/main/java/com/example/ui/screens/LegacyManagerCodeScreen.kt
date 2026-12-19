@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.JahanStyle
+
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.*
@@ -58,7 +60,7 @@ internal fun LegacyManagerCodeScreen(firstLogin:Boolean,onExit:()->Unit,transfer
             val needsGrant=!flag("can_enroll")&&!flag("bootstrap")
             if(needsGrant) {
                 Text("ثبت یا بازیابی رمزساز به احراز هویت مستقل مالک نیاز دارد. رمز اصلی به‌تنهایی کافی نیست.")
-                OutlinedTextField(grant,{grant=it.trim()},label={Text("کد خصوصی انتقال یا بازیابی")},singleLine=true,
+                OutlinedTextField(grant,{grant=it.trim()},shape = JahanStyle.ControlShape, colors = JahanStyle.fieldColors(), label={Text("کد خصوصی انتقال یا بازیابی")},singleLine=true,
                     visualTransformation=PasswordVisualTransformation())
             }
             Button(enabled=!busy&&(!needsGrant||grant.length==43),onClick={
@@ -95,12 +97,12 @@ internal fun LegacyManagerCodeScreen(firstLogin:Boolean,onExit:()->Unit,transfer
         }
         if((!setup||secret!=null)&&status!=null) {
             if(flag("bootstrap")) {
-                OutlinedTextField(primary,{primary=it},label={Text("رمز موقت فعلی")},singleLine=true,visualTransformation=PasswordVisualTransformation())
-                OutlinedTextField(next,{next=it},label={Text("رمز اصلی شخصی جدید")},singleLine=true,visualTransformation=PasswordVisualTransformation())
-                OutlinedTextField(confirmation,{confirmation=it},label={Text("تکرار رمز اصلی جدید")},singleLine=true,visualTransformation=PasswordVisualTransformation())
+                OutlinedTextField(primary,{primary=it},shape = JahanStyle.ControlShape, colors = JahanStyle.fieldColors(), label={Text("رمز موقت فعلی")},singleLine=true,visualTransformation=PasswordVisualTransformation())
+                OutlinedTextField(next,{next=it},shape = JahanStyle.ControlShape, colors = JahanStyle.fieldColors(), label={Text("رمز اصلی شخصی جدید")},singleLine=true,visualTransformation=PasswordVisualTransformation())
+                OutlinedTextField(confirmation,{confirmation=it},shape = JahanStyle.ControlShape, colors = JahanStyle.fieldColors(), label={Text("تکرار رمز اصلی جدید")},singleLine=true,visualTransformation=PasswordVisualTransformation())
             }
             OutlinedTextField(code,{code=com.example.domain.model.AfghanPhoneUtils.toAsciiDigits(it).filter(Char::isDigit).take(6)},
-                label={Text("کد امنیتی شش‌رقمی")},singleLine=true,
+                shape = JahanStyle.ControlShape, colors = JahanStyle.fieldColors(), label={Text("کد امنیتی شش‌رقمی")},singleLine=true,
                 keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.NumberPassword))
             Button(enabled=!busy&&code.length==6&&(!flag("bootstrap")||(primary.isNotBlank()&&next.length>=12&&next==confirmation&&next!=primary)),
                 onClick={

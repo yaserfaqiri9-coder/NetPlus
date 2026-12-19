@@ -1,5 +1,8 @@
 package com.example.ui.components
 
+import com.example.ui.theme.JahanStyle
+import com.example.ui.screens.skySurface
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -138,11 +141,11 @@ fun AppHeader(title: String? = null, subtitle: String? = null, userName: String 
 
 @Composable
 internal fun JahanHeader(title:String, subtitle:String?=null, start:@Composable ()->Unit, end:@Composable ()->Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min=56.dp).background(ArianaColors.SurfaceMuted)
+    Row(Modifier.fillMaxWidth().heightIn(min=56.dp).background(ArianaColors.Surface)
         .padding(horizontal=12.dp, vertical=4.dp),verticalAlignment=Alignment.CenterVertically) {
         Box(Modifier.widthIn(min=44.dp), contentAlignment=Alignment.Center){ start() }
         Column(Modifier.weight(1f).padding(horizontal=6.dp),horizontalAlignment=Alignment.CenterHorizontally) {
-            Text(title,style=ArianaTypography.ScreenTitle,maxLines=2,overflow=TextOverflow.Ellipsis)
+            Text(title,style=ArianaTypography.ScreenTitle,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
             if(!subtitle.isNullOrBlank())Text(subtitle,style=ArianaTypography.Caption,maxLines=1)
         }
         Box(Modifier.widthIn(min=44.dp), contentAlignment=Alignment.Center){ end() }
@@ -151,9 +154,8 @@ internal fun JahanHeader(title:String, subtitle:String?=null, start:@Composable 
 
 @Composable
 private fun ReferenceHeaderAction(icon: String, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Box(modifier.size(40.dp).clip(RoundedCornerShape(13.dp)).background(Color.White)
-        .border(1.dp, Color(0xFFE5EBF2), RoundedCornerShape(13.dp)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        ReferenceIcon(icon, label)
+    Box(modifier.size(36.dp).skySurface().clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        ReferenceIcon(icon, label, Modifier.size(20.dp), Color.White)
     }
 }
 
@@ -201,9 +203,9 @@ fun BottomNavigation(selectedTab: BottomNavTab, onSelectTab: (BottomNavTab) -> U
 @Composable
 fun BalanceCard(balanceMinor: Long, currency: Currency, onAddBalanceClick: () -> Unit, modifier: Modifier = Modifier, onCardClick: (() -> Unit)? = null) {
     Row(modifier.fillMaxWidth().heightIn(min = 78.dp).clip(RoundedCornerShape(13.dp))
-        .background(Brush.linearGradient(listOf(Color(0xFF087CF1), Color(0xFF1260D9))))
+        .background(JahanStyle.Sky)
         .clickable(onClick = onCardClick ?: onAddBalanceClick).padding(11.dp), verticalAlignment = Alignment.CenterVertically) {
-        Image(painterResource(com.example.R.drawable.ref_wallet), null,
+        Image(painterResource(com.example.R.drawable.jn_wallet), null,
             Modifier.size(56.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xEDFFFFFF))
                 .clickable(onClick = onAddBalanceClick).testTag("balance_add_button"))
         Spacer(Modifier.width(10.dp))
