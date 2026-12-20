@@ -197,20 +197,43 @@ fun GuestStore(load:(suspend ()->String)?=null,back:(()->Unit)?=null,login:(Stri
  TextButton(onClick={visible=true}){Text("ایجاد مستقیم حساب مشتری")}
  if(!visible)return
  var face by remember{mutableStateOf<IdentityPhoto?>(null)};var doc by remember{mutableStateOf<IdentityPhoto?>(null)}
- var name by remember{mutableStateOf("")};var phone by remember{mutableStateOf("")};var document by remember{mutableStateOf("")};var unit by remember{mutableStateOf("AFN")};var verified by remember{mutableStateOf(false)};var busy by remember{mutableStateOf(false)};var code by remember{mutableStateOf("")};var msg by remember{mutableStateOf("")}
- AlertDialog(onDismissRequest={if(!busy)visible=false},title={Text("حساب مشتری جدید")},text={Column(Modifier.verticalScroll(rememberScrollState())){if(code.isEmpty()){
+ var name by remember{mutableStateOf("")};var phone by remember{mutableStateOf("")};var document by remember{mutableStateOf("")};var unit by remember{mutableStateOf("AFN")};var verified by remember{mutableStateOf(false)};var busy by remember{mutableStateOf(false)};var created by remember{mutableStateOf(false)}
+ var password by remember{mutableStateOf("")}
+ var confirmation by remember{mutableStateOf("")}
+ val passwordValid=password.length>=12 && password.toByteArray().size<=72 && password==confirmation;var msg by remember{mutableStateOf("")}
+ AlertDialog(onDismissRequest={if(!busy)visible=false},title={Text("حساب مشتری جدید")},text={Column(Modifier.verticalScroll(rememberScrollState())){if(!created){
  OutlinedTextField(name,{name=it;verified=false},label={Text("نام و تخلص")});OutlinedTextField(phone,{phone=it;verified=false},label={Text("شماره با پیش‌شمارهٔ کشور")});OutlinedTextField(document,{document=it;verified=false},label={Text("شماره تذکره")});Row{Currency.entries.forEach{u->TextButton(onClick={unit=u.code;verified=false}){Text(if(unit==u.code)"✓ "+u.code else u.code)}}}
+ listOf("رمز عبور مشتری", "تکرار رمز عبور").forEachIndexed { index, label ->
+    OutlinedTextField(
+        value=if(index==0) password else confirmation,
+        onValueChange={ if(index==0) password=it else confirmation=it },
+        label={Text(label)}, enabled=!busy, singleLine=true,
+        keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=androidx.compose.ui.text.input.KeyboardType.Password),
+        visualTransformation=androidx.compose.ui.text.input.PasswordVisualTransformation(),
+        modifier=Modifier.fillMaxWidth()
+    )
+ }
+ Text(when {
+    password.toByteArray().size>72 -> "رمز طولانی است. آن را کوتاه‌تر کنید."
+    confirmation.isNotEmpty() && password!=confirmation -> "رمز و تکرار آن یکسان نیستند."
+    else -> "رمز باید حداقل ۱۲ نویسه باشد."
+ })
  IdentityPhotoPicker("عکس تذکره",false,doc,!busy,{busy=it}){doc=it;verified=false}
  IdentityPhotoPicker("عکس شخص",true,face,!busy,{busy=it}){face=it;verified=false}
  Row{Checkbox(verified,{verified=it});Text("هویت و مالکیت این شماره را بررسی کردم.")};Text(msg)
- }else{Text("حساب ایجاد شد. این کد خصوصی را فقط به مشتری بدهید تا ظرف ۱۵ دقیقه رمز خود را تعیین کند.");androidx.compose.foundation.text.selection.SelectionContainer{Text(code)}}}},confirmButton={TextButton(enabled=verified&&!busy&&code.isEmpty()&&face!=null&&doc!=null,onClick={busy=true;scope.launch{try{
- val normalized=com.example.domain.model.accountMobile(phone)?:error("phone")
+ }else{Text("حساب ایجاد شد. مشتری می‌تواند با شماره و رمز تعیین‌شده وارد شود.")}}},confirmButton={if(!created)TextButton(enabled=verified&&!busy&&passwordValid&&face!=null&&doc!=null,onClick={busy=true
+ val submittedName=name
+ val submittedPhone=phone
+ val submittedDocument=document
+ val submittedUnit=unit
+ scope.launch{try{
+ val normalized=com.example.domain.model.accountMobile(submittedPhone)?:error("phone")
  val grant=com.example.data.remote.RegistrationPhotosRemote.intake(normalized)
  val front=JahanApi.uploadRegistrationImage(grant,"document",checkNotNull(doc).bytes,"image/jpeg")
  val person=JahanApi.uploadRegistrationImage(grant,"selfie",checkNotNull(face).bytes,"image/jpeg")
  val r=JahanApi.request(HttpMethod.Post,"/api/manager/customers/create",buildJsonObject{
  put("intake_id",grant.id);put("intake_token",grant.token);put("document_id",front.id);put("selfie_id",person.id)
- put("name",name);put("phone",normalized);put("nationalId",document);put("currency",unit);put("identityVerified",true);put("phoneVerified",true)});code=JSONObject(r.data).getString("code");document=""}catch(e:Exception){msg=when((e as? com.example.data.remote.JahanApiException)?.code){
+ put("password",password);put("confirmation",confirmation);put("name",submittedName);put("phone",normalized);put("nationalId",submittedDocument);put("currency",submittedUnit);put("identityVerified",true);put("phoneVerified",true)});check(JSONObject(r.data).getBoolean("created"));password="";confirmation="";created=true;document="";face=null;doc=null}catch(e:Exception){msg=when((e as? com.example.data.remote.JahanApiException)?.code){
  "registration_pending"->"درخواست این شماره در انتظار بررسی است."
  "registration_already_exists","23505"->"حساب این شماره موجود است."
  "identity_images_required","intake_expired"->"بارگذاری هر دو تصویر را دوباره انجام دهید."

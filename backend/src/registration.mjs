@@ -49,17 +49,18 @@ export function registerRequests(app,db,{body,writes,config}){
 export function reviewRequests(app,db,{body,writes,manager,withUser,config}){
  identityReviewRoutes(app,db,{withUser,writes,config});
  app.post('/api/manager/customers/create',async c=>{
- await identityManager(c,withUser);writes();assert(config.recoveryEnabled===true,503,"recovery_unavailable");const b=await body(c),claims=c.get('claims');
+ await identityManager(c,withUser);writes();const b=await body(c),claims=c.get('claims');
+ assert(typeof b.password==='string'&&b.password===b.confirmation&&b.password.length>=12&&Buffer.byteLength(b.password)<=72,400,'invalid_customer_password');
  b.phone=normalizeRegistrationPhone(b.phone);
  assert([b.intake_id,b.document_id,b.selfie_id].every(id=>typeof id==='string'&&uuidPattern.test(id))&&typeof b.intake_token==='string',400,'identity_images_required');
  assert(typeof b.name==='string'&&b.name.trim().length>=3&&b.name.length<=100&&typeof b.phone==='string'&&/^\+(?:937[0-9]{8}|(?!93)[1-9][0-9]{7,14})$/.test(b.phone)&&b.phoneVerified===true&&b.identityVerified===true);
  assert(typeof b.nationalId==='string'&&/^[0-9 -]{5,32}$/.test(digits(b.nationalId))&&digits(b.nationalId).replace(/\D/g,'').length>=5&&['AFN','USD','TOMAN'].includes(b.currency));
- const enc=seal(digits(b.nationalId)),uid=randomUUID(),code=randomBytes(32).toString('hex'),proof=randomBytes(32).toString('hex'),recovery=randomBytes(32).toString('hex');
- const hash=await bcrypt.hash(randomBytes(32).toString('hex'),12);
+ const enc=seal(digits(b.nationalId)),uid=randomUUID(),code=randomBytes(32).toString('hex'),proof=randomBytes(32).toString('hex');
+ const hash=await bcrypt.hash(b.password,12);
  return json(c,await db.transaction(null,async q=>{
  const intake=(await q.query("SELECT id FROM jahannet_native.registration_intakes WHERE id=$1 AND token_hash=$2 AND phone_digest=$3 AND submitted_at IS NULL AND expires_at>now() FOR UPDATE",[b.intake_id,digest(b.intake_token),identityDigest(b.phone)])).rows[0];
  assert(intake,409,'intake_expired');
- const images=await q.query("SELECT kind FROM jahannet_native.registration_assets WHERE intake_id=$1 AND ((kind='document' AND id=$2) OR (kind='selfie' AND id=$3))",[intake.id,b.document_id,b.selfie_id,...(b.country===undefined?[]:[country])]);
+ const images=await q.query("SELECT kind FROM jahannet_native.registration_assets WHERE intake_id=$1 AND ((kind='document' AND id=$2) OR (kind='selfie' AND id=$3))",[intake.id,b.document_id,b.selfie_id]);
  assert(images.rowCount===2,400,'identity_images_required');
  assert(!(await q.query("SELECT 1 FROM jahannet_native.registrations WHERE phone=$1 AND status='pending'",[b.phone])).rowCount,409,'registration_pending');
  assert(!(await q.query("SELECT 1 FROM auth.users WHERE ltrim(phone,'+')=ltrim($1,'+')",[b.phone])).rowCount,409,'registration_already_exists');
@@ -68,8 +69,7 @@ export function reviewRequests(app,db,{body,writes,manager,withUser,config}){
  const row=(await q.query('SELECT * FROM public.consume_account_assistance_token($1,$2,false)',[digest(code),digest(proof)])).rows[0];assert(row?.phone_e164===b.phone,409,'invitation_unavailable');
  await q.query("INSERT INTO auth.users(id,instance_id,aud,role,phone,phone_confirmed_at,encrypted_password,raw_app_meta_data,raw_user_meta_data,created_at,updated_at) VALUES($1,'00000000-0000-0000-0000-000000000000','authenticated','authenticated',$2,now(),$3,$4,$5,now(),now())",[uid,b.phone,hash,JSON.stringify({provider:'phone',providers:['phone']}),JSON.stringify({arianagame_server_proof:proof})]);
  await q.query("INSERT INTO jahannet_native.registrations(id,name,phone,document,province,status,reviewer,reviewed_at,customer,identity_intake_id,requested_currency) VALUES($1,$2,$3,$4,'','approved',$5,now(),$6,$7,$8)",[randomUUID(),b.name.trim(),b.phone,enc,claims.sub,uid,intake.id,b.currency]);
- await q.query('SELECT public.issue_verified_account_invitation($1,$2,$3,NULL,NULL,$4,$5,true)',[claims.sub,claims.session_id,b.phone,digest(recovery),'password_recovery']);
- return {code:recovery,expiresInSeconds:900};
+ return {created:true};
  }));});
  app.get('/api/manager/customer-evidence/:id',async c=>{
   await identityManager(c,withUser);const id=c.req.param('id');assert(uuidPattern.test(id));

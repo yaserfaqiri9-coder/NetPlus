@@ -53,6 +53,9 @@ CREATE TEMP TABLE old_inventory AS SELECT * FROM financial_inventory;
   sql+="\nRESET ROLE;\n"
   sql+="""DO $$ BEGIN IF (SELECT state FROM old_inventory) IS DISTINCT FROM (SELECT state FROM financial_inventory) THEN RAISE EXCEPTION 'migration drift'; END IF; END $$;
 SELECT 'PASS migration inventory', (SELECT count(*) FROM public.orders) prior_orders;"""
+  sql+="\nSET ROLE jahannet_owner; SET jahannet.financial_migration='reviewed';\n"+read("backend/sql/20261219-order-customer.sql")+"\nRESET ROLE;\n"
+  sql+="\nRESET ROLE; ALTER TABLE jahannet_native.registrations OWNER TO postgres; GRANT SELECT ON jahannet_native.registrations TO jahannet_owner; ALTER FUNCTION public.jahan_treasury_report(text,timestamptz,timestamptz,uuid,uuid,text,bigint,integer) OWNER TO postgres;\n"+read('backend/sql/20261219-account-country.sql')
+  sql+="\n"+read('backend/sql/20261220-legacy-package-providers.sql')+"\n"+read('backend/test/legacy-package-providers.synthetic.sql')
   execute(sql)
   print('SCHEMA OK',flush=True)
   subprocess.run(['node','backend/test/customer-controls-local.mjs'],env={**env,'PGPORT':port,'PGHOST':'127.0.0.1','PGDATABASE':'jahannet','PGUSER':'postgres','NETPLUS_FIXTURE':marker,'JAHANNET_ID_KEY':secrets.token_hex(32),'LAB_FILES':str(data.parent/'uploads')},check=True)

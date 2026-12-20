@@ -655,7 +655,7 @@ async function notificationsPage(args){
 }
 function profilePage(){
  const link=node('a','طراحی و توسعه توسط نواتیک · درخواست مشاوره');link.href='https://novatechsoft.com/contact?utm_source=jahannet&utm_medium=web';link.target='_blank';link.rel='noopener noreferrer';
- return panel('حساب کاربری',link,button('دریافت نسخهٔ اندروید ۲٫۵٫۹',()=>download('android/update','JahanNet-2.5.9-v34-release.apk')),row('شناسه',profile.id),row('ارز حساب',units[profile.currency]),row('ایمیل',profile.email||'—'),text('شماره تماس اختیاری برای پیگیری سفارش است و شماره ورود حساب را تغییر نمی‌دهد.','muted'),controls(button('هویت حساب',()=>navigate('identity')),button('تغییر رمز عبور',()=>navigate('customerPassword')),button('زبان و اعلان‌ها',()=>navigate('preferences'))),form([field('full_name','نام کامل',profile.full_name,{required:true,min:2,max:100}),field('phone','شماره تماس',profile.phone,{type:'tel',max:20,dir:'ltr'})],'ذخیره مشخصات',async d=>{const saved=await mutate('data/profiles?id='+encodeURIComponent(profile.id),{full_name:d.full_name.trim(),phone:d.phone.trim()?afghanPhone(d.phone):''},'PATCH');profile=Array.isArray(saved)?saved[0]:saved;await navigate('profile',{},false);tell('مشخصات ذخیره شد.');}));
+ return panel('حساب کاربری',link,button('دریافت نسخهٔ اندروید ۲٫۵٫۱۰',()=>download('android/update','JahanNet-2.5.10-v35-release.apk')),row('شناسه',profile.id),row('ارز حساب',units[profile.currency]),row('ایمیل',profile.email||'—'),text('شماره تماس اختیاری برای پیگیری سفارش است و شماره ورود حساب را تغییر نمی‌دهد.','muted'),controls(button('هویت حساب',()=>navigate('identity')),button('تغییر رمز عبور',()=>navigate('customerPassword')),button('زبان و اعلان‌ها',()=>navigate('preferences'))),form([field('full_name','نام کامل',profile.full_name,{required:true,min:2,max:100}),field('phone','شماره تماس',profile.phone,{type:'tel',max:20,dir:'ltr'})],'ذخیره مشخصات',async d=>{const saved=await mutate('data/profiles?id='+encodeURIComponent(profile.id),{full_name:d.full_name.trim(),phone:d.phone.trim()?afghanPhone(d.phone):''},'PATCH');profile=Array.isArray(saved)?saved[0]:saved;await navigate('profile',{},false);tell('مشخصات ذخیره شد.');}));
 }
 async function supportPage(){const data=await rows('app_settings',{id:'global'},'id.asc'),s=data[0]||{};return panel('پشتیبانی',row('شماره تماس',s.support_phone||'—'),row('تلگرام',s.support_telegram||'—'),row('ایمیل',s.support_email||'—'),text(s.payment_instructions||''));}
 function menuPage(){const p=panel('منو');for(const key of ['home','profile','wallet','finance','ledger','orders','hawala','hawalaList','notifications','services','support','network'])p.append(button(labels[key],()=>navigate(key),'menu-link'));p.append(button('خروج از حساب',signedOut,'danger'));return p;}
@@ -715,14 +715,22 @@ async function customersPage(args){
 }
 function createCustomerDialog(){
  let documentPhoto,facePhoto;
- openDialog('ثبت مشتری تأییدشده',form([panel('تصویر تذکره',picker(file=>{documentPhoto=file;},false,'document')),panel('عکس شخص',picker(file=>{facePhoto=file;},false,'selfie')),field('name','نام کامل','',{required:true,min:3,max:100}),field('phone','شماره افغانستان','',{type:'tel',required:true,dir:'ltr'}),field('nationalId','شماره تذکره','',{required:true,min:5,max:32,dir:'ltr'}),field('currency','ارز حساب','AFN',{options:[['AFN','افغانی'],['USD','دالر'],['TOMAN','تومان']]}),field('identity','هویت و تذکره را بررسی کردم',false,{type:'checkbox',required:true}),field('phoneVerified','مالکیت شماره را بررسی کردم',false,{type:'checkbox',required:true})],'ثبت مشتری',async d=>{if(!documentPhoto||!facePhoto)throw new Error('عکس شخص و تذکره را کامل کنید.');
+ openDialog('ثبت مشتری تأییدشده',form([panel('تصویر تذکره',picker(file=>{documentPhoto=file;},false,'document')),panel('عکس شخص',picker(file=>{facePhoto=file;},false,'selfie')),field('name','نام کامل','',{required:true,min:3,max:100}),field('phone','شماره با پیش‌شمارهٔ کشور','',{type:'tel',required:true,dir:'ltr'}),field('nationalId','شماره تذکره','',{required:true,min:5,max:32,dir:'ltr'}),field('currency','ارز حساب','AFN',{options:[['AFN','افغانی'],['USD','دالر'],['TOMAN','تومان']]}),field('password','رمز عبور مشتری (حداقل ۱۲ نویسه)','',{type:'password',required:true,min:12,dir:'ltr'}),field('confirmation','تکرار رمز عبور','',{type:'password',required:true,min:12,dir:'ltr'}),field('identity','هویت و تذکره را بررسی کردم',false,{type:'checkbox',required:true}),field('phoneVerified','مالکیت شماره را بررسی کردم',false,{type:'checkbox',required:true})],'ثبت مشتری',async (d,f)=>{
+ if(d.password!==d.confirmation)throw new Error('رمز و تکرار آن یکسان نیستند.');
+ if(new TextEncoder().encode(d.password).length>72)throw new Error('رمز طولانی است. آن را کوتاه‌تر کنید.');
+ if(!documentPhoto||!facePhoto)throw new Error('عکس شخص و تذکره را کامل کنید.');
  const number=phone(d.phone),grant=await request('auth/registration-intake',{phone:number});
  async function send(kind,file){
   const res=await fetch('/api/auth/registration-intake/'+encodeURIComponent(grant.id)+'/'+kind,{method:'POST',headers:{Authorization:'Bearer '+grant.token,'Content-Type':file.type},body:file,redirect:'error',cache:'no-store'});
   if(!res.ok)throw new Error('بارگذاری تصویر کامل نشد. دوباره تلاش کنید.');
   return (await res.json()).id;
  }
- const out=await mutate('manager/customers/create',{intake_id:grant.id,intake_token:grant.token,document_id:await send('document',documentPhoto),selfie_id:await send('selfie',facePhoto),name:d.name.trim(),phone:number,nationalId:ascii(d.nationalId),currency:d.currency,identityVerified:!!d.identity,phoneVerified:!!d.phoneVerified});showCode(out);}));
+ const out=await mutate('manager/customers/create',{password:d.password,confirmation:d.confirmation,intake_id:grant.id,intake_token:grant.token,document_id:await send('document',documentPhoto),selfie_id:await send('selfie',facePhoto),name:d.name.trim(),phone:number,nationalId:ascii(d.nationalId),currency:d.currency,identityVerified:!!d.identity,phoneVerified:!!d.phoneVerified});
+ if(!out.created)throw new Error('ساخت حساب تأیید نشد.');
+ f.reset();closeDialog();tell('حساب ایجاد شد. مشتری با شماره و رمز تعیین‌شده وارد شود.');
+ await navigate('customers',{},false);
+ }));
+ for(const input of byId('dialog-content').querySelectorAll('input[type=password]'))input.autocomplete='new-password';
 }
 function showCode(out){openDialog('تحویل کد به مشتری تأییدشده',text('کد فقط در این پنجره نمایش داده می‌شود و پس از پایان مهلت معتبر نیست.'),row('کد',out.code),row('مهلت (ثانیه)',out.expiresInSeconds));}
 async function customerCredits({id,offset=0}){
