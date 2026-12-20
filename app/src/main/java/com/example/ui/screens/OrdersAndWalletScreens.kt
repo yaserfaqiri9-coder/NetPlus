@@ -183,7 +183,7 @@ fun OrderDetailsScreen(
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OrderReceipt(order)
                     DetailRow("شماره سفارش", order.orderNumber)
-                    DetailRow("نوع خدمت", order.serviceType.persianLabel)
+                    DetailRow("نوع خدمات", order.serviceType.persianLabel)
                     DetailRow("شناسه دریافت‌کننده", order.recipientId)
                     DetailRow("قیمت پرداخت‌شده", formatCurrencyAmount(order.priceMinor, order.currency))
                     DetailRow("تاریخ ثبت", formatPersianDateTime(order.createdAtEpochMs))

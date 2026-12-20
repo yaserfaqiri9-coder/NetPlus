@@ -194,9 +194,38 @@ try{
  const home=async query=>(await call('catalog-pages/'+query,null,cust)).rows;
  for(let i=1;i<=15;i++){
   const kind=['voice','sms','internet','recharge'][i%4];
-  await call('data/games',{id:'lab-home-'+i,name:'Service '+i,subtitle:'Lab',category_id:'fx-fixture',service_type:kind==='recharge'?'mobile_recharge':'internet_package',market_kind:kind,country_name:'Lab '+i,dial_prefix:'+90',national_length:10,is_active:true,is_popular:true,home_order:16-i},manager);
+  await call('data/games',{id:'lab-home-'+i,name:'Service '+i,subtitle:'Lab',category_id:'fx-fixture',service_type:kind==='recharge'?'mobile_recharge':'internet_package',market_kind:'',country_name:'Lab '+i,dial_prefix:'+90',national_length:10,is_active:true,is_popular:true,home_order:16-i},manager);
   if(i<=5)await call('data/banners',{id:'lab-banner-'+i,title:'Test '+i,subtitle:'Lab',target_game_id:'lab-home-'+i,sort_order:6-i,is_active:true},manager);
  }
+ const regions={ir:['ایران','+98'],tr:['ترکیه','+90'],pk:['پاکستان','+92'],tj:['تاجیکستان','+992']};
+ for(const [iso,[country,prefix]] of Object.entries(regions)){
+  await call('data/telecom_providers',{id:'prov_jn_country_'+prefix.slice(1)+'_lab',code:'LAB'+iso.toUpperCase(),name:'Lab '+iso,persian_name:country,is_active:true},manager);
+  for(const kind of ['internet','sms','voice']){
+   await call('data/games',{id:'svc_jn_market_'+iso+'_'+kind,name:'Lab '+country,subtitle:kind,category_id:'fx-fixture',service_type:'internet_package',market_kind:kind,country_name:country,dial_prefix:prefix,national_length:iso==='tj'?9:10,is_active:true,is_popular:true},manager);
+  }
+ }
+ for(const kind of ['internet','sms','voice']){
+  const id='svc_jn_'+kind;
+  await db.pool.query("INSERT INTO public.games(id,name,category_id,subtitle,service_type,is_active,is_popular) VALUES($1,$1,'fx-fixture','Lab','internet_package',true,false) ON CONFLICT(id) DO UPDATE SET is_active=true,is_popular=false",[id]);
+  const guest=await api.request('/api/storefront-page?kind=service&market='+kind);
+  assert.equal(guest.status,200);
+  const choices=(await guest.json()).rows;
+  assert.equal(choices.length,5);assert.equal(new Set(choices.map(c=>c.dial_prefix)).size,5);
+  for(const g of choices.filter(c=>c.dial_prefix!=='+93')){
+   const networks=await home('telecom_providers?for_game='+g.id);
+   assert.deepEqual(networks.map(x=>x.id),['prov_jn_country_'+g.dial_prefix.slice(1)+'_lab']);
+  }
+ }
+ const baseRows=(await (await api.request('/api/storefront-page?kind=service&market=base')).json()).rows;
+ assert(baseRows.some(s=>s.id==='svc_jn_sms')&&!baseRows.some(s=>s.id.startsWith('svc_jn_market_')));
+ for(const token of [cust,manager]){
+  const list=async route=>(await call('catalog-pages/'+route,null,token)).rows;
+  assert(!(await list('games?is_active=true')).some(s=>s.id.startsWith('svc_jn_market_')));
+  const local=await list('telecom_providers?is_active=true');
+  assert(local.some(t=>t.id==='fx-awcc')&&!local.some(t=>t.id.startsWith('prov_jn_country_')));
+ }
+ assert.equal((await call('catalog-pages/telecom_providers',null,manager)).rows.filter(t=>t.id.startsWith('prov_jn_country_')).length,4);
+ console.log('PASS isolated country routing: guest, customer, manager shopping, complete editor');
  const services=await home('games?home=true');
  assert.equal(services.length,15);assert.equal(services[0].id,'lab-home-15');
  const banners=await home('banners?is_active=true');

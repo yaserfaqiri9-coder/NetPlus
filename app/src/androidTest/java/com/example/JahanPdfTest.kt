@@ -29,8 +29,17 @@ class JahanPdfTest {
         assertTrue(receipt.fields.contains("نام مشتری" to "مشتری آزمایشی"))
         assertTrue(receipt.fields.contains("ثبت‌کننده" to "ثبت آزمایشی"))
         assertTrue(order.copy(receiptInfo=null).publicReceipt().fields.none{it.first=="نام مشتری" && it.second.isNotBlank()})
+        assertTrue(receipt.fields.contains("نوع خدمات" to order.productTitle))
         val uri=saveReceiptImage(context,receipt)
         try {
+            assertEquals("image/png",context.contentResolver.getType(uri))
+            if(android.os.Build.VERSION.SDK_INT>=29){
+                context.contentResolver.query(uri,arrayOf("relative_path","is_pending"),null,null,null)!!.use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals("Pictures/JahanNet",cursor.getString(0).trimEnd('/'))
+                    assertEquals(0,cursor.getInt(1))
+                }
+            }
             val png=context.contentResolver.openInputStream(uri)!!.use{android.graphics.BitmapFactory.decodeStream(it)}
             assertEquals(1190,png.width)
             assertTrue(png.height>=1684)

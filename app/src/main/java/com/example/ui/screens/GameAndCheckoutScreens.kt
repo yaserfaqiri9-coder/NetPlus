@@ -76,9 +76,9 @@ fun GameDetailsScreen(
         "q" to search.trim(),"duration" to if(duration==0)"" else duration.toString(),
         "tab_group" to if(selectedTab==1)"VARIETY" else "PACKAGES"),enabled=selectedTab<2)
     val pageState=state.withCatalogRows(packageWindow.rows)
-    val activeProviderIds = pageState.providers.filter { it.isActive }.map { it.id }.toSet()
-    val packages = remember(pageState.products, gameId, game.isActive,providerFilter,search) {
-        pageState.products.filter { game.isActive && it.gameId == gameId && it.isVisibleInCatalog() &&
+    val activeProviderIds = pageState.providers.filter { it.isActive && game.acceptsNetwork(it.id) }.map { it.id }.toSet()
+    val packages = remember(pageState.products, gameId, game,providerFilter,search) {
+        pageState.products.filter { game.isActive && it.gameId == gameId && game.acceptsNetwork(it.providerId) && it.isVisibleInCatalog() &&
             (providerFilter.isBlank() || it.providerId==providerFilter) }
             .sortedBy { it.sortOrder }
     }
@@ -234,7 +234,7 @@ fun CheckoutScreen(
     val hasEnoughBalance = balanceMinor >= visiblePrice
     val isRetry = firstQuotePrice != null
     val canPlaceNew = (game.marketKind!="recharge" || customAmountMinor!=null || product.amountLabel.matches(Regex("[1-9][0-9]{0,11} [A-Z]{3}"))) && (game.marketKind.isEmpty() || game.deliveryVerified && product.providerId!=null) && product.isAvailableForPurchase(
-        currency, game, pageState.providers.filter { it.isActive }.map { it.id }.toSet()
+        currency, game, pageState.providers.filter { it.isActive && game.acceptsNetwork(it.id) }.map { it.id }.toSet()
     )
     val telecom = game.serviceType in listOf(ServiceType.MOBILE_RECHARGE,ServiceType.INTERNET_PACKAGE) ||
         game.id in setOf("svc_jn_sms", "svc_jn_voice")
@@ -252,7 +252,7 @@ fun CheckoutScreen(
     val genericRecharge = game.serviceType == ServiceType.MOBILE_RECHARGE && product.providerId == null
     val knownNetwork = AfghanPhoneUtils.operatorCode(recipientId)
     var manualCode by rememberSaveable(recipientId) { mutableStateOf(if(recipientId == (draft?.recipient ?: initialRecipient)) draft?.notes?.substringBefore("\n")?.removePrefix("شبکه: ") ?: initialNetwork else null) }
-    val network = pageState.providers.firstOrNull { it.isActive && (it.id == product.providerId ||
+    val network = pageState.providers.firstOrNull { it.isActive && game.acceptsNetwork(it.id) && (it.id == product.providerId ||
         genericRecharge && (it.code.equals(knownNetwork ?: manualCode,true) || knownNetwork=="ATOMA" && it.code.equals("MTN",true))) }
     val plainNotes = if(genericRecharge && network!=null) {
         "شبکه: " + network.code + "\n" + (if(notes.startsWith("شبکه: ")) notes.substringAfter("\n","") else notes).trim()
@@ -358,7 +358,7 @@ fun CheckoutScreen(
         network?.let { Text(it.persianName, style = ArianaTypography.CardTitle) }
         if (genericRecharge && knownNetwork == null) {
             Text("شبکهٔ دریافت‌کننده", style = ArianaTypography.Secondary)
-            val choices = pageState.providers.filter { it.isActive }
+            val choices = pageState.providers.filter { it.isActive && game.acceptsNetwork(it.id) }
             StoreFilters(choices.map { it.persianName }, choices.indexOfFirst { it.code == manualCode }) {
                 manualCode = choices[it].code
                 validationError = null
@@ -527,7 +527,7 @@ fun MobileRechargeScreen(
     initialPhone:String="", initialProviderId:String?=null
 ) {
     val providerWindow=rememberCatalogWindow(state,"telecom_providers",mapOf("is_active" to "true"))
-    val providers=(providerWindow.rows.mapNotNull{it.provider}+state.providers).distinctBy{it.id}.filter{it.isActive}
+    val providers=(providerWindow.rows.mapNotNull{it.provider}+state.providers).distinctBy{it.id}.filter{it.isActive && it.id.matchesProviderCountry("+93")}
     var phoneNumber by rememberSaveable(initialPhone) { mutableStateOf(initialPhone) }
     var manualProvider by rememberSaveable(phoneNumber) { mutableStateOf(initialProviderId.takeIf { phoneNumber == initialPhone }) }
     val detected = AfghanPhoneUtils.operatorCode(phoneNumber)
@@ -671,7 +671,7 @@ fun InternetPackagesScreen(state: ArianaAppUiState, onBack: () -> Unit, onBuyPac
     val productWindow=rememberCatalogWindow(state,"catalog_products",mapOf("visible" to "true","service_type" to "internet_package",
         "provider_id" to selectedProviderId.takeUnless{it=="ALL"}.orEmpty(),"duration" to duration.takeUnless{it==0}?.toString().orEmpty()),enabled=showingProducts)
     val pageState=state.withCatalogRows(productWindow.rows)
-    val providers=(providerRows+pageState.providers).distinctBy{it.id}.filter{it.isActive}
+    val providers=(providerRows+pageState.providers).distinctBy{it.id}.filter{it.isActive && it.id.matchesProviderCountry("+93")}
     val internetGames = pageState.games.filter { it.isActive && it.marketKind.isEmpty() && it.serviceType == ServiceType.INTERNET_PACKAGE }.associateBy { it.id }
     val activeProviderIds = providers.map { it.id }.toSet()
     val durations = listOf("همه","روزانه","هفتگی","ماهانه","شبانه","نامحدود","ساعتی","ترکیبی")
@@ -679,7 +679,7 @@ fun InternetPackagesScreen(state: ArianaAppUiState, onBack: () -> Unit, onBuyPac
     fun matches(item: ProductPackage, index: Int) = index == 0 ||
         Regex(terms[index], RegexOption.IGNORE_CASE).containsMatchIn(item.validityLabel.orEmpty()+" "+item.title)
     val available = pageState.products.filter { product ->
-        product.gameId in internetGames && product.isVisibleInCatalog() &&
+        product.gameId in internetGames && product.providerId?.matchesProviderCountry("+93") != false && product.isVisibleInCatalog() &&
             (selectedProviderId == "ALL" || product.providerId == selectedProviderId)
     }
     val filterIndices = durations.indices.filter { it == 0 || it == duration || available.any { p -> matches(p,it) } }

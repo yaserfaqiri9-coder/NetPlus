@@ -23,6 +23,27 @@ class HomeServicesTest {
         assertFalse(games.any { it.deliveryVerified })
     }
 
+    @Test fun countryVariantsStayInPickersEvenIfPopular() {
+        val af = entry(1)
+        val markets = listOf("internet", "voice", "sms").flatMap { kind ->
+            listOf("98","90","92","992").map { code ->
+                af.copy(game = af.game!!.copy(id="svc_jn_market_${code}_$kind", marketKind=kind, dialPrefix="+$code"))
+            }
+        }
+        assertEquals(listOf(af.game), homeServices(markets + af))
+        assertEquals(2, (markets + af).mapNotNull { it.game }.serviceTiles {}.size)
+        for (row in markets) {
+            val game = checkNotNull(row.game)
+            assertFalse(game.acceptsNetwork("af_network"))
+            for (code in listOf("98","90","92","992")) {
+                val network = "prov_jn_country_${code}_test"
+                assertEquals(game.dialPrefix == "+$code", game.acceptsNetwork(network))
+                assertFalse(af.game!!.acceptsNetwork(network))
+            }
+        }
+        assertTrue(af.game!!.acceptsNetwork("af_network"))
+    }
+
     @Test fun inactiveOrRepeatedEntriesNeverProduceExtraCards() {
         val active = entry(3)
         val hidden = entry(4).copy(category = category.copy(isActive = false))

@@ -292,3 +292,9 @@ details>summary{cursor:pointer;padding:14px 0;font-weight:700}
 .catalog-editor :is(input,textarea,select){scroll-margin-block:12px}
 @media(max-width:370px){.catalog-editor .catalog-prices{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:345px){.catalog-editor .catalog-pair{grid-template-columns:minmax(0,1fr)}}
+
+button.primary.receipt-download,a.primary.receipt-download{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:48px;padding:10px 16px;margin-block:10px 2px;background:#124bc5;color:#fff;border:0;border-radius:12px;font:inherit;font-weight:700;text-decoration:none}
+button.primary.receipt-download:hover,a.primary.receipt-download:hover{background:#0d3797}
+.receipt-arrow{position:relative;width:19px;height:20px;flex:none;border-bottom:2px solid currentColor}
+.receipt-arrow::before,.receipt-arrow::after{content:"";position:absolute;left:50%;transform:translateX(-50%);background:currentColor;width:2px;height:14px}
+.receipt-arrow::after{top:3px;width:9px;height:9px;transform:translateX(-50%) rotate(45deg);background:none;border:solid currentColor;border-width:0 2px 2px 0}

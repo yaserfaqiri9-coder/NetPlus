@@ -83,7 +83,8 @@ fun GuestStore(load:(suspend ()->String)?=null,back:(()->Unit)?=null,waiting:Boo
     var previous by remember { mutableStateOf(emptyList<String?>()) }
     var nextCursor by remember { mutableStateOf<String?>(null) }
     var serviceTitle by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
-    LaunchedEffect(retry,service,cursor) {
+    var market by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("base") }
+    LaunchedEffect(retry,service,cursor,market) {
         busy=true
         failed=false
         try {
@@ -91,10 +92,11 @@ fun GuestStore(load:(suspend ()->String)?=null,back:(()->Unit)?=null,waiting:Boo
                 if(load!=null) JSONObject().put("rows",JSONArray(load()))
                 else {
                     val params=mutableListOf("kind="+if(service==null)"service" else "product")
+                    if (service.isNullOrBlank()) params += "market=" + if (service == null) market else "base"
                     if(!service.isNullOrBlank())params+="service="+java.net.URLEncoder.encode(service,"UTF-8")
                     cursor?.let { value->val c=JSONObject(value);params+="after_at="+java.net.URLEncoder.encode(c.getString("at"),"UTF-8");params+="after_id="+java.net.URLEncoder.encode(c.getString("id"),"UTF-8") }
                     val page=JSONObject(guestRequest("storefront-page?"+params.joinToString("&")))
-                    if(service==null)page.put("banners",JSONObject(guestRequest("storefront-page?kind=banner")).getJSONArray("rows"))
+                    if(service==null && market=="base")page.put("banners",JSONObject(guestRequest("storefront-page?kind=banner")).getJSONArray("rows"))
                     page
                 }
             }
@@ -114,11 +116,17 @@ fun GuestStore(load:(suspend ()->String)?=null,back:(()->Unit)?=null,waiting:Boo
     }
     // Use the selected unit if this page offers it. Never block browsing with a modal.
     val displayedUnit = priceUnit.takeIf { it in units } ?: units.firstOrNull() ?: priceUnit
-    val services=rows.filter{it.optString("kind")=="service"}
+    val services=rows.filter { row ->
+        if (row.optString("kind") != "service") return@filter false
+        val id=row.optString("id")
+        if (market=="base") !id.startsWith("svc_jn_market_")
+        else id=="svc_jn_$market" || row.optString("market_kind")==market ||
+            (id.startsWith("svc_jn_market_") && id.endsWith("_$market"))
+    }
     val products=rows.filter{it.optString("kind")=="product"}
     val banners=bannerRows+rows.filter{it.optString("kind")=="banner"}
-    fun goBack() { cursor=null;previous=emptyList();if(service!=null){service=null;serviceTitle=null}else back?.invoke() }
-    androidx.activity.compose.BackHandler(service!=null && pending==null){goBack()}
+    fun goBack() { cursor=null;previous=emptyList();if(service!=null){service=null;serviceTitle=null}else if(market!="base"){market="base"}else back?.invoke() }
+    androidx.activity.compose.BackHandler((service!=null || market!="base") && pending==null){goBack()}
     ReferenceFrame(Modifier.safeDrawingPadding(), surface = ArianaColors.Background) {
         Column(Modifier.fillMaxSize().then(if(pending!=null)Modifier.blur(4.ru) else Modifier)){
             if(waiting) TextButton(onClick=checkNow,modifier=Modifier.fillMaxWidth()) {
@@ -138,13 +146,26 @@ fun GuestStore(load:(suspend ()->String)?=null,back:(()->Unit)?=null,waiting:Boo
                 }
                 service==null -> {
                     val groups=buildList {
-                        if(services.isNotEmpty()) add(CatalogGroup("خدمات فروشگاه",services.map { row ->
-                            CatalogTile(row.getString("title"),shopArt(row),com.example.data.remote.catalogArtworkUrl(row.optString("image_key"))){cursor=null;previous=emptyList();serviceTitle=row.getString("title");service=row.getString("id")}
+                        if(services.isNotEmpty()) add(CatalogGroup(if(market=="base") "خدمات فروشگاه" else "انتخاب کشور",services.map { row ->
+                            val id=row.getString("id")
+                            val country=if(id=="svc_jn_$market") "افغانستان" else row.optString("country_name").ifBlank { row.getString("title") }
+                            val kind=id.removePrefix("svc_jn_")
+                            CatalogTile(if(market=="base") row.getString("title") else country,shopArt(row),
+                                com.example.data.remote.catalogArtworkUrl(row.optString("image_key"))) {
+                                cursor=null
+                                previous=emptyList()
+                                if(market=="base" && id.startsWith("svc_jn_") && kind in listOf("sms","voice","internet")) {
+                                    market=kind
+                                } else {
+                                    serviceTitle=row.getString("title")
+                                    service=id
+                                }
+                            }
                         }))
-                        if(banners.isNotEmpty()) add(CatalogGroup("پیشنهادها",banners.map { row ->
+                        if(market=="base" && banners.isNotEmpty()) add(CatalogGroup("پیشنهادها",banners.map { row ->
                             CatalogTile(row.getString("title"),shopArt(row),com.example.data.remote.catalogArtworkUrl(row.optString("image_key"))){cursor=null; previous=emptyList(); serviceTitle=row.getString("title"); service=row.optString("service_id")}
                         }))
-                        add(CatalogGroup("محصولات دیگر",listOf(
+                        if(market=="base") add(CatalogGroup("محصولات دیگر",listOf(
                             CatalogTile("همهٔ بسته‌ها",null){cursor=null;previous=emptyList();service=""})))
                     }
                     CategoryPage(groups,busy,::goBack,null,null,

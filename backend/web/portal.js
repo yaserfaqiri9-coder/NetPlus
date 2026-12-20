@@ -335,7 +335,7 @@ async function home(args={}){
  if(decisionOwner!==session.user.id){decisionOwner=session.user.id;decisionStart=Date.now();}
  const [wallets,featured,ads,notifications,hs]=await Promise.all([rows('wallets',{user_id:session.user.id},'id.asc'),catalogWindow('games',{is_active:'true'},args.cursor),catalogWindow('banners',{is_active:'true'}),rows('notifications',{user_id:session.user.id},'created_at.desc,id.asc',0,10),read('hawala/settings')]);
  const wallet=wallets[0],balance=referenceBalance(wallet,true);
- const games=featured.rows.filter(x=>x.is_active&&x.category?.is_active!==false)
+ const games=featured.rows.filter(x=>!regionalService(x)&&x.is_active&&x.category?.is_active!==false)
   .sort((a,b)=>(a.home_order??1000)-(b.home_order??1000)||homeRank(a)-homeRank(b));
  const grid=node('div',null,'service-grid home-services');grid.setAttribute('aria-label','خدمات');
  for(const game of games){
@@ -362,12 +362,20 @@ async function home(args={}){
  const credit=node('a','طراحی و توسعه توسط نواتیک ↗','contact');credit.href='https://novatechsoft.com/?utm_source=jahannet&utm_medium=web';credit.target='_blank';credit.rel='noopener noreferrer';
  return [customerRow,banner,report,recharge,grid,button('همهٔ خدمات',()=>navigate('services'),'link'),featured.next||args.cursor?catalogControls('home',args,featured.next):null,notifications.some(x=>!x.is_read)?button('اعلان‌های تازه',()=>navigate('notifications')):null,credit].filter(Boolean);
 }
+function regionalService(game){
+ return ['internet','sms','voice'].includes(game.market_kind)||/^svc_jn_market_(ir|pk|tj|tr)_(internet|sms|voice)$/.test(game.id);
+}
+function operatorInCountry(provider,game){
+ const prefix=/^prov_jn_country_(\d+)_/.exec(provider.id)?.[1];
+ if(prefix)return '+'+prefix===game?.dial_prefix;
+ return !game?.market_kind||game.dial_prefix==='+93'||!game.id.startsWith('svc_jn_market_');
+}
 async function services(args){
  const browsing=!args.q&&!args.service&&!args.provider&&!args.tab&&!args.products;
  const [baseCat,window]=await Promise.all([catalog(),browsing?catalogWindow('games',{is_active:'true',...(args.favorites?{ids:favorites().slice(0,100).join(',')||'no-favorites'}:{})},args.cursor):catalogWindow('catalog_products',{visible:'true',game_id:args.service,provider_id:args.provider,tab_group:args.tab,q:args.q,validity:args.validity},args.cursor)]);
- const cat={...baseCat},wrap=node('div'),all=browsing?[]:window.rows,games=browsing?window.rows:cat.games;
+ const cat={...baseCat},wrap=node('div'),all=browsing?[]:window.rows,games=(browsing?window.rows:cat.games).filter(g=>args.favorites||!regionalService(g));
  if(browsing)cat.categories=Array.from(new Map(games.filter(g=>g.category).map(g=>[g.category.id,g.category])).values());
- const filter=form([field('q','جستجوی بسته',args.q||'',{max:100}),field('service','خدمت',args.service||'',{options:[['','همه خدمات'],...games.map(g=>[g.id,g.name])]}),field('provider','اپراتور',args.provider||'',{options:[['','همه اپراتورها'],...cat.providers.filter(p=>p.is_active).map(p=>[p.id,p.persian_name])]}),field('tab','بخش',args.tab||'',{options:[['','همه'],['PACKAGES','بسته‌ها'],['VARIETY','گزینه‌های دیگر']]})],'نمایش',d=>navigate('services',d,false));wrap.append(panel('',filter));
+ const filter=form([field('q','جستجوی بسته',args.q||'',{max:100}),field('service','خدمت',args.service||'',{options:[['','همه خدمات'],...games.map(g=>[g.id,g.name])]}),field('provider','اپراتور',args.provider||'',{options:[['','همه اپراتورها'],...cat.providers.filter(p=>p.is_active&&operatorInCountry(p)).map(p=>[p.id,p.persian_name])]}),field('tab','بخش',args.tab||'',{options:[['','همه'],['PACKAGES','بسته‌ها'],['VARIETY','گزینه‌های دیگر']]})],'نمایش',d=>navigate('services',d,false));wrap.append(panel('',filter));
  if(!args.q&&!args.service&&!args.provider&&!args.tab&&!args.products){for(const category of cat.categories.filter(x=>x.is_active)){const group=games.filter(g=>g.category_id===category.id);if(!group.length)continue;const tiles=node('div',null,'service-grid');for(const game of group){const tile=button(game.name,()=>navigate('service',{id:game.id}),'service-tile'),img=node('img');img.src=homeArt(game);img.alt='';tile.prepend(img);tiles.append(tile);}wrap.append(panel(category.title,tiles));}wrap.append(controls(button('همه بسته‌ها',()=>navigate('services',{products:'true'})),button('علاقه‌مندی‌ها',()=>navigate('services',{favorites:'true'})),button('حواله',()=>navigate('hawala'))));if(!games.length)wrap.append(empty());wrap.append(catalogControls('services',args,window.next));return wrap;}
  // The server searches parent service names and applies literal, case-insensitive filters before paging.
  const filtered=all;
@@ -375,12 +383,26 @@ async function services(args){
  add(wrap,filtered.length?grid:empty(),catalogControls('services',args,window.next),button('حواله',()=>navigate('hawala'),'link'));return wrap;
 }
 async function guestCatalog(args){
- const p=new URLSearchParams({kind:'product',q:args.q||'',service:args.service||''});if(args.cursor){p.set('after_at',args.cursor.at);p.set('after_id',args.cursor.id);}
- const [window,services]=await Promise.all([read('storefront-page?'+p,{cache:true}),read('storefront-page?kind=service',{cache:true})]);
+ const baseId=args.base||args.service||'',kind=({svc_jn_internet:'internet',svc_jn_sms:'sms',svc_jn_voice:'voice'})[baseId];
+ const p=new URLSearchParams({kind:'product',q:args.q||'',service:args.country||args.service||''});
+ if(!args.country&&!args.service)p.set('market','base');
+ if(args.cursor){p.set('after_at',args.cursor.at);p.set('after_id',args.cursor.id);}
+ const [window,services]=await Promise.all([read('storefront-page?'+p,{cache:true}),read('storefront-page?kind=service&market=base',{cache:true})]);
  const data=[...services.rows,...window.rows],wrap=node('div'),currency=args.currency||'AFN';
  if(globalThis.hasApproval?.())wrap.append(panel('در انتظار تأیید مدیر',text('تا تأیید حساب، فقط مشاهدهٔ خدمات و قیمت‌ها ممکن است.'),controls(button('بررسی وضعیت',()=>globalThis.pollApproval()),button('لغو ورود خودکار',()=>globalThis.stopApproval()))));
  else wrap.append(controls(button('ثبت نام',async()=>{await ensureIdentity();guest=false;display('register');})));
- wrap.append(form([field('q','جستجو',args.q||''),field('service','خدمت',args.service||'',{options:[['','همه خدمات'],...data.filter(x=>x.kind==='service').map(x=>[x.id,x.title])]}),field('currency','ارز نمایش',currency,{options:Object.entries(units).filter(([u])=>['AFN','USD','TOMAN'].includes(u))})],'نمایش',d=>navigate('services',d,false)));
+ const browse=form([field('q','جستجو',args.q||''),field('service','خدمت',baseId,{options:[['','همه خدمات'],...data.filter(x=>x.kind==='service').map(x=>[x.id,x.title])]}),field('currency','ارز نمایش',currency,{options:Object.entries(units).filter(([u])=>['AFN','USD','TOMAN'].includes(u))})],'نمایش',d=>navigate('services',{...d,country:d.service===baseId?args.country:''},false));
+ wrap.append(browse);
+ browse.elements.service.addEventListener('change',()=>browse.requestSubmit());
+ if(kind){
+  const menu=panel('انتخاب کشور'),countries=await read('storefront-page?kind=service&market='+kind,{cache:true});
+  for(const g of countries.rows){
+   const b=button(g.country_name||g.title,()=>navigate('services',{...args,cursor:null,country:g.id},false),args.country===g.id?'primary':'quiet');
+   b.setAttribute('aria-pressed',String(args.country===g.id));menu.append(b);
+  }
+  wrap.append(menu);
+  if(!args.country)return wrap;
+ }
  const products=window.rows,grid=node('div',null,'catalog-grid');
  for(const p of products){const price=p[priceKey(currency)];const card=recordCard(p.title,p.description,text(price&&BigInt(price)>0n?money(price,currency):'قیمت تأییدشده در دسترس نیست','price'),globalThis.hasApproval?.()?text('خرید پس از تأیید حساب'):button('ورود برای خرید',()=>{display('login');guest=false;}));const img=node('img');img.src=homeArt(p);img.alt='';img.className='product-art';card.prepend(img);grid.append(card);}
  wrap.append(products.length?grid:empty(),catalogControls('services',args,window.next));return wrap;
@@ -410,7 +432,7 @@ async function productPage({id,phone:initialPhone,networkCode}){
  behalf.onchange=updateCustomer;updateCustomer();
  const fields=[row('نام حساب',profile.full_name||'—'),behalf,customer,recipientField];
  if(telecom&&requireId)fields.push(field('customerId','شناسه مشتری',draft?.customerId||'',{required:true,max:128,dir:'ltr'}));
- const active=cat.providers.filter(x=>x.is_active);
+ const active=cat.providers.filter(x=>x.is_active&&operatorInCountry(x,service));
  const badge=networkBadge(),phone=recipientField.querySelector('input');
  const network=field('network','شبکه دریافت‌کننده','',{options:[['','انتخاب شبکه'],...active.map(x=>[x.code,x.persian_name])]});
  const select=network.querySelector('select');
@@ -481,31 +503,38 @@ async function productPage({id,phone:initialPhone,networkCode}){
 async function walletPage(){
  const [wallets,deposits,ledger]=await Promise.all([rows('wallets',{user_id:session.user.id},'id.asc'),rows('deposit_requests',{user_id:session.user.id}),rows('ledger_transactions',{user_id:session.user.id},'created_at.desc,id.asc',0,10)]);
  const w=wallets[0],balance=referenceBalance(w,false);
- return [balance,...(getPending('checkout')?[button('بازگشت به خرید ذخیره‌شده',()=>navigate('product',{id:getPending('checkout').product}))]:[]),listPanel('درخواست‌های افزایش موجودی',deposits,d=>recordCard(money(d.amount_minor,d.currency),d.payment_reference,status(d.status),row('مشتری',d.user_name||'ثبت نشده'),text(d.admin_note),text(date(d.created_at),'muted'),receiptButton('رسید درخواست شارژ',[['شناسه',d.id],['مشتری',d.user_name||'ثبت نشده'],['مرجع',d.payment_reference],['مبلغ',money(d.amount_minor,d.currency)],['وضعیت',statuses[d.status]||d.status],['تاریخ',date(d.created_at)]]))),listPanel('آخرین تراکنش‌ها',ledger,ledgerCard)];
+ return [balance,...(getPending('checkout')?[button('بازگشت به خرید ذخیره‌شده',()=>navigate('product',{id:getPending('checkout').product}))]:[]),listPanel('درخواست‌های افزایش موجودی',deposits,d=>recordCard(money(d.amount_minor,d.currency),d.payment_reference,status(d.status),row('مشتری',d.user_name||'ثبت نشده'),text(d.admin_note),text(date(d.created_at),'muted'),receiptButton('رسید درخواست شارژ',[['نوع خدمات','افزایش موجودی'],['شناسه',d.id],['مشتری',d.user_name||'ثبت نشده'],['مرجع',d.payment_reference],['مبلغ',money(d.amount_minor,d.currency)],['وضعیت',statuses[d.status]||d.status],['تاریخ',date(d.created_at)]]))),listPanel('آخرین تراکنش‌ها',ledger,ledgerCard)];
 }
 function receiptButton(title,fields){
- return button('دانلود',async()=>{
+ const download=button('دانلود عکس رسید',async()=>{
   const owner=session?.user.id,epoch=generation;
   const {makeReceipt,receiptPdf}=await import('./receipt.mjs');
   const {canvas,id}=await makeReceipt(title,fields);
   if(owner!==session?.user.id||epoch!==generation)return;
   canvas.className='receipt-paper';canvas.setAttribute('role','img');
   canvas.setAttribute('aria-label',[title,...fields.map(([k,v])=>k+' '+(v??''))].join('، '));
-  const filename='JahanNet-'+(id.replace(/[^a-zA-Z0-9_-]/g,'').slice(0,64)||Date.now())+'.pdf';
-  const file=new File([receiptPdf(canvas)],filename,{type:'application/pdf'});
+  const name='JahanNet-'+(id.replace(/[^a-zA-Z0-9_-]/g,'').slice(0,64)||Date.now());
+  const png=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+  if(!png)throw Error('آماده‌سازی تصویر رسید انجام نشد.');
+  if(owner!==session?.user.id||epoch!==generation)return;
+  const file=new File([png],name+'.png',{type:'image/png'});
   const notice=text('','muted');
-  function downloadPdf(){
-   const link=document.createElement('a'),url=URL.createObjectURL(file);
-   link.href=url;link.download=filename;document.body.append(link);link.click();link.remove();
+  function save(blob){
+   const link=document.createElement('a'),url=URL.createObjectURL(blob);
+   link.href=url;link.download=blob.name;document.body.append(link);link.click();link.remove();
    setTimeout(()=>URL.revokeObjectURL(url),60000);
   }
+  save(file);
+  const downloadPdf=()=>save(new File([receiptPdf(canvas)],name+'.pdf',{type:'application/pdf'}));
   const share=button('اشتراک‌گذاری',async()=>{
-   if(!navigator.canShare?.({files:[file]})){notice.textContent='اشتراک فایل در این مرورگر پشتیبانی نمی‌شود. فایل PDF را دانلود و ارسال کنید.';return;}
+   if(!navigator.canShare?.({files:[file]})){notice.textContent='اشتراک فایل در این مرورگر پشتیبانی نمی‌شود. عکس رسید را دانلود و ارسال کنید.';return;}
    try{await navigator.share({title,files:[file]});}catch(e){if(e.name!=='AbortError')notice.textContent='اشتراک فایل انجام نشد.';}
   });
   const copy=id?button('کپی شناسه',async()=>{try{await navigator.clipboard.writeText(id);notice.textContent='شناسه کپی شد.';}catch{notice.textContent=id;}}):null;
-  openDialog('رسید جهان نت',canvas,controls(button('دانلود PDF',downloadPdf,'primary'),share,copy),notice);
- });
+  openDialog('رسید جهان نت',canvas,controls(button('ذخیرهٔ دوبارهٔ عکس',()=>save(file),'primary'),share,button('دانلود PDF',downloadPdf),copy),notice);
+ },'primary receipt-download');
+ const icon=node('span',null,'receipt-arrow');icon.setAttribute('aria-hidden','true');download.prepend(icon);
+ return download;
 }
 function copyRecipient(value){
  return button('کپی شماره یا شناسه',async()=>{
@@ -623,7 +652,7 @@ async function orderPage({id}){
  if(info.network)p.append(row('شبکه',info.network));
  if(sim&&face!==money(x.price_minor,x.currency))p.append(row('مبلغ شارژ',face));
  if(info.rate)p.append(row('نرخ ثبت‌شده',money(info.rate.base,info.rate.source||'AFN')+' = '+money(info.rate.quote,x.currency)));
- p.append(receiptButton('رسید سفارش',[['شماره',x.order_number],['مشتری',customerName(info)],['ثبت‌کننده',info.sender||'ثبت نشده'],['شبکه',info.network||'—'],...(!sim&&info.rate?[['نرخ تبادله',money(info.rate.base,info.rate.source||'AFN')+' = '+money(info.rate.quote,x.currency)]]:[]),['محصول',sim?x.product_title:x.package_label],['دریافت‌کننده',x.recipient_id],...(sim?[['مبلغ شارژ',face]]:[['مبلغ سفارش',money(x.price_minor,x.currency)]]),['وضعیت',statuses[x.status]||x.status],['تاریخ',date(x.created_at)]],info.logo,info.code));
+ p.append(receiptButton('رسید سفارش',[['شماره',x.order_number],['نوع خدمات',({mobile_recharge:'شارژ موبایل',game_topup:'شارژ بازی',internet_package:'بسته مخابراتی',other_service:'سایر خدمات'})[x.service_type]||x.product_title],['مشتری',customerName(info)],['ثبت‌کننده',info.sender||'ثبت نشده'],['شبکه',info.network||'—'],...(!sim&&info.rate?[['نرخ تبادله',money(info.rate.base,info.rate.source||'AFN')+' = '+money(info.rate.quote,x.currency)]]:[]),['محصول',sim?x.product_title:x.package_label],['دریافت‌کننده',x.recipient_id],...(sim?[['مبلغ شارژ',face]]:[['مبلغ سفارش',money(x.price_minor,x.currency)]]),['وضعیت',statuses[x.status]||x.status],['تاریخ',date(x.created_at)]],info.logo,info.code));
  if(isAdmin()){
   p.append(copyRecipient(x.recipient_id));
   const pending=getPending('change-'+id);
@@ -671,7 +700,7 @@ async function notificationsPage(args){
 }
 function profilePage(){
  const link=node('a','طراحی و توسعه توسط نواتیک · درخواست مشاوره');link.href='https://novatechsoft.com/contact?utm_source=jahannet&utm_medium=web';link.target='_blank';link.rel='noopener noreferrer';
- return panel('حساب کاربری',link,button('دریافت نسخهٔ اندروید ۲٫۵٫۱۲',()=>download('android/update','JahanNet-2.5.12-v37-release.apk')),row('شناسه',profile.id),row('ارز حساب',units[profile.currency]),row('ایمیل',profile.email||'—'),text('شماره تماس اختیاری برای پیگیری سفارش است و شماره ورود حساب را تغییر نمی‌دهد.','muted'),controls(button('هویت حساب',()=>navigate('identity')),button('تغییر رمز عبور',()=>navigate('customerPassword')),button('زبان و اعلان‌ها',()=>navigate('preferences'))),form([field('full_name','نام کامل',profile.full_name,{required:true,min:2,max:100}),field('phone','شماره تماس',profile.phone,{type:'tel',max:20,dir:'ltr'})],'ذخیره مشخصات',async d=>{const saved=await mutate('data/profiles?id='+encodeURIComponent(profile.id),{full_name:d.full_name.trim(),phone:d.phone.trim()?afghanPhone(d.phone):''},'PATCH');profile=Array.isArray(saved)?saved[0]:saved;await navigate('profile',{},false);tell('مشخصات ذخیره شد.');}));
+ return panel('حساب کاربری',link,button('دریافت نسخهٔ اندروید ۲٫۵٫۱۳',()=>download('android/update','JahanNet-2.5.13-v38-release.apk')),row('شناسه',profile.id),row('ارز حساب',units[profile.currency]),row('ایمیل',profile.email||'—'),text('شماره تماس اختیاری برای پیگیری سفارش است و شماره ورود حساب را تغییر نمی‌دهد.','muted'),controls(button('هویت حساب',()=>navigate('identity')),button('تغییر رمز عبور',()=>navigate('customerPassword')),button('زبان و اعلان‌ها',()=>navigate('preferences'))),form([field('full_name','نام کامل',profile.full_name,{required:true,min:2,max:100}),field('phone','شماره تماس',profile.phone,{type:'tel',max:20,dir:'ltr'})],'ذخیره مشخصات',async d=>{const saved=await mutate('data/profiles?id='+encodeURIComponent(profile.id),{full_name:d.full_name.trim(),phone:d.phone.trim()?afghanPhone(d.phone):''},'PATCH');profile=Array.isArray(saved)?saved[0]:saved;await navigate('profile',{},false);tell('مشخصات ذخیره شد.');}));
 }
 async function supportPage(){const data=await rows('app_settings',{id:'global'},'id.asc'),s=data[0]||{};return panel('پشتیبانی',row('شماره تماس',s.support_phone||'—'),row('تلگرام',s.support_telegram||'—'),row('ایمیل',s.support_email||'—'),text(s.payment_instructions||''));}
 function menuPage(){const p=panel('منو');for(const key of ['home','profile','wallet','finance','ledger','orders','hawala','hawalaList','notifications','services','support','network'])p.append(button(labels[key],()=>navigate(key),'menu-link'));p.append(button('خروج از حساب',signedOut,'danger'));return p;}
@@ -802,7 +831,7 @@ async function adminDeposits(args){
  wrap.append(listPanel('درخواست‌های شارژ',data,x=>{
  const p=recordCard(x.user_name,money(x.amount_minor,x.currency),status(x.status),row('مرجع پرداخت',x.payment_reference),text(x.notes),text(x.admin_note),text(date(x.created_at),'muted'));
  if(x.payment_method_snapshot)p.append(row('روش پرداخت ثبت‌شده',x.payment_method_snapshot.name),row('حساب ثبت‌شده',x.payment_method_snapshot.account_number));
- p.append(receiptButton('رسید درخواست شارژ',[['مشتری',x.user_name],['مرجع',x.payment_reference],['مبلغ',money(x.amount_minor,x.currency)],['وضعیت',statuses[x.status]||x.status],['تاریخ',date(x.created_at)],['شناسه',x.id]]));
+ p.append(receiptButton('رسید درخواست شارژ',[['نوع خدمات','افزایش موجودی'],['مشتری',x.user_name],['مرجع',x.payment_reference],['مبلغ',money(x.amount_minor,x.currency)],['وضعیت',statuses[x.status]||x.status],['تاریخ',date(x.created_at)],['شناسه',x.id]]));
  if(x.receipt_url&&!x.receipt_url.includes('://'))p.append(button('رسید خصوصی',()=>download('files/receipts/'+x.receipt_url,'deposit-receipt')));
  if(x.status==='pending'){const note=field('note','توضیحات مدیر','',{multiline:true,max:500}),n=()=>note.querySelector('textarea').value.trim();p.append(note,controls(button('تأیید و افزایش موجودی',()=>confirmAction('تأیید پرداخت','پرداخت بانکی '+money(x.amount_minor,x.currency)+' با سند تطبیق داده شد.',async()=>{try{await rpc('admin_review_deposit_request',{p_deposit_id:x.id,p_approve:true,p_admin_note:n()});}
  catch(e){if(e.code!=='DEPOSIT_DUPLICATE_CREDIT')throw e;openDialog('مرجع پرداخت تکراری است',text(e.message),text('اعتبار جدیدی اضافه نشد.'),button('بستن',closeDialog));return;}await navigate('adminDeposits',args,false);}),'primary'),button('رد درخواست',()=>{if(!n())throw new Error('دلیل رد لازم است.');return confirmAction('رد درخواست شارژ',n(),async()=>{await rpc('admin_review_deposit_request',{p_deposit_id:x.id,p_approve:false,p_admin_note:n()});await navigate('adminDeposits',args,false);});},'danger')));}
@@ -939,6 +968,7 @@ async function catalogEditor(table,old,baseCat,draft={}){
     const o=node('option',title);o.value=id;select.append(o);
    }
    if([...select.options].some(o=>o.value===prior))select.value=prior;cursor=page.next;more.disabled=!cursor;
+   if(type==='provider')select.dispatchEvent(new Event('change'));
   };
   const more=button('صفحه بعد گزینه‌ها',()=>load(true));more.disabled=true;
   const find=button('جستجو',()=>load(false));
@@ -1007,9 +1037,13 @@ async function catalogEditor(table,old,baseCat,draft={}){
   const inherit=f.elements.namedItem('requires_player_id').options[0];
   const syncId=()=>{
    const base=cat.games.find(x=>x.id===service.value);
+   for(const option of provider.options){
+    const outside=option.value&&!operatorInCountry({id:option.value},base);
+    option.hidden=option.disabled=Boolean(outside&&option.value!==provider.value);
+   }
    inherit.textContent='مطابق خدمت'+(base?(base.requires_player_id?' (الزامی)':' (بدون شناسه)'):'');
   };
-  service.addEventListener('change',()=>{provider.value='';syncId();});syncId();
+  provider.addEventListener('change',syncId);service.addEventListener('change',()=>{provider.value='';syncId();});syncId();
  }
  if(table==='games'){
   const market=f.elements.namedItem('market_kind'),country=f.querySelector('.catalog-country');
@@ -1080,7 +1114,7 @@ function favorites(){
 async function networksPage(args){
  const list=await catalogWindow('telecom_providers',{is_active:'true'},args.cursor);
  const wrap=panel('شبکه‌های فعال');
- for(const op of list.rows){
+ for(const op of list.rows.filter(p=>operatorInCountry(p))){
   const item=button(op.persian_name||op.name,()=>navigate('services',{provider:op.id}),'network-option');
   item.prepend(...operatorLogo(op.logo_key,op.code));wrap.append(item);
  }
@@ -1104,6 +1138,7 @@ async function servicePage(args){
  }
  if(kind&&!args.networkSelected){
   const networks=await catalogWindow('telecom_providers',generic?{is_active:'true'}:{for_game:id},args.cursor);
+  const localNetworks=networks.rows.filter(op=>operatorInCountry(op,game));
   const menu=panel(game.name,text(game.country_name||'افغانستان'));
   const tel=field('mobile','شمارهٔ دریافت‌کننده (اختیاری)',args.phone||'',{type:'tel',dir:'ltr',max:24});
   const input=tel.querySelector('input'),badge=networkBadge(),choices=node('div',null,'network-options');
@@ -1115,11 +1150,11 @@ async function servicePage(args){
   };
   function update(){
    const code=domestic?operatorCode(input.value):null;
-   const detected=networks.rows.find(op=>providerMatch(op,code));
+   const detected=localNetworks.find(op=>providerMatch(op,code));
    badge.refresh(detected,code?'بسته‌ای برای این شبکه در این صفحه موجود نیست.':'');
    choices.replaceChildren();
    if(!code)choices.append(button('همهٔ شبکه‌ها',()=>select(null)));
-   for(const op of networks.rows){
+   for(const op of localNetworks){
     if(!op.is_active||code&&!providerMatch(op,code))continue;
     const item=button(detected?'نمایش بسته‌ها و مبالغ':op.persian_name,()=>select(op),detected?'primary':'network-option');
     if(!detected)item.prepend(...operatorLogo(op.logo_key,op.code));
@@ -1132,7 +1167,7 @@ async function servicePage(args){
  const products=await catalogWindow('catalog_products',{game_id:id,visible:'true',...(generic?{provider_or_generic:args.provider}:{provider_id:args.provider}),q:args.q,validity:args.validity,tab_group:args.group},args.cursor);
  const favorite=favorites().includes(id),wrap=panel(game.name,text(game.subtitle),controls(button(favorite?'حذف از علاقه‌مندی‌ها':'افزودن به علاقه‌مندی‌ها',async()=>{const next=favorites().filter(x=>x!==id);if(!favorite)next.push(id);localStorage.setItem('jahannet-favorites:'+session.user.id,JSON.stringify(next));await navigate('service',{...args,id,tab},false);}),button('بسته‌ها',()=>navigate('service',{...args,id,tab:'packages'},false)),button('راهنما',()=>navigate('service',{...args,id,tab:'guide'},false))));
  if(tab==='guide'){wrap.append(text(game.description||'راهنمای دیگری ثبت نشده است.'));return wrap;}
- const all=products.rows;
+ const all=products.rows.filter(p=>p.game_id===id&&(!p.provider_id||operatorInCountry({id:p.provider_id},game)));
  const validities=[...new Set([args.validity,...all.map(x=>x.validity_label)].filter(Boolean))];
  const filter=form([field('q','جستجوی بسته',args.q||'',{max:100}),validities.length?field('validity','مدت اعتبار',args.validity||'',{options:[['','همه'],...validities.map(x=>[x,x])]}):null,field('group','بخش نمایش',args.group||'',{options:[['','همه'],['PACKAGES','بسته‌ها'],['VARIETY','گزینه‌های دیگر']]})],'نمایش بسته‌ها',d=>navigate('service',{...args,...d,cursor:null,trail:[]},false));
  wrap.append(filter);
@@ -1211,7 +1246,7 @@ function referenceBalance(wallet,home=false){
 
 async function previewPrivateReceipt(path,name){
  const blob=await rawFile(path);const body=node('div');showPreview(Object.assign(blob,{name}),body);
- const url=URL.createObjectURL(blob),link=node('a','دانلود رسید','contact');link.href=url;link.download=name;link.rel='noopener';body.append(link);
+ const url=URL.createObjectURL(blob),link=node('a','دانلود رسید بانکی','primary receipt-download');link.href=url;link.download=name;link.rel='noopener';body.append(link);
  // The bounded blob is released when the dialog closes.
  dialog.addEventListener('close',()=>URL.revokeObjectURL(url),{once:true});
  openDialog('رسید بانکی',body);

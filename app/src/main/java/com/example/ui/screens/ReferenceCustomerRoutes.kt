@@ -30,7 +30,7 @@ internal fun GameService.tile(navigate:(Any)->Unit):CatalogTile {
 
 // Hawala is a separate shortcut. Catalog entries keep the order assigned in the panel.
 internal fun List<GameService>.serviceTiles(navigate: (Any) -> Unit): List<CatalogTile> =
-    map { it.tile(navigate) }.toMutableList().apply {
+    filterNot { it.isCountryPackage() }.map { it.tile(navigate) }.toMutableList().apply {
         add(minOf(size, 10), CatalogTile("حواله", R.drawable.jn_transfer) { navigate(RouteHawala) })
     }
 

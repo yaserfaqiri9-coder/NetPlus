@@ -26,9 +26,17 @@ export function catalogPages(app,db,{withUser}){
   assert([...params.keys()].every(k=>allowed.has(k)),400,'unsupported_filter');
   const bind=x=>{values.push(x);return '$'+values.length;};
   const col=name=>'t.'+db.column(table,name);
-  // Unscoped customer lists feed Afghan recharge and domestic packages in v36.
+  // A manager browsing the shop must see the same country as a customer.
+  // Unfiltered editor queries still need the complete provider and service lists.
+  const shop=params.get('is_active')==='true'||params.get('home')==='true';
+  if(table==='games'&&shop&&!params.get('market')&&!params.get('id')&&!params.get('ids')&&!params.has('is_archived'))
+   where.push("t.market_kind NOT IN ('internet','voice','sms')");
   if(table==='telecom_providers'&&!params.get('for_game')&&!params.get('id'))
-   where.push("(NOT starts_with(t.id,'prov_jn_country_') OR public.is_admin())");
+   where.push(shop?"NOT starts_with(t.id,'prov_jn_country_')":"(NOT starts_with(t.id,'prov_jn_country_') OR public.is_admin())");
+  if(product&&params.get('visible')==='true')
+   where.push(`(t.provider_id IS NULL OR CASE WHEN starts_with(t.provider_id,'prov_jn_country_')
+     THEN g.market_kind IN ('internet','voice','sms') AND g.dial_prefix='+'||split_part(t.provider_id,'_',4)
+     ELSE NOT starts_with(g.id,'svc_jn_market_') END)`);
   for(const key of filters)if(params.has(key)&&params.get(key)!==''){
    const v=params.get(key);assert(v.length<=4096);
    if(key==='for_game'){

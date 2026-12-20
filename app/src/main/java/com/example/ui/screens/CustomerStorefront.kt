@@ -51,7 +51,7 @@ import com.example.ui.theme.ArianaTypography
 // Home lists the same visible catalog as Services, including entries without a sale price.
 internal fun homeServices(rows: List<CatalogEntry>): List<GameService> =
     rows.asSequence().filter { it.category?.isActive != false }.mapNotNull { it.game }
-        .filter { it.isActive }.distinctBy { it.id }.sortedWith(compareBy<GameService> { it.homeOrder }.thenBy {
+        .filter { it.isActive && !it.isCountryPackage() }.distinctBy { it.id }.sortedWith(compareBy<GameService> { it.homeOrder }.thenBy {
             when {
                 it.serviceType == ServiceType.INTERNET_PACKAGE -> 0
                 it.marketKind == "voice" || "مکالمه" in it.name -> 1

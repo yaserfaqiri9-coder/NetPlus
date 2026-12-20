@@ -15,6 +15,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.ui.platform.testTag
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -97,7 +100,10 @@ internal fun JahanReceipt(receipt: Receipt) {
             finally{busy=false}
         }
     }
-    TextButton(onClick={open=true}){Text("دانلود")}
+    Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally) {
+        ReceiptGallery(receipt)
+        TextButton(onClick={open=true}){Text("پیش‌نمایش و گزینه‌های PDF")}
+    }
     if(open) androidx.compose.ui.window.Dialog(onDismissRequest={open=false}, properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false)){
         Surface(modifier=Modifier.fillMaxWidth().padding(12.dp),shape=androidx.compose.foundation.shape.RoundedCornerShape(22.dp)){
             Column(Modifier.padding(12.dp)){
@@ -398,7 +404,7 @@ internal fun Order.publicReceipt():Receipt {
         if (info?.optBoolean("for_other") == true || value("customer").isEmpty())
             add("ثبت‌کننده" to value("sender"))
         add("شبکه" to value("network"))
-        add("شماره سفارش" to orderNumber);add("خدمت" to productTitle)
+        add("شماره سفارش" to orderNumber);add("نوع خدمات" to productTitle)
         if(!recharge)add("محصول" to packageLabel)
         add("دریافت‌کننده" to recipientId)
         add(if(recharge)"مبلغ شارژ" to faceLabel() else "مبلغ سفارش" to formatCurrencyAmount(priceMinor,currency))
@@ -471,9 +477,26 @@ internal fun Order.publicReceipt():Receipt {
     val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){
         if(it)save() else message="اجازهٔ ذخیره در گالری داده نشد."
     }
-    Button(enabled=!saving,onClick={
-        if(Build.VERSION.SDK_INT<29)permission.launch(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) else save()
-    }){Text(if(saving)"در حال ذخیره…" else "ذخیره عکس رسید")}
+    Button(
+        enabled=!saving,
+        modifier=Modifier.fillMaxWidth().heightIn(min=52.dp).testTag("receipt_download_image"),
+        shape=androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+        colors=ButtonDefaults.buttonColors(
+            containerColor=androidx.compose.ui.graphics.Color(0xFF1256BC),
+            contentColor=androidx.compose.ui.graphics.Color.White
+        ),
+        contentPadding=PaddingValues(horizontal=12.dp,vertical=10.dp),
+        onClick={
+            if(Build.VERSION.SDK_INT<29 && context.checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                !=android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                permission.launch(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            } else save()
+        }
+    ){
+        Icon(Icons.Outlined.Download,contentDescription=null,modifier=Modifier.size(24.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(if(saving)"در حال ذخیره…" else "دانلود عکس رسید",fontWeight=androidx.compose.ui.text.font.FontWeight.Bold)
+    }
     if(message.isNotBlank())Text(message)
     saved?.let { uri ->
         TextButton(onClick = {

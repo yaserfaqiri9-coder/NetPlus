@@ -46,7 +46,7 @@ fun HomeDashboardScreen(state: ArianaAppUiState, onOpenNotifications: () -> Unit
     onReferenceService: ((Int) -> Unit)? = null, onOpenMenu: (() -> Unit)? = null) {
     val user = (state.authState as? com.example.ui.AuthUiState.Authenticated)?.user ?: return
     var menu by remember { mutableStateOf(false) }
-    val games = state.games.filter { it.isActive && it.isPopular }.take(3)
+    val games = state.games.filter { it.isActive && !it.isCountryPackage() && it.isPopular }.take(3)
     val currency = state.wallet?.currency ?: user.currency
     if(menu) ReferenceDialog("منو", { menu = false }) {
         listOf("خانه" to {}, "گزارش مالی" to onOpenWallet, "تراکنش‌ها" to onOpenTransactions,
@@ -106,7 +106,7 @@ fun ServicesDiscoveryScreen(
     val user = (state.authState as? com.example.ui.AuthUiState.Authenticated)?.user ?: return
     val unreadCount = state.notifications.count { !it.isRead }
     val activeCategories = state.categories.filter { it.isActive }.sortedBy { it.sortOrder }
-    val popularGames = state.games.filter { it.isActive && it.isPopular }.take(3)
+    val popularGames = state.games.filter { it.isActive && !it.isCountryPackage() && it.isPopular }.take(3)
 
     Column(
         modifier = Modifier
@@ -251,7 +251,7 @@ fun GamesListScreen(
     val gameRows=gameWindow.rows.mapNotNull{it.game}
     val filteredGames = remember(gameRows, searchQuery, selectedCategoryId) {
         gameRows.filter { game ->
-            game.isActive &&
+            game.isActive && !game.isCountryPackage() &&
                 (selectedCategoryId == "ALL" || game.categoryId == selectedCategoryId) &&
                 (searchQuery.isBlank() ||
                     game.name.contains(searchQuery, ignoreCase = true) ||
@@ -334,7 +334,7 @@ fun SearchScreen(
     val productsWindow=rememberCatalogWindow(state,"catalog_products",mapOf("q" to query,"visible" to "true"))
     val pageState=state.withCatalogRows(productsWindow.rows)
     val gameRows=gamesWindow.rows.mapNotNull{it.game}
-    val providerRows=providersWindow.rows.mapNotNull{it.provider}
+    val providerRows=providersWindow.rows.mapNotNull{it.provider}.filter { it.id.matchesProviderCountry("+93") }
     val matchedGames = remember(query, gameRows) {
         if (query.isBlank()) emptyList()
         else gameRows.filter {

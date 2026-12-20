@@ -32,6 +32,18 @@ internal fun marketPhone(raw:String,prefix:String,digits:Int):String? {
     return (prefix+local).takeIf{local.length==digits&&local.all{it in '0'..'9'}}
 }
 
+internal fun GameService.isCountryPackage() = marketKind in setOf("internet", "voice", "sms")
+
+// Scoped provider IDs have the form prov_jn_country_<dial code>_<network>.
+// Legacy networks are domestic unless explicitly linked to an older custom market.
+internal fun String.matchesProviderCountry(prefix: String, legacyAllowed: Boolean = prefix == "+93"): Boolean =
+    if (startsWith("prov_jn_country_")) startsWith("prov_jn_country_" + prefix.removePrefix("+") + "_")
+    else legacyAllowed
+
+internal fun GameService.acceptsNetwork(id: String?): Boolean =
+    id == null || id.matchesProviderCountry(if (marketKind.isBlank()) "+93" else dialPrefix,
+        marketKind.isBlank() || dialPrefix == "+93" || !this.id.startsWith("svc_jn_market_"))
+
 @Composable internal fun ServiceMarket(state:ArianaAppUiState,kind:String,back:()->Unit,
     buy:(ProductPackage,String)->Unit,favorite:(String)->Unit,legacyId:String?=null,legacy:@Composable (()->Unit)->Unit){
     val markets=rememberCatalogWindow(state,"games",mapOf("market" to kind))
@@ -106,7 +118,7 @@ internal fun marketPhone(raw:String,prefix:String,digits:Int):String? {
         var offers by rememberSaveable{mutableStateOf(direct)}
         androidx.activity.compose.BackHandler(offers){if(direct)reset() else offers=false}
         if(!offers){
-            val choices=networks.rows.mapNotNull{it.provider}.filter{it.isActive}.map{op->
+            val choices=networks.rows.mapNotNull{it.provider}.filter{it.isActive && selected.acceptsNetwork(it.id)}.map{op->
                 CarrierOption(op.persianName,referenceProviderArtwork(op.code),provider==op.id,{provider=op.id; offers=true},logoUrl=catalogArtworkUrl(op.logoKey))
             }
             Box(Modifier.safeDrawingPadding()){

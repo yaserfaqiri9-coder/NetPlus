@@ -18,6 +18,9 @@ class JahanReceiptTest {
             "{\"sender\":\"Fixture\",\"face\":\"50\",\"unit\":\"AFN\"}")
         assertEquals("25 TRY",o.copy(receiptInfo="""{"face":"25","unit":"TRY"}""").faceLabel())
         val fields=o.publicReceipt().fields
+        assertTrue(fields.contains("نوع خدمات" to o.productTitle))
+        assertTrue(o.copy(serviceType=com.example.domain.model.ServiceType.GAME_TOPUP)
+            .publicReceipt().fields.contains("نوع خدمات" to o.productTitle))
         org.junit.Assert.assertTrue(fields.any{it.second.contains("50 افغانی")})
         org.junit.Assert.assertFalse(fields.any{it.second.contains("تومان")||it.second.contains("private label")})
         org.junit.Assert.assertEquals("مبلغ واقعی نامعلوم",o.copy(receiptInfo=null).faceLabel())

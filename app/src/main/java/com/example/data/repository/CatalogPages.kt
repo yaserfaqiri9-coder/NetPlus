@@ -83,8 +83,22 @@ internal fun cachedCatalogQuery(resource:String,params:Map<String,String>,cursor
     fun match(fields:List<String>,terms:List<String>) {
         where+=terms.flatMap{term->fields.map{field->args+="%"+term.replace("\\","\\\\").replace("%","\\%").replace("_","\\_")+"%";"coalesce($field,'') LIKE ? ESCAPE '\\'"} }.joinToString(" OR ","(",")")
     }
+    if (params["is_active"] == "true" && params["id"].isNullOrBlank()) {
+        if (table == "providers" && params["for_game"].isNullOrBlank())
+            where += "t.id NOT GLOB 'prov_jn_country_*'"
+        if (table == "games" && params["ids"].isNullOrBlank() && params["market"].isNullOrBlank() && "is_archived" !in params)
+            where += "t.marketKind NOT IN ('internet','voice','sms')"
+    }
     for((key,value) in params.filterValues{it.isNotBlank()})when(key) {
-        "for_game" -> {require(table=="providers");where+="t.isActive=1 AND EXISTS(SELECT 1 FROM products x WHERE x.providerId=t.id AND x.catalogVisible=1 AND x.gameId=?)";args+=value}
+        "for_game" -> {
+            require(table=="providers")
+            where += """t.isActive=1 AND EXISTS(SELECT 1 FROM games m WHERE m.id=? AND m.isActive=1 AND
+                CASE WHEN t.id GLOB 'prov_jn_country_*'
+                  THEN m.marketKind IN ('internet','voice','sms') AND instr(t.id,'prov_jn_country_'||substr(m.dialPrefix,2)||'_')=1
+                  ELSE m.id NOT GLOB 'svc_jn_market_*' AND EXISTS(SELECT 1 FROM products x WHERE x.providerId=t.id AND x.catalogVisible=1 AND x.gameId=m.id)
+                END)"""
+            args+=value
+        }
         "market" -> {require(table=="games");where+="t.isActive=1 AND t.marketKind=?";args+=value}
         "home" -> {
             require(table=="games" && value=="true")
