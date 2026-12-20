@@ -188,18 +188,30 @@ fun GuestStore(load:(suspend ()->String)?=null,back:(()->Unit)?=null,waiting:Boo
                 if (service != null) TextButton(onClick={retry++}){Text("تازه‌سازی")}
                 if(nextCursor!=null) TextButton(onClick={previous=previous+listOf(cursor);cursor=nextCursor}){Text("بعدی")}
             }
-            if(register!=null) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-                TextButton(onClick={cursor=null;previous=emptyList();service=null;serviceTitle=null}){Text("خدمات")}
-                TextButton(onClick={info="سفارش‌ها"}){Text("سفارش‌ها")}
-                TextButton(onClick={info="کیف پول"}){Text("کیف پول")}
-                if(waiting && !notificationGranted) TextButton(onClick={
-                    if(android.os.Build.VERSION.SDK_INT>=33)permission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-                    else com.example.OrderAlerts.openSettings(context)
-                }) { Text("اعلان فعال‌سازی") }
-                if(waiting) TextButton(onClick={guestScope.launch { com.example.data.remote.JahanApi.cancelApproval();back?.invoke() }}) {Text("لغو ورود خودکار")}
-                else {
-                    TextButton(onClick={login(null)}){Text("ورود")}
-                    TextButton(onClick=register){Text("ثبت نام")}
+            if(register!=null) {
+                var menu by remember { mutableStateOf(false) }
+                Row(Modifier.fillMaxWidth(), verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) {
+                        TextButton(onClick={menu=true},modifier=Modifier.fillMaxWidth()){Text("بخش‌ها ▾")}
+                        DropdownMenu(expanded=menu,onDismissRequest={menu=false}) {
+                            DropdownMenuItem(text={Text("خدمات")},onClick={menu=false;cursor=null;previous=emptyList();service=null;serviceTitle=null})
+                            DropdownMenuItem(text={Text("سفارش‌ها")},onClick={menu=false;info="سفارش‌ها"})
+                            DropdownMenuItem(text={Text("کیف پول")},onClick={menu=false;info="کیف پول"})
+                            if(waiting) DropdownMenuItem(text={Text("لغو ورود خودکار")},onClick={
+                                menu=false
+                                guestScope.launch { com.example.data.remote.JahanApi.cancelApproval();back?.invoke() }
+                            })
+                        }
+                    }
+                    if(waiting){
+                        if(!notificationGranted) TextButton(modifier=Modifier.weight(1.5f),onClick={
+                            if(android.os.Build.VERSION.SDK_INT>=33)permission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                            else com.example.OrderAlerts.openSettings(context)
+                        }) { Text("اعلان فعال‌سازی") }
+                    } else {
+                        TextButton(modifier=Modifier.weight(1f),onClick={login(null)}){Text("ورود")}
+                        TextButton(modifier=Modifier.weight(1f),onClick=register){Text("ثبت نام")}
+                    }
                 }
             }
         }
