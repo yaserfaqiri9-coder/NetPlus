@@ -655,7 +655,7 @@ async function notificationsPage(args){
 }
 function profilePage(){
  const link=node('a','طراحی و توسعه توسط نواتیک · درخواست مشاوره');link.href='https://novatechsoft.com/contact?utm_source=jahannet&utm_medium=web';link.target='_blank';link.rel='noopener noreferrer';
- return panel('حساب کاربری',link,button('دریافت نسخهٔ اندروید ۲٫۵٫۸',()=>download('android/update','JahanNet-2.5.8-v33-release.apk')),row('شناسه',profile.id),row('ارز حساب',units[profile.currency]),row('ایمیل',profile.email||'—'),text('شماره تماس اختیاری برای پیگیری سفارش است و شماره ورود حساب را تغییر نمی‌دهد.','muted'),controls(button('هویت حساب',()=>navigate('identity')),button('تغییر رمز عبور',()=>navigate('customerPassword')),button('زبان و اعلان‌ها',()=>navigate('preferences'))),form([field('full_name','نام کامل',profile.full_name,{required:true,min:2,max:100}),field('phone','شماره تماس',profile.phone,{type:'tel',max:20,dir:'ltr'})],'ذخیره مشخصات',async d=>{const saved=await mutate('data/profiles?id='+encodeURIComponent(profile.id),{full_name:d.full_name.trim(),phone:d.phone.trim()?afghanPhone(d.phone):''},'PATCH');profile=Array.isArray(saved)?saved[0]:saved;await navigate('profile',{},false);tell('مشخصات ذخیره شد.');}));
+ return panel('حساب کاربری',link,button('دریافت نسخهٔ اندروید ۲٫۵٫۹',()=>download('android/update','JahanNet-2.5.9-v34-release.apk')),row('شناسه',profile.id),row('ارز حساب',units[profile.currency]),row('ایمیل',profile.email||'—'),text('شماره تماس اختیاری برای پیگیری سفارش است و شماره ورود حساب را تغییر نمی‌دهد.','muted'),controls(button('هویت حساب',()=>navigate('identity')),button('تغییر رمز عبور',()=>navigate('customerPassword')),button('زبان و اعلان‌ها',()=>navigate('preferences'))),form([field('full_name','نام کامل',profile.full_name,{required:true,min:2,max:100}),field('phone','شماره تماس',profile.phone,{type:'tel',max:20,dir:'ltr'})],'ذخیره مشخصات',async d=>{const saved=await mutate('data/profiles?id='+encodeURIComponent(profile.id),{full_name:d.full_name.trim(),phone:d.phone.trim()?afghanPhone(d.phone):''},'PATCH');profile=Array.isArray(saved)?saved[0]:saved;await navigate('profile',{},false);tell('مشخصات ذخیره شد.');}));
 }
 async function supportPage(){const data=await rows('app_settings',{id:'global'},'id.asc'),s=data[0]||{};return panel('پشتیبانی',row('شماره تماس',s.support_phone||'—'),row('تلگرام',s.support_telegram||'—'),row('ایمیل',s.support_email||'—'),text(s.payment_instructions||''));}
 function menuPage(){const p=panel('منو');for(const key of ['home','profile','wallet','finance','ledger','orders','hawala','hawalaList','notifications','services','support','network'])p.append(button(labels[key],()=>navigate(key),'menu-link'));p.append(button('خروج از حساب',signedOut,'danger'));return p;}
@@ -928,6 +928,9 @@ async function catalogEditor(table,old,baseCat,draft={}){
  }
  if(table==='products'&&payload.is_active){
   const game=cat.games.find(g=>g.id===payload.game_id);
+  const packageService=game?.service_type==='internet_package'||(game?.service_type==='other_service'&&['svc_jn_sms','svc_jn_voice'].includes(game.id));
+  if(packageService&&!payload.provider_id)throw new Error('اپراتور بسته را انتخاب کنید.');
+  if(packageService&&!payload.validity_label)throw new Error('مدت اعتبار بسته را وارد کنید.');
   if(game?.market_kind&&(!game.delivery_verified||!payload.provider_id))throw new Error('پیش از فروش، مسیر تحویل کشور و اپراتور فعال را بررسی کنید.');
   if(!payload.catalog_visible||!cat.games.some(g=>g.id===payload.game_id&&g.is_active)||payload.provider_id&&!cat.providers.some(p=>p.id===payload.provider_id&&p.is_active)||!['price_afn','price_usd_minor','price_toman'].some(k=>BigInt(payload[k])>0n))throw new Error('برای فروش، مشخصات، خدمت فعال و قیمت مثبت تأییدشده لازم است.');}
  if(table==='banners'&&payload.is_active&&(!payload.image_key||!cat.games.some(g=>g.id===payload.target_game_id&&g.is_active)))throw new Error('تصویر و خدمت مقصد فعال لازم است.');
@@ -941,7 +944,13 @@ async function catalogEditor(table,old,baseCat,draft={}){
  if(table==='telecom_providers')payload.code=payload.code.toUpperCase();
  payload.id=original.id;
  confirmAction('ذخیره کاتالوگ',(payload.title||payload.name||payload.persian_name)+' · '+(payload.is_active?'فعال':'غیرفعال'),async()=>{await mutate('data/'+table,payload);closeDialog();await navigate('catalog',{table},false);});
- });openDialog(old?'ویرایش کاتالوگ':'افزودن به کاتالوگ',f);
+ });
+ f.classList.add('catalog-editor');
+ if(table==='products'){
+  const service=f.elements.namedItem('game_id'),provider=f.elements.namedItem('provider_id');
+  service.addEventListener('change',()=>{provider.value='';});
+ }
+ openDialog(old?'ویرایش کاتالوگ':'افزودن به کاتالوگ',f);
 }
 async function paymentMethodsPage(){
  const methods=await rows('payment_methods',{},'sort_order.asc,id.asc');

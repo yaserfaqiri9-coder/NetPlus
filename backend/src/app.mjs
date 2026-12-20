@@ -76,7 +76,7 @@ export function createApp(db, config) {
     const u=(await client.query('SELECT id,email,phone,raw_app_meta_data FROM auth.users WHERE id=$1',[userId])).rows[0];
     return {access_token:access,refresh_token:refresh,expires_in:900,user:{id:u.id,email:u.email,phone:u.phone,app_metadata:u.raw_app_meta_data},aal,session_id:id,amr};
   }
-  app.get('/api/version', c => json(c,{version:'2.5.8',revision:/^[0-9a-f]{40}$/.test(config.revision??'')?config.revision:null}));
+  app.get('/api/version', c => json(c,{version:'2.5.9',revision:/^[0-9a-f]{40}$/.test(config.revision??'')?config.revision:null}));
   app.get('/api/manager-auth-policy', c=>json(c,{policy:config.managerSecondary?'dual-static-password-v2':config.managerCodes?'password-totp-v1':'legacy-mfa'}));
   app.get('/health', async c => {
     await db.pool.query('SELECT 1'); return json(c,{status:'ok',architecture:'postgresql-node-hono',write_authority:config.writeAuthority===true});
@@ -166,10 +166,10 @@ export function createApp(db, config) {
   // Authenticated sessions only. No user-supplied path or static public URL.
   app.get('/api/android/update',async c=>{
     assert(config.androidUpgrade===true,404,'not_found');
-    const fd=await open(config.androidUpgradePath??'/opt/netplus/distribution/release33/JahanNet-2.5.8-v33-release.apk','r');
+    const fd=await open(config.androidUpgradePath??'/opt/netplus/distribution/release34/JahanNet-2.5.9-v34-release.apk','r');
     const st=await fd.stat();
     c.header('Content-Type','application/vnd.android.package-archive');
-    c.header('Content-Disposition','attachment; filename="JahanNet-2.5.8-v33-release.apk"');
+    c.header('Content-Disposition','attachment; filename="JahanNet-2.5.9-v34-release.apk"');
     c.header('Content-Length',String(st.size));
     if(c.req.method==='HEAD'){await fd.close();return c.body(null);}
     return c.body(Readable.toWeb(fd.createReadStream()));

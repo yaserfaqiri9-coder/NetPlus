@@ -259,8 +259,8 @@ android {
     manifestPlaceholders["googleAuthScheme"] = if (isolatedStagingApp.get()) "com.aistudio.arianagame.k7m2px.staging.auth" else "com.aistudio.arianagame.k7m2px.auth"
     minSdk = 24
     targetSdk = 36
-    versionCode = providers.environmentVariable("ARIANAGAME_VERSION_CODE").map(String::toInt).orElse(33).get()
-    versionName = providers.environmentVariable("ARIANAGAME_VERSION_NAME").orElse("2.5.8").get()
+    versionCode = providers.environmentVariable("ARIANAGAME_VERSION_CODE").map(String::toInt).orElse(34).get()
+    versionName = providers.environmentVariable("ARIANAGAME_VERSION_NAME").orElse("2.5.9").get()
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

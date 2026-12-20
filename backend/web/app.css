@@ -253,3 +253,12 @@ body[data-role=customer] #app-dialog .network-logo{margin-inline:auto}
 #dialog-content:has(.receipt-paper) .actions{position:sticky;bottom:0;background:white;justify-content:center;padding:8px 0}
 #dialog-content:has(.receipt-paper) .muted:empty{display:none}
 details>summary{cursor:pointer;padding:14px 0;font-weight:700}
+
+#app-dialog:has(.catalog-editor){scroll-padding-bottom:84px}
+#dialog-content:has(.catalog-editor),.catalog-editor{grid-template-columns:minmax(0,1fr)}
+.catalog-editor :is(label,input,select,textarea,.actions){min-width:0;max-width:100%;overflow-wrap:anywhere}
+.catalog-editor>button[type=submit]{position:sticky;bottom:0;z-index:2;min-height:48px;width:100%;box-shadow:0 12px 0 12px white}
+@media(max-width:600px),(max-height:520px){
+ #app-dialog:has(.catalog-editor){padding:12px;max-height:calc(100dvh - 28px - env(safe-area-inset-bottom,0px))}
+ .catalog-editor .actions{flex-wrap:wrap}
+}

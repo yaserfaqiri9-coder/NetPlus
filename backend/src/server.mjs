@@ -21,7 +21,7 @@ const app=createApp(db,{
   managerSecondary:process.env.JAHANNET_MANAGER_AUTH==='dual-static-password-v2',
   // Temporary reviewed enrollment only; existing manager policy remains until real owner acceptance.
   managerSecondaryEnrollment:process.env.JAHANNET_MANAGER_SECONDARY_ENROLLMENT==='enabled',
-  androidUpgrade:process.env.JAHANNET_ANDROID_UPGRADE==='33',
+  androidUpgrade:process.env.JAHANNET_ANDROID_UPGRADE==='34',
   filesRoot:'/var/lib/jahannet/files',
   revision:process.env.JAHANNET_RELEASE_SHA,
 });

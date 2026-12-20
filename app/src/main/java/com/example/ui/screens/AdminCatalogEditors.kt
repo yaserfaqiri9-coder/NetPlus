@@ -74,7 +74,9 @@ internal fun CatalogProductEditor(
     var picture by remember(product) { mutableStateOf(product.imageKey) }
     var uploading by remember { mutableStateOf(false) }
     val service = games.firstOrNull { it.id == gameId }
-    val needsProvider = service?.serviceType == ServiceType.INTERNET_PACKAGE
+    val legacyPackage = service?.id in setOf("svc_jn_sms", "svc_jn_voice")
+    val needsProvider = service?.serviceType == ServiceType.INTERNET_PACKAGE || legacyPackage ||
+        service?.marketKind in setOf("sms", "voice")
     val telecom = needsProvider || service?.serviceType == ServiceType.MOBILE_RECHARGE
     val prices = Triple(adminCatalogPrice(afn, Currency.AFN), adminCatalogPrice(usd, Currency.USD), adminCatalogPrice(toman, Currency.TOMAN))
     val rank = adminCatalogSort(order)
@@ -98,7 +100,7 @@ internal fun CatalogProductEditor(
         title = if (product.id.isBlank()) "افزودن بسته" else "ویرایش بسته", enabled = enabled && ready && !uploading,
         onDismiss = onDismiss, step = if (guided) step else null,
         previous = { if (step > 0 && !uploading) step-- },
-        saveLabel = if (advance) "ادامه" else "ذخیره تغییرات",
+        saveLabel = if (advance) "ادامه" else if(product.id.isBlank()) "ثبت بسته" else "ذخیره تغییرات",
 
         onSave = {
             if (advance) step++ else if (valid) onSave(product.copy(
@@ -120,17 +122,16 @@ internal fun CatalogProductEditor(
             AppTextField(title, { title = it }, label = "نام بسته", testTag = "catalog_product_title")
             CatalogChoice("خدمت", games.map { it.id to it.name }, gameId, enabled, "catalog_product_service") {
                 if (it != gameId) {
-                    val previous = service?.serviceType
                     gameId = it
-                    if (previous != games.firstOrNull { game -> game.id == it }?.serviceType) {
-                        providerId = null
-                        active = false
-                    }
+                    providerId = null
+                    active = false
                 }
             }
             if (telecom) {
-                CatalogChoice("اپراتور", listOf("" to "بدون اپراتور مشخص") + providers.map { it.id to it.persianName },
+                CatalogChoice("اپراتور", listOf("" to (if (needsProvider) "انتخاب شبکه" else "بدون اپراتور مشخص")) +
+                    providers.map { it.id to (it.persianName.ifBlank { it.name } + if (it.isActive) "" else " (غیرفعال)") },
                     providerId.orEmpty(), enabled, "catalog_product_provider") { providerId = it.ifBlank { null } }
+                if (providers.isEmpty()) Text("فهرست اپراتورها خالی است. از بخش اپراتورها شبکه را اضافه کنید.")
             }
             AppTextField(subtitle, { subtitle = it }, label = "زیرعنوان")
             if(games.any{it.id==gameId&&it.marketKind=="recharge"})Text("مبلغ واقعی شارژ را با ارقام لاتین، یک فاصله و کد سه‌حرفی ارز به حروف بزرگ بنویسید.")
@@ -378,18 +379,24 @@ private fun CatalogEditorShell(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val back = if (step != null && step > 0) previous else onDismiss
-    Dialog(onDismissRequest = back, properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)) {
-        Column(Modifier.fillMaxSize().background(ArianaColors.Background).systemBarsPadding().imePadding()) {
-            AdminPanelHeader(title, back)
+    Dialog(onDismissRequest = back, properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false, decorFitsSystemWindows = false)) {
+        val focus = androidx.compose.ui.platform.LocalFocusManager.current
+        BoxWithConstraints(Modifier.fillMaxSize().background(ArianaColors.Background).safeDrawingPadding()) {
+          val compact = maxHeight < 320.dp
+          Column(Modifier.fillMaxSize()) {
+            if (!compact) AdminPanelHeader(title, back)
             key(step) {
-                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+                    if (compact) AdminPanelHeader(title, back)
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+                }
             }
-            Row(Modifier.fillMaxWidth().background(Color.White).padding(12.dp),
+            Row(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 12.dp, vertical = if(compact) 4.dp else 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                PrimaryButton(text = saveLabel, onClick = onSave, enabled = enabled,
+                PrimaryButton(text = saveLabel, onClick = { focus.clearFocus(force = true); onSave() }, enabled = enabled,
                     modifier = Modifier.weight(1f), testTag = "catalog_editor_save")
                 TextButton(onClick = onDismiss) { Text("انصراف") }
+            }
             }
         }
     }

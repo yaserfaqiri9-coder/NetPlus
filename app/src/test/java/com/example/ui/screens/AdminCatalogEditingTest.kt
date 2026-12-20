@@ -40,6 +40,30 @@ class AdminCatalogEditingTest {
         compose.runOnIdle { assertEquals(draft.copy(priceUsdMinor = 123, catalogVisible = true), saved) }
     }
 
+    @Test fun legacy_sms_and_voice_preserve_and_change_operator_without_enabling_sales() {
+        val games = listOf("svc_jn_sms","svc_jn_voice").map {
+            GameService(it,"cat",it,"","","","",ServiceType.DIGITAL_SERVICE,false,false,true)
+        }
+        val providers=listOf(TelecomProvider("a","ROSHAN","Roshan","روشن",0x112233,true),
+            TelecomProvider("b","AWCC","AWCC","بیسیم",0x112233,true))
+        val draft=ProductPackage("existing",games[0].id,"a","پیامک","","PACKAGES","10","روزانه","",0,0,0,false,1)
+        var saved:ProductPackage?=null
+        compose.setContent { MaterialTheme { CatalogProductEditor(draft,games,providers,true,{},{saved=it}) } }
+        val save=compose.onNodeWithTag("catalog_editor_save")
+        save.performClick()
+        compose.runOnIdle { assertEquals("a",saved?.providerId) }
+        compose.onNodeWithTag("catalog_product_service").performScrollTo().performClick()
+        compose.onNodeWithTag("catalog_product_service_option_svc_jn_voice").performClick()
+        compose.onNodeWithTag("catalog_product_provider").performScrollTo().performClick()
+        compose.onNodeWithTag("catalog_product_provider_option_b").performClick()
+        save.assertIsDisplayed().performClick()
+        compose.runOnIdle {
+            assertEquals("svc_jn_voice",saved?.gameId)
+            assertEquals("b",saved?.providerId)
+            assertFalse(requireNotNull(saved).isActive)
+        }
+    }
+
     @Test fun internet_draft_saves_operator_validity_and_exact_prices_with_explicit_activation() {
         val net = GameService("internet", "cat_internet", "بسته اینترنت", "", "", "",
             "", ServiceType.INTERNET_PACKAGE, false, false, true)

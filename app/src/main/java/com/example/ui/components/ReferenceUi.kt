@@ -100,25 +100,27 @@ private fun ReferenceModal(title: String,onDismiss: () -> Unit,sheet: Boolean,mo
         val progress by animateFloatAsState(if(entered) 1f else 0f,
             tween(if(sheet) 220 else 200,easing = androidx.compose.animation.core.CubicBezierEasing(.2f,.8f,.2f,1f)),label = "referenceModalMotion")
         val fade by animateFloatAsState(if(entered) 1f else 0f,tween(160),label = "referenceModalFade")
-        Box(Modifier.fillMaxSize().imePadding().background(Color(0x6B0F1B2D).copy(alpha = .42f * fade))
+        val typing = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
+        Box(Modifier.fillMaxSize().background(Color(0x6B0F1B2D).copy(alpha = .42f * fade))
+            .safeDrawingPadding()
             .pointerInput(onDismiss) { detectTapGestures { onDismiss() } }
             .padding(start = if(sheet) 0.dp else 20.dp,end = if(sheet) 0.dp else 20.dp,top = if(sheet) 12.dp else 16.dp,bottom = if(sheet) 0.dp else 16.dp),
             contentAlignment = if(sheet) Alignment.BottomCenter else Alignment.Center) {
             Surface(modifier.then(if(sheet) Modifier.fillMaxWidth() else Modifier.widthIn(max = 344.dp).fillMaxWidth())
-                .graphicsLayer {
+                .then(if (typing && sheet) Modifier.fillMaxHeight() else Modifier.graphicsLayer {
                     translationY = (if(sheet) 28.dp.toPx() else 6.dp.toPx()) * (1f - progress) + drag
                     scaleX = if(sheet) 1f else .98f + .02f * progress; scaleY = scaleX
                     alpha = if(sheet) 1f else .5f + .5f * progress
-                }.pointerInput(Unit) { detectTapGestures {} },
+                }).pointerInput(Unit) { detectTapGestures {} },
                 shape = if(sheet) JahanStyle.SheetShape else JahanStyle.DialogShape,
                 color = Color.White,border = BorderStroke(1.dp,Color(0xFFE6EDF4)),shadowElevation = 8.dp) {
                 Column {
-                    if(sheet) Box(Modifier.fillMaxWidth().height(24.dp).pointerInput(onDismiss) {
+                    if(sheet && !typing) Box(Modifier.fillMaxWidth().height(24.dp).pointerInput(onDismiss) {
                         detectVerticalDragGestures(
                             onVerticalDrag = { change, amount -> change.consume(); drag = (drag + amount).coerceAtLeast(0f) },
                             onDragEnd = { if(drag > 70.dp.toPx()) onDismiss() else drag = 0f },onDragCancel = { drag = 0f })
                     },contentAlignment = Alignment.Center) { Box(Modifier.size(36.dp,4.dp).background(Color(0xFFD3DCE6),RoundedCornerShape(4.dp))) }
-                    Row(Modifier.fillMaxWidth().padding(start = 18.dp,end = 18.dp,top = if(sheet) 2.dp else 17.dp,bottom = 8.dp),verticalAlignment = Alignment.CenterVertically) {
+                    if (!sheet || !typing) Row(Modifier.fillMaxWidth().padding(start = 18.dp,end = 18.dp,top = if(sheet) 2.dp else 17.dp,bottom = 8.dp),verticalAlignment = Alignment.CenterVertically) {
                         Text(title,style = ArianaTypography.ScreenTitle.copy(fontSize = 17.sp,lineHeight = 26.35.sp),modifier = Modifier.weight(1f))
                         TextButton(onClick = onDismiss,modifier = Modifier.size(44.dp),contentPadding = PaddingValues(0.dp),shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.textButtonColors(containerColor = Color(0xFFF4F7FA))) {
@@ -129,9 +131,9 @@ private fun ReferenceModal(title: String,onDismiss: () -> Unit,sheet: Boolean,mo
                             }
                         }
                     }
-                    Column(Modifier.weight(1f,fill = false).verticalScroll(rememberScrollState()).padding(start = 20.dp,end = 20.dp,top = 2.dp,bottom = 16.dp),content = content)
+                    Column(Modifier.weight(1f,fill = typing && sheet).verticalScroll(rememberScrollState()).padding(start = 20.dp,end = 20.dp,top = 2.dp,bottom = 16.dp),content = content)
                     HorizontalDivider(color = Color(0xFFEDF1F5))
-                    Row(Modifier.fillMaxWidth().padding(start = 18.dp,end = 18.dp,top = 12.dp,bottom = if(sheet) 20.dp else 18.dp).navigationBarsPadding(),
+                    Row(Modifier.fillMaxWidth().padding(start = 18.dp,end = 18.dp,top = if(typing) 4.dp else 12.dp,bottom = if(typing) 4.dp else if(sheet) 12.dp else 18.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),verticalAlignment = Alignment.CenterVertically,content = actions)
                 }
             }
