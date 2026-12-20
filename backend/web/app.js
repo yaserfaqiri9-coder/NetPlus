@@ -200,13 +200,17 @@ submit('register-form', async (form, data) => {
 submit('login-form', async (form, data) => {
   operationStage='password';
   data.login = phone(data.login).replace(/^00(?=[0-9]+$)/,'+');
-  const result = await request('auth/password',data); form.reset();
+  const result = await request('auth/password',{...data,auto_activate:!privateOwnerAcceptance}); form.reset();
   if(privateOwnerAcceptance&&result.user?.id!=='df3f392f-36e7-4fe7-bd4b-a92eb399e035'){
     if(result.access_token)await request('auth/logout',{},result.access_token).catch(()=>{});
     throw new Error('این مسیر فقط برای پذیرش خصوصی مالک است.');
   }
-  if (result.registration_status === 'pending') { tell('درخواست ثبت‌نام شما در انتظار تأیید مدیر است.'); return; }
+  if (result.registration_status === 'pending') { await window.awaitApproval(result); return; }
   if (result.registration_status === 'rejected') { tell('درخواست رد شده است. ' + (result.reason || ''),true); return; }
+  await openSignedIn(result);
+});
+async function openSignedIn(result){
+  forgetApproval();
   remember(result);
   try {
     operationStage='profile';
@@ -221,7 +225,56 @@ submit('login-form', async (form, data) => {
       nextAssertion = null; await showManagerCode();
     } else { await ensurePortal();await window.startPortal(); }
   } catch(e) { if (!profile && session) await signedOut().catch(()=>{}); throw e; }
-});
+}
+const waitingKey='jahannet-pending-activation-v1';
+let approval=null,checking=false;
+function forgetApproval(){
+ approval=null;
+ try { sessionStorage.removeItem(waitingKey); } catch {}
+}
+window.hasApproval=()=>!!approval;
+window.stopApproval=()=>{forgetApproval();display('login');};
+window.awaitApproval=async result=>{
+ if(privateOwnerAcceptance||session)return;
+ if(result?.approval_token&&result.approval_id){
+  approval={approval_id:result.approval_id,approval_token:result.approval_token};
+  try { sessionStorage.setItem(waitingKey,JSON.stringify(approval)); } catch {}
+ }
+ try {await ensurePortal();await window.startGuestPortal();}catch {display('login');}
+ tell(approval?'در انتظار تأیید مدیر هستید. پس از تأیید، ورود در همین برگه خودکار است.':'درخواست ثبت شد. بعد از تأیید وارد شوید.');
+};
+async function pollApproval(){
+ if(!approval||session||busy||checking||document.hidden||!navigator.onLine||privateOwnerAcceptance)return;
+ checking=true;
+ const claim=approval;
+ try {
+  const result=await request('auth/approval',claim);
+  if(session||claim!==approval)return;
+  if(result.registration_status==='pending')return;
+  if(result.registration_status==='rejected'){
+   window.stopApproval();tell('درخواست تأیید نشد. برای دیدن دلیل با شماره و رمز وارد شوید.',true);return;
+  }
+  await openSignedIn(result);
+  tell('حساب شما فعال شد. خوش آمدید!');
+ }catch(e){
+  if(!approval){
+   tell('حساب تأیید شد. بارگذاری کامل نشد، دوباره وارد شوید.',true);
+   if(!session)display('login');
+   return;
+  }
+  if(e.code==='approval_expired'&&approval===claim){
+   window.stopApproval();tell('برای بررسی وضعیت، با شماره و رمز خود وارد شوید.',true);
+  }
+ }finally{checking=false;}
+}
+window.pollApproval=pollApproval;
+if(!privateOwnerAcceptance){
+ try { approval=JSON.parse(sessionStorage.getItem(waitingKey)||'null'); } catch {}
+ if(approval)window.awaitApproval(approval).then(pollApproval);
+ setInterval(pollApproval,20000);
+ document.addEventListener('visibilitychange',pollApproval);
+ window.addEventListener('online',pollApproval);
+}
 async function wallet() {
   byId('customer-name').textContent = profile.full_name;
   const rows = await auth('data/wallets?user_id=eq.'+encodeURIComponent(session.user.id));

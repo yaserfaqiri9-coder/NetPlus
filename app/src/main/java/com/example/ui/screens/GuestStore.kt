@@ -64,7 +64,13 @@ private fun shopArt(r:JSONObject):Int {
  return com.example.ui.components.serviceIllustration(r.optString("title")+" "+r.optString("name"), text) ?: R.drawable.jn_digital
 }
 @Composable
-fun GuestStore(load:(suspend ()->String)?=null,back:(()->Unit)?=null,login:(String?)->Unit) {
+fun GuestStore(load:(suspend ()->String)?=null,back:(()->Unit)?=null,waiting:Boolean=false,register:(()->Unit)?=null,checkNow:()->Unit={},login:(String?)->Unit) {
+    val guestScope=rememberCoroutineScope()
+    val context=androidx.compose.ui.platform.LocalContext.current
+    var notificationGranted by remember { mutableStateOf(com.example.OrderAlerts.allowed(context)) }
+    val permission=androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()){ notificationGranted=it }
+    var info by remember { mutableStateOf<String?>(null) }
     var rows by remember { mutableStateOf(emptyList<JSONObject>()) }
     var bannerRows by remember { mutableStateOf(emptyList<JSONObject>()) }
     var service by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
@@ -115,6 +121,9 @@ fun GuestStore(load:(suspend ()->String)?=null,back:(()->Unit)?=null,login:(Stri
     androidx.activity.compose.BackHandler(service!=null && pending==null){goBack()}
     ReferenceFrame(Modifier.safeDrawingPadding(), surface = ArianaColors.Background) {
         Column(Modifier.fillMaxSize().then(if(pending!=null)Modifier.blur(4.ru) else Modifier)){
+            if(waiting) TextButton(onClick=checkNow,modifier=Modifier.fillMaxWidth()) {
+                Text("در انتظار تأیید مدیر • بررسی وضعیت")
+            }
             Column(Modifier.weight(1f)) { when {
                 busy -> {
                     CustomerHeader(serviceTitle ?: "فروشگاه", ::goBack)
@@ -140,7 +149,7 @@ fun GuestStore(load:(suspend ()->String)?=null,back:(()->Unit)?=null,login:(Stri
                     }
                     CategoryPage(groups,busy,::goBack,null,null,
                         refresh = if (load == null) ({ retry++ }) else null,
-                        before = { Text("شما مهمان هستید. برای خرید، ابتدا وارد حساب شوید.", style = com.example.ui.theme.ArianaTypography.Secondary) })
+                        before = { Text(if(waiting)"تا تأیید حساب می‌توانید بسته‌ها و قیمت‌ها را ببینید." else "شما مهمان هستید. برای خرید، ابتدا وارد حساب شوید.", style = com.example.ui.theme.ArianaTypography.Secondary) })
                 }
                 else -> {
                     val selected=services.firstOrNull{it.optString("id")==service}
@@ -156,7 +165,7 @@ fun GuestStore(load:(suspend ()->String)?=null,back:(()->Unit)?=null,login:(Stri
                         })
                         ReferenceOffer(row.getString("title"),selected?.let(::shopArt),null,
                             if(price>0)formatCurrencyAmount(price,displayedUnit).substringBeforeLast(" ") else "—",
-                            displayedUnit.symbolLabel,if(price>0)({pending=row.getString("id")})else null,
+                            displayedUnit.symbolLabel,if(waiting)({info="خرید"})else if(price>0)({pending=row.getString("id")})else null,
                             row.optString("description"),com.example.data.remote.catalogArtworkUrl(row.optString("image_key")))
                     }
                     OffersPage(serviceTitle?:selected?.optString("title")?:"همهٔ بسته‌ها",units.map{it.symbolLabel},
@@ -179,6 +188,29 @@ fun GuestStore(load:(suspend ()->String)?=null,back:(()->Unit)?=null,login:(Stri
                 if (service != null) TextButton(onClick={retry++}){Text("تازه‌سازی")}
                 if(nextCursor!=null) TextButton(onClick={previous=previous+listOf(cursor);cursor=nextCursor}){Text("بعدی")}
             }
+            if(register!=null) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                TextButton(onClick={cursor=null;previous=emptyList();service=null;serviceTitle=null}){Text("خدمات")}
+                TextButton(onClick={info="سفارش‌ها"}){Text("سفارش‌ها")}
+                TextButton(onClick={info="کیف پول"}){Text("کیف پول")}
+                if(waiting && !notificationGranted) TextButton(onClick={
+                    if(android.os.Build.VERSION.SDK_INT>=33)permission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                    else com.example.OrderAlerts.openSettings(context)
+                }) { Text("اعلان فعال‌سازی") }
+                if(waiting) TextButton(onClick={guestScope.launch { com.example.data.remote.JahanApi.cancelApproval();back?.invoke() }}) {Text("لغو ورود خودکار")}
+                else {
+                    TextButton(onClick={login(null)}){Text("ورود")}
+                    TextButton(onClick=register){Text("ثبت نام")}
+                }
+            }
+        }
+        info?.let { page ->
+            AlertDialog(onDismissRequest={info=null},title={Text(page)},text={
+                Text(when(page){
+                    "سفارش‌ها" -> "وضعیت سفارش‌ها و رسیدها پس از ورود به حساب فعال اینجا نمایش داده می‌شوند."
+                    "کیف پول" -> "برای مشاهدهٔ موجودی، تراکنش‌ها و شارژ، حساب فعال لازم است."
+                    else -> "پس از تأیید مدیر، خرید و ثبت سفارش فعال می‌شود."
+                })
+            },confirmButton={TextButton(onClick={info=null}){Text("بازگشت")}})
         }
         pending?.let { id -> NativeReferenceModal({pending=null}) { LoginPrompt({pending=null}) {pending=null;login(id)} } }
     }

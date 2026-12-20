@@ -162,6 +162,16 @@ class OrderAlertsJob:JobService(){
                 if (JahanApi.currentUserOrNull()!=null) {
                     OrderAlerts.configure(applicationContext,UserPreferencesStore(applicationContext).preferences.first().notificationsEnabled)
                     OrderAlerts.sync(applicationContext)
+                } else if (JahanApi.awaitingApproval.value && OrderAlerts.allowed(applicationContext)
+                    && UserPreferencesStore(applicationContext).preferences.first().notificationsEnabled
+                    && JahanApi.checkApproval(true)=="approved" && JahanApi.awaitingApproval.value) {
+                    val open=PendingIntent.getActivity(this@OrderAlertsJob,719,Intent(applicationContext,MainActivity::class.java),
+                        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+                    val alert=NotificationCompat.Builder(applicationContext,OrderAlerts.CHANNEL)
+                        .setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("جهان‌نت")
+                        .setContentText("حساب شما فعال شد. برای ورود برنامه را باز کنید.")
+                        .setOnlyAlertOnce(true).setAutoCancel(true).setContentIntent(open).build()
+                    getSystemService(NotificationManager::class.java).notify(719,alert)
                 }
                 jobFinished(params,false)
             }

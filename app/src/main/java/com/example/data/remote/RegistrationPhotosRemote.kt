@@ -14,7 +14,10 @@ object RegistrationPhotosRemote {
     }
     suspend fun submit(payload: JsonObject): String {
         check(JahanConfig.isConfigured)
-        return JahanApi.request(HttpMethod.Post,"/api/auth/register",payload,authenticated=false)
-            .decodeAs<JsonObject>().getValue("message").jsonPrimitive.content
+        val result=JahanApi.request(HttpMethod.Post,"/api/auth/register",buildJsonObject{
+            payload.forEach { (name,value)->put(name,value) };put("auto_activate",true)
+        },authenticated=false).decodeAs<JsonObject>()
+        JahanApi.rememberApproval(result)
+        return result.getValue("message").jsonPrimitive.content
     }
 }

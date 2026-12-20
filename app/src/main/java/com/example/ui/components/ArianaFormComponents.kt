@@ -24,6 +24,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -100,6 +102,7 @@ fun PrimaryButton(
     Button(
         onClick = onClick,
         enabled = enabled && !isLoading,
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 8.dp),
         shape = JahanStyle.ControlShape,
         colors = ButtonDefaults.buttonColors(
             containerColor = Color.Transparent,
@@ -164,14 +167,23 @@ fun SecondaryButton(
 }
 
 @Composable
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 fun AppTextField(value: String, onValueChange: (String) -> Unit, label: String, placeholder: String = "",
     leadingIcon: ImageVector? = null, isPassword: Boolean = false, keyboardType: KeyboardType = KeyboardType.Text,
     singleLine: Boolean = true, errorText: String? = null, modifier: Modifier = Modifier, testTag: String = "") {
     var passwordVisible by remember { mutableStateOf(false) }
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
+    val reveal = remember { BringIntoViewRequester() }
+    val keyboard = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)
+    LaunchedEffect(focused, keyboard) {
+        if (focused && keyboard > 0) {
+            androidx.compose.runtime.withFrameNanos { }
+            reveal.bringIntoView()
+        }
+    }
     val numeric = keyboardType in listOf(KeyboardType.Phone,KeyboardType.Number,KeyboardType.Decimal,KeyboardType.Email)
-    Column(modifier.fillMaxWidth()) {
+    Column(modifier.fillMaxWidth().bringIntoViewRequester(reveal)) {
         if(label.isNotBlank()) Text(label, style = ArianaTypography.BodyMedium.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Color(0xFF36465B)),
             modifier = Modifier.padding(start = 2.dp, bottom = 4.dp))
         androidx.compose.foundation.text.BasicTextField(

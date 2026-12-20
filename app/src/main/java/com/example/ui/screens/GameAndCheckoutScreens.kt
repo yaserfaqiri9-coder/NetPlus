@@ -316,7 +316,7 @@ fun CheckoutScreen(
                 catch(_: Exception) { validationError="ذخیرهٔ پیش‌نویس تأیید نشد؛ دوباره تلاش کنید." }
                 finally { savingDraft = false }
             }
-        },modifier = Modifier.weight(1f).height(48.dp),shape = RoundedCornerShape(12.dp),
+        },modifier = Modifier.weight(.72f).heightIn(min = 48.dp),contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),shape = RoundedCornerShape(12.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF2F5F9),contentColor = Color(0xFF43556A))) { Text("انصراف") }
     }) {
         Text(checkoutTitle, style = ArianaTypography.SectionHeading, color = CustomerInk)

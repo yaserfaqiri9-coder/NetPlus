@@ -89,6 +89,39 @@ fun ReferenceDialog(title: String, onDismiss: () -> Unit, modifier: Modifier = M
 }
 
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
+internal fun Modifier.visibleFormWindow(): Modifier {
+    val view = androidx.compose.ui.platform.LocalView.current
+    val host = (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
+    DisposableEffect(host) {
+        val original=host?.attributes?.softInputMode
+        host?.setSoftInputMode(if(android.os.Build.VERSION.SDK_INT>=30)
+            android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
+            else android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        onDispose { if(original!=null)host.setSoftInputMode(original) }
+    }
+    var obscured by remember(view) { mutableIntStateOf(0) }
+    DisposableEffect(view) {
+        val frame = android.graphics.Rect()
+        val point = IntArray(2)
+        val listener = android.view.ViewTreeObserver.OnGlobalLayoutListener {
+            view.getWindowVisibleDisplayFrame(frame)
+            view.getLocationOnScreen(point)
+            if (!frame.isEmpty && view.height > 0) {
+                val hidden = point[1] + view.height - frame.bottom
+                obscured = if (hidden in 1 until view.height) hidden else 0
+            }
+        }
+        val observer = view.viewTreeObserver
+        observer.addOnGlobalLayoutListener(listener)
+        onDispose { if (observer.isAlive) observer.removeOnGlobalLayoutListener(listener) }
+    }
+    // IME, navigation buttons and a resized dialog can report overlapping areas.
+    return windowInsetsPadding(WindowInsets.safeDrawing.union(WindowInsets.navigationBarsIgnoringVisibility)
+        .union(WindowInsets(bottom = obscured)))
+}
+
+@Composable
 private fun ReferenceModal(title: String,onDismiss: () -> Unit,sheet: Boolean,modifier: Modifier,
     actions: @Composable RowScope.() -> Unit,content: @Composable ColumnScope.() -> Unit) {
     Dialog(onDismissRequest = onDismiss,properties = DialogProperties(usePlatformDefaultWidth = false,decorFitsSystemWindows = false)) {
@@ -101,8 +134,9 @@ private fun ReferenceModal(title: String,onDismiss: () -> Unit,sheet: Boolean,mo
             tween(if(sheet) 220 else 200,easing = androidx.compose.animation.core.CubicBezierEasing(.2f,.8f,.2f,1f)),label = "referenceModalMotion")
         val fade by animateFloatAsState(if(entered) 1f else 0f,tween(160),label = "referenceModalFade")
         val typing = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
+        val short = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 360
         Box(Modifier.fillMaxSize().background(Color(0x6B0F1B2D).copy(alpha = .42f * fade))
-            .safeDrawingPadding()
+            .visibleFormWindow()
             .pointerInput(onDismiss) { detectTapGestures { onDismiss() } }
             .padding(start = if(sheet) 0.dp else 20.dp,end = if(sheet) 0.dp else 20.dp,top = if(sheet) 12.dp else 16.dp,bottom = if(sheet) 0.dp else 16.dp),
             contentAlignment = if(sheet) Alignment.BottomCenter else Alignment.Center) {
@@ -115,12 +149,12 @@ private fun ReferenceModal(title: String,onDismiss: () -> Unit,sheet: Boolean,mo
                 shape = if(sheet) JahanStyle.SheetShape else JahanStyle.DialogShape,
                 color = Color.White,border = BorderStroke(1.dp,Color(0xFFE6EDF4)),shadowElevation = 8.dp) {
                 Column {
-                    if(sheet && !typing) Box(Modifier.fillMaxWidth().height(24.dp).pointerInput(onDismiss) {
+                    if(sheet && !typing && !short) Box(Modifier.fillMaxWidth().height(24.dp).pointerInput(onDismiss) {
                         detectVerticalDragGestures(
                             onVerticalDrag = { change, amount -> change.consume(); drag = (drag + amount).coerceAtLeast(0f) },
                             onDragEnd = { if(drag > 70.dp.toPx()) onDismiss() else drag = 0f },onDragCancel = { drag = 0f })
                     },contentAlignment = Alignment.Center) { Box(Modifier.size(36.dp,4.dp).background(Color(0xFFD3DCE6),RoundedCornerShape(4.dp))) }
-                    if (!sheet || !typing) Row(Modifier.fillMaxWidth().padding(start = 18.dp,end = 18.dp,top = if(sheet) 2.dp else 17.dp,bottom = 8.dp),verticalAlignment = Alignment.CenterVertically) {
+                    if (!typing && !short) Row(Modifier.fillMaxWidth().padding(start = 18.dp,end = 18.dp,top = if(sheet) 2.dp else 17.dp,bottom = 8.dp),verticalAlignment = Alignment.CenterVertically) {
                         Text(title,style = ArianaTypography.ScreenTitle.copy(fontSize = 17.sp,lineHeight = 26.35.sp),modifier = Modifier.weight(1f))
                         TextButton(onClick = onDismiss,modifier = Modifier.size(44.dp),contentPadding = PaddingValues(0.dp),shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.textButtonColors(containerColor = Color(0xFFF4F7FA))) {
@@ -131,9 +165,9 @@ private fun ReferenceModal(title: String,onDismiss: () -> Unit,sheet: Boolean,mo
                             }
                         }
                     }
-                    Column(Modifier.weight(1f,fill = typing && sheet).verticalScroll(rememberScrollState()).padding(start = 20.dp,end = 20.dp,top = 2.dp,bottom = 16.dp),content = content)
+                    Column(Modifier.weight(1f,fill = typing || short).verticalScroll(rememberScrollState()).padding(start = 20.dp,end = 20.dp,top = 2.dp,bottom = 16.dp),content = content)
                     HorizontalDivider(color = Color(0xFFEDF1F5))
-                    Row(Modifier.fillMaxWidth().padding(start = 18.dp,end = 18.dp,top = if(typing) 4.dp else 12.dp,bottom = if(typing) 4.dp else if(sheet) 12.dp else 18.dp),
+                    Row(Modifier.fillMaxWidth().padding(start = 12.dp,end = 12.dp,top = if(typing) 4.dp else 12.dp,bottom = if(typing || short) 10.dp else 20.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),verticalAlignment = Alignment.CenterVertically,content = actions)
                 }
             }

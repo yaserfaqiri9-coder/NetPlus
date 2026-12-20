@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -24,7 +25,11 @@ class CatalogCompactTest {
     private val game=GameService("svc_jn_sms","cat","پیامک","","","","",ServiceType.DIGITAL_SERVICE,false,false,true)
 
     private fun tap(tag:String){
-        rule.onNodeWithTag(tag).assertIsDisplayed().assertIsEnabled().performTouchInput { click() }
+        val button=rule.onNodeWithTag(tag).assertIsDisplayed().assertIsEnabled()
+        val bounds=button.fetchSemanticsNode().boundsInWindow
+        val root=button.fetchSemanticsNode().layoutInfo
+        check(bounds.height >= root.height - 1 && bounds.width >= root.width - 1) { "Clipped action: $tag" }
+        button.performTouchInput { click() }
         rule.waitForIdle()
     }
     private fun keyboard(tag:String){
@@ -70,7 +75,7 @@ class CatalogCompactTest {
         rule.setContent { ArianaTheme {
             ReferencePurchaseSheet("بررسی سفارش",{},actions={
                 PrimaryButton("ثبت سفارش",{clicks++},Modifier.weight(1f),testTag="submit_order")
-                TextButton(onClick={}) {Text("انصراف")}
+                Button(onClick={},modifier=Modifier.weight(.72f).heightIn(min=48.dp)) {Text("انصراف")}
             }) {
                 repeat(12){ Text("بسته آزمایشی") }
                 OutlinedTextField("نمونه",{},Modifier.testTag("note"))

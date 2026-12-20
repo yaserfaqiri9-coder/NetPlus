@@ -169,7 +169,7 @@ function picker(onFile,pdf=true,purpose='receipt'){
 }
 function installNavigation(){
  document.body.dataset.role=guest?'guest':isAdmin()?'admin':'customer';document.body.dataset.page=current.page;
- nav.replaceChildren();const entries=guest?[['services','خدمات'],['login','ورود به حساب']]:isAdmin()?
+ nav.replaceChildren();const entries=guest?[['services','خدمات'],['orders','سفارش‌ها'],['wallet','کیف پول'],['login','ورود به حساب']]:isAdmin()?
  [['dashboard',labels.dashboard],['customers',labels.customers],['registrations',labels.registrations],['adminOrders',labels.adminOrders],['adminDeposits',labels.adminDeposits],['adminHawala',labels.adminHawala],['catalog',labels.catalog],['treasury',labels.treasury],['reports',labels.reports],['paymentMethods',labels.paymentMethods],['settings',labels.settings],['hawalaSettings',labels.hawalaSettings],['assistance',labels.assistance],['password',labels.password]]:
  [['home','خانه'],['services','دسته‌بندی‌ها'],['orders','سفارش‌ها'],['hawalaList','حواله‌های من'],['wallet','کیف پول'],['ledger','تراکنش‌ها'],['deposit','افزایش موجودی'],['network','شبکه'],['notifications','اعلان‌ها'],['profile','حساب کاربری'],['menu','منو']];
  for(const [page,label]of entries){const b=button(label,()=>navigate(page),'nav-item');b.dataset.route=page;b.setAttribute('aria-label',label);const art={home:'ref_icon_home.png',services:'ref_icon_grid.png',orders:'jn_orders.webp',wallet:'jn_wallet.webp',ledger:'jn_transactions.webp',network:'ref_icon_team.png',hawalaList:'jn_transfer.webp',reports:'jn_report.webp',menu:'ref_icon_menu.png',dashboard:'ref_icon_home.png',adminOrders:'jn_orders.webp',adminDeposits:'jn_receipt.webp',customers:'ref_icon_team.png',settings:'ref_icon_menu.png'}[page];if(art){const img=node('img');img.src='/assets/'+art;img.alt='';b.prepend(img);}if(isAdmin())b.dataset.mobileLabel=({dashboard:'خانه',adminOrders:'سفارش‌ها',adminDeposits:'پرداخت‌ها',customers:'مشتریان',settings:'بیشتر'}[page])||'';else if(!guest)b.dataset.mobileLabel=({home:'خانه',ledger:'تراکنش‌ها',deposit:'+',orders:'سفارش‌ها',network:'شبکه'}[page])||'';nav.append(b);}
@@ -205,6 +205,7 @@ window.addEventListener('online',()=>tell('اتصال برقرار شد. برا�
 window.addEventListener('offline',()=>tell('اتصال اینترنت قطع است. ثبت عملیات پس از اتصال امکان‌پذیر است.',true));
 async function navigate(page,args={},push=true){
  if(page==='login'){guest=false;display('login');return;}
+ if(guest&&!['services','orders','wallet'].includes(page))return;
  if(!guest&&!session){display('login');return;}
  if(push&&current.page!==page)history.push(current);
  current={page,args};const version=++generation;display('portal');installNavigation();byId('page-title').textContent=labels[page]||({service:'جزئیات خدمت',customerPassword:'تغییر رمز مشتری',preferences:'زبان و اعلان‌ها',identity:'هویت حساب',hawalaDetail:'جزئیات حواله'}[page])||'جهان‌نت';document.title=byId('page-title').textContent+' | جهان‌نت';
@@ -223,6 +224,12 @@ function searchFilter(page,args,{hawala=false,customer=false}={}){
  return form(fields,'اعمال فیلتر',data=>navigate(page,{...args,...data,offset:0},false));
 }
 async function render(page,args){
+ if(guest&&page!=='services'){
+  const wallet=page==='wallet';
+  return panel(wallet?'کیف پول':'سفارش‌ها',
+   text(wallet?'موجودی، شارژ و تاریخچهٔ تراکنش‌ها پس از فعال‌شدن حساب در دسترس است.':'پیگیری سفارش و دریافت رسید پس از ورود به حساب فعال در دسترس است.'),
+   controls(button('مشاهدهٔ خدمات و قیمت‌ها',()=>navigate('services')),globalThis.hasApproval?.()?button('بررسی وضعیت تأیید',()=>globalThis.pollApproval()):button('ورود به حساب',()=>navigate('login'))));
+ }
  if(page==='services')return guest?guestCatalog(args):services(args);
  if(page==='home')return home(args);
  if(page==='wallet')return walletPage();
@@ -370,9 +377,11 @@ async function guestCatalog(args){
  const p=new URLSearchParams({kind:'product',q:args.q||'',service:args.service||''});if(args.cursor){p.set('after_at',args.cursor.at);p.set('after_id',args.cursor.id);}
  const [window,services]=await Promise.all([read('storefront-page?'+p,{cache:true}),read('storefront-page?kind=service',{cache:true})]);
  const data=[...services.rows,...window.rows],wrap=node('div'),currency=args.currency||'AFN';
+ if(globalThis.hasApproval?.())wrap.append(panel('در انتظار تأیید مدیر',text('تا تأیید حساب، فقط مشاهدهٔ خدمات و قیمت‌ها ممکن است.'),controls(button('بررسی وضعیت',()=>globalThis.pollApproval()),button('لغو ورود خودکار',()=>globalThis.stopApproval()))));
+ else wrap.append(controls(button('ثبت نام',()=>{guest=false;display('register');})));
  wrap.append(form([field('q','جستجو',args.q||''),field('service','خدمت',args.service||'',{options:[['','همه خدمات'],...data.filter(x=>x.kind==='service').map(x=>[x.id,x.title])]}),field('currency','ارز نمایش',currency,{options:Object.entries(units).filter(([u])=>['AFN','USD','TOMAN'].includes(u))})],'نمایش',d=>navigate('services',d,false)));
  const products=window.rows,grid=node('div',null,'catalog-grid');
- for(const p of products){const price=p[priceKey(currency)];const card=recordCard(p.title,p.description,text(price&&BigInt(price)>0n?money(price,currency):'قیمت تأییدشده در دسترس نیست','price'),button('ورود برای خرید',()=>{display('login');guest=false;}));const img=node('img');img.src=homeArt(p);img.alt='';img.className='product-art';card.prepend(img);grid.append(card);}
+ for(const p of products){const price=p[priceKey(currency)];const card=recordCard(p.title,p.description,text(price&&BigInt(price)>0n?money(price,currency):'قیمت تأییدشده در دسترس نیست','price'),globalThis.hasApproval?.()?text('خرید پس از تأیید حساب'):button('ورود برای خرید',()=>{display('login');guest=false;}));const img=node('img');img.src=homeArt(p);img.alt='';img.className='product-art';card.prepend(img);grid.append(card);}
  wrap.append(products.length?grid:empty(),catalogControls('services',args,window.next));return wrap;
 }
 async function productPage({id,phone:initialPhone,networkCode}){
@@ -655,7 +664,7 @@ async function notificationsPage(args){
 }
 function profilePage(){
  const link=node('a','طراحی و توسعه توسط نواتیک · درخواست مشاوره');link.href='https://novatechsoft.com/contact?utm_source=jahannet&utm_medium=web';link.target='_blank';link.rel='noopener noreferrer';
- return panel('حساب کاربری',link,button('دریافت نسخهٔ اندروید ۲٫۵٫۱۰',()=>download('android/update','JahanNet-2.5.10-v35-release.apk')),row('شناسه',profile.id),row('ارز حساب',units[profile.currency]),row('ایمیل',profile.email||'—'),text('شماره تماس اختیاری برای پیگیری سفارش است و شماره ورود حساب را تغییر نمی‌دهد.','muted'),controls(button('هویت حساب',()=>navigate('identity')),button('تغییر رمز عبور',()=>navigate('customerPassword')),button('زبان و اعلان‌ها',()=>navigate('preferences'))),form([field('full_name','نام کامل',profile.full_name,{required:true,min:2,max:100}),field('phone','شماره تماس',profile.phone,{type:'tel',max:20,dir:'ltr'})],'ذخیره مشخصات',async d=>{const saved=await mutate('data/profiles?id='+encodeURIComponent(profile.id),{full_name:d.full_name.trim(),phone:d.phone.trim()?afghanPhone(d.phone):''},'PATCH');profile=Array.isArray(saved)?saved[0]:saved;await navigate('profile',{},false);tell('مشخصات ذخیره شد.');}));
+ return panel('حساب کاربری',link,button('دریافت نسخهٔ اندروید ۲٫۵٫۱۱',()=>download('android/update','JahanNet-2.5.11-v36-release.apk')),row('شناسه',profile.id),row('ارز حساب',units[profile.currency]),row('ایمیل',profile.email||'—'),text('شماره تماس اختیاری برای پیگیری سفارش است و شماره ورود حساب را تغییر نمی‌دهد.','muted'),controls(button('هویت حساب',()=>navigate('identity')),button('تغییر رمز عبور',()=>navigate('customerPassword')),button('زبان و اعلان‌ها',()=>navigate('preferences'))),form([field('full_name','نام کامل',profile.full_name,{required:true,min:2,max:100}),field('phone','شماره تماس',profile.phone,{type:'tel',max:20,dir:'ltr'})],'ذخیره مشخصات',async d=>{const saved=await mutate('data/profiles?id='+encodeURIComponent(profile.id),{full_name:d.full_name.trim(),phone:d.phone.trim()?afghanPhone(d.phone):''},'PATCH');profile=Array.isArray(saved)?saved[0]:saved;await navigate('profile',{},false);tell('مشخصات ذخیره شد.');}));
 }
 async function supportPage(){const data=await rows('app_settings',{id:'global'},'id.asc'),s=data[0]||{};return panel('پشتیبانی',row('شماره تماس',s.support_phone||'—'),row('تلگرام',s.support_telegram||'—'),row('ایمیل',s.support_email||'—'),text(s.payment_instructions||''));}
 function menuPage(){const p=panel('منو');for(const key of ['home','profile','wallet','finance','ledger','orders','hawala','hawalaList','notifications','services','support','network'])p.append(button(labels[key],()=>navigate(key),'menu-link'));p.append(button('خروج از حساب',signedOut,'danger'));return p;}

@@ -69,8 +69,9 @@ window.registrationIdentity={
   }
   progress('در حال ثبت درخواست…');
   try{
-   await request('auth/register',pending);
-   clearRegistration();form.reset();display('login');tell('درخواست همراه با تصویر تذکره و سلفی ثبت شد. پس از بررسی مدیر می‌توانید وارد شوید.');
+   const result=await request('auth/register',{...pending,auto_activate:true});
+   clearRegistration();form.reset();
+   await window.awaitApproval(result);
   }catch(e){
    if(e.code==='registration_already_exists'||e.status&&e.status>=400&&e.status<500&&![408,409,429].includes(e.status)){
     pending=null;element('registration-details').disabled=false;

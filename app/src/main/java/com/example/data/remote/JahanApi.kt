@@ -105,6 +105,57 @@ object JahanApi {
     private val persistenceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var initialization: Deferred<Unit>? = null
     val sessionStatus = MutableStateFlow(0)
+    val awaitingApproval = MutableStateFlow(false)
+    private val approvalLock = Mutex()
+    private val approvalKey = "pending-approval-v1"
+
+    suspend fun rememberApproval(reply:JsonObject) = withContext(Dispatchers.IO) {
+        awaitInitialization()
+        val id=reply["approval_id"]?.jsonPrimitive?.content ?: return@withContext
+        val proof=reply["approval_token"]?.jsonPrimitive?.content ?: return@withContext
+        approvalLock.withLock {
+            if(session!=null)return@withLock
+            storeSecret(approvalKey,buildJsonObject{ put("approval_id",id);put("approval_token",proof) }.toString())
+            awaitingApproval.value=true
+            runCatching { com.example.OrderAlerts.schedule(context) }
+        }
+    }
+
+    private fun forgetApproval() {
+        if(awaitingApproval.value) {
+            storeSecret(approvalKey,null)
+            awaitingApproval.value=false
+            context.getSystemService(android.app.NotificationManager::class.java).cancel(719)
+        }
+    }
+    suspend fun cancelApproval() = withContext(Dispatchers.IO) { approvalLock.withLock { forgetApproval() } }
+
+    // Only the foreground can redeem a claim. A background job can notify, never start a session.
+    suspend fun checkApproval(checkOnly:Boolean):String? = withContext(Dispatchers.IO) {
+        awaitInitialization()
+        approvalLock.withLock {
+            if(session!=null || !awaitingApproval.value)return@withLock null
+            val stored=readSecret(approvalKey) ?: return@withLock null
+            val payload=json.parseToJsonElement(stored).jsonObject
+            val response=try {
+                request(HttpMethod.Post,"/api/auth/approval",buildJsonObject {
+                    payload.forEach { (name,value)->put(name,value) };put("check_only",checkOnly)
+                },false)
+            } catch(e:JahanApiException) {
+                if(e.code!="approval_expired") throw e
+                if(!checkOnly)forgetApproval()
+                return@withLock "expired"
+            }
+            val status=response.decodeAs<JsonObject>()["registration_status"]?.jsonPrimitive?.content
+            if(status!=null) {
+                if(status=="rejected" && !checkOnly)forgetApproval()
+                return@withLock status
+            }
+            if(checkOnly || session!=null)return@withLock null
+            save(response)
+            "activated"
+        }
+    }
     private val http = HttpClient(OkHttp) {
         followRedirects = false
         engine { config { connectTimeout(8, TimeUnit.SECONDS); callTimeout(15, TimeUnit.SECONDS) } }
@@ -115,6 +166,7 @@ object JahanApi {
         // Keystore access and disk reads must not block Activity.onCreate.
         initialization = persistenceScope.async {
             session = runCatching { readSecret("session")?.let { json.decodeFromString<JahanSession>(it) } }.getOrNull()
+            awaitingApproval.value=session==null && runCatching { readSecret(approvalKey)!=null }.getOrDefault(false)
             restoreDrafts(session?.user?.id)
             sessionStatus.value++
         }
@@ -164,7 +216,7 @@ object JahanApi {
         if (session != null && session?.sessionId != stored.sessionId) com.example.OrderAlerts.clear(context)
         storeSecret("session", json.encodeToString(JahanSession.serializer(), stored))
         if(session?.user?.id != stored.user.id) restoreDrafts(stored.user.id)
-        session = stored; sessionStatus.value++
+        session = stored; forgetApproval(); sessionStatus.value++
     }
     private suspend fun validToken(expired: String? = null): String = lock.withLock {
         val old = checkNotNull(session) { "Authentication required" }
@@ -211,10 +263,10 @@ object JahanApi {
     suspend fun update(table: String, field: String, value: String, payload: JsonObject) =
         request(HttpMethod.Patch, "/api/data/$table?${field.encodeURLParameter()}=${value.encodeURLParameter()}", payload)
     suspend fun signIn(login: String, password: String): String {
-        val response=request(HttpMethod.Post, "/api/auth/password", buildJsonObject { put("login", login); put("password", password) }, false)
+        val response=request(HttpMethod.Post, "/api/auth/password", buildJsonObject { put("login", login); put("password", password); put("auto_activate",true) }, false)
         val reply=json.parseToJsonElement(response.data).jsonObject
         when(reply["registration_status"]?.jsonPrimitive?.content){
-            "pending" -> throw IllegalArgumentException("درخواست ثبت‌نام در انتظار تأیید مدیر است.")
+            "pending" -> { rememberApproval(reply); throw IllegalArgumentException("درخواست ثبت‌نام در انتظار تأیید مدیر است.") }
             "rejected" -> throw IllegalArgumentException("درخواست رد شد. "+reply["reason"]?.jsonPrimitive?.content.orEmpty()+"؛ معلومات را اصلاح و دوباره ثبت‌نام کنید.")
         }
         save(response)

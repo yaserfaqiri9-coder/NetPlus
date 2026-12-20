@@ -9,7 +9,7 @@ import { dirname, join } from 'node:path';
 import {pinRoutes,purchase,purchaseNames} from './purchase.mjs';
 import bcrypt from 'bcryptjs';
 import { managerPasskeys } from './passkeys.mjs';
-import { registerRequests, reviewRequests } from './registration.mjs';
+import { registerRequests, reviewRequests, pendingClaim } from './registration.mjs';
 import { ApiError, assert, token, digest, base32, verifyTotp, boundedInteger, mediaPath, uuidPattern } from './security.mjs';
 import { exactJson, json } from './json.mjs';
 import { publicAssistance, managerAssistance } from './assistance.mjs';
@@ -76,7 +76,7 @@ export function createApp(db, config) {
     const u=(await client.query('SELECT id,email,phone,raw_app_meta_data FROM auth.users WHERE id=$1',[userId])).rows[0];
     return {access_token:access,refresh_token:refresh,expires_in:900,user:{id:u.id,email:u.email,phone:u.phone,app_metadata:u.raw_app_meta_data},aal,session_id:id,amr};
   }
-  app.get('/api/version', c => json(c,{version:'2.5.10',revision:/^[0-9a-f]{40}$/.test(config.revision??'')?config.revision:null}));
+  app.get('/api/version', c => json(c,{version:'2.5.11',revision:/^[0-9a-f]{40}$/.test(config.revision??'')?config.revision:null}));
   app.get('/api/manager-auth-policy', c=>json(c,{policy:config.managerSecondary?'dual-static-password-v2':config.managerCodes?'password-totp-v1':'legacy-mfa'}));
   app.get('/health', async c => {
     await db.pool.query('SELECT 1'); return json(c,{status:'ok',architecture:'postgresql-node-hono',write_authority:config.writeAuthority===true});
@@ -91,9 +91,9 @@ export function createApp(db, config) {
         (u.email_confirmed_at IS NOT NULL OR u.phone_confirmed_at IS NOT NULL) confirmed FROM auth.users u JOIN public.profiles p ON p.id=u.id
         WHERE CASE WHEN position('@' in $1)>0 THEN (p.role='admin' AND lower(u.email)=$1) WHEN $1 ~ '^[a-z][a-z0-9_]{2,31}$' THEN (p.role='admin' AND u.id='df3f392f-36e7-4fe7-bd4b-a92eb399e035' AND u.raw_app_meta_data->>'login_username'=$1) ELSE (u.phone_confirmed_at IS NOT NULL AND ltrim(u.phone,'+')=ltrim($1,'+')) END LIMIT 1 FOR SHARE OF u`,[login])).rows[0];
       if(!u && /^(?:\+?937[0-9]{8}|\+(?!93)[1-9][0-9]{7,14})$/.test(login)){
-        const request=(await client.query("SELECT password_hash,status,rejection_reason FROM jahannet_native.registrations WHERE phone=$1 ORDER BY created_at DESC LIMIT 1",['+'+login.replace(/^\+/, '')])).rows[0];
+        const request=(await client.query("SELECT id,password_hash,status,rejection_reason FROM jahannet_native.registrations WHERE phone=$1 ORDER BY created_at DESC LIMIT 1",['+'+login.replace(/^\+/, '')])).rows[0];
         if(request?.password_hash && await bcrypt.compare(b.password,request.password_hash)){
-          if(request.status==='pending')return {registration_status:'pending'};
+          if(request.status==='pending')return {registration_status:'pending',...(b.auto_activate===true?await pendingClaim(client,request.id):{})};
           if(request.status==='rejected')return {registration_status:'rejected',reason:request.rejection_reason};
         }
       }
@@ -131,7 +131,7 @@ export function createApp(db, config) {
   });
   storefrontPages(app,db);
   app.get('/api/storefront',async c=>json(c,(await db.pool.query('SELECT * FROM jahannet_native.guest_catalog ORDER BY kind,sort_order,id')).rows));
-  registerRequests(app,db,{body,writes,config});
+  registerRequests(app,db,{body,writes,config,sessionResponse});
   publicAssistance(app,db,{body,writes,config});
   app.use('/api/*',async(c,next) => {
     const auth=c.req.header('authorization')||''; assert(/^Bearer [A-Za-z0-9_-]{43}$/.test(auth),401,'authentication_required');
@@ -166,10 +166,10 @@ export function createApp(db, config) {
   // Authenticated sessions only. No user-supplied path or static public URL.
   app.get('/api/android/update',async c=>{
     assert(config.androidUpgrade===true,404,'not_found');
-    const fd=await open(config.androidUpgradePath??'/opt/netplus/distribution/release35/JahanNet-2.5.10-v35-release.apk','r');
+    const fd=await open(config.androidUpgradePath??'/opt/netplus/distribution/release36/JahanNet-2.5.11-v36-release.apk','r');
     const st=await fd.stat();
     c.header('Content-Type','application/vnd.android.package-archive');
-    c.header('Content-Disposition','attachment; filename="JahanNet-2.5.10-v35-release.apk"');
+    c.header('Content-Disposition','attachment; filename="JahanNet-2.5.11-v36-release.apk"');
     c.header('Content-Length',String(st.size));
     if(c.req.method==='HEAD'){await fd.close();return c.body(null);}
     return c.body(Readable.toWeb(fd.createReadStream()));

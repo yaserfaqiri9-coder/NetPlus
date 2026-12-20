@@ -14,6 +14,7 @@ import com.example.ui.components.LocalReferenceMenu
 import com.example.ui.components.ReferenceDialog
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -99,6 +100,13 @@ import kotlinx.serialization.Serializable
 fun ArianaAppRoot(viewModel: ArianaViewModel) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
+    val api=com.example.data.remote.JahanApi
+    val waiting by api.awaitingApproval.collectAsStateWithLifecycle()
+    val announcement by viewModel.approvalNotice.collectAsStateWithLifecycle()
+    announcement?.let { message ->
+        AlertDialog(onDismissRequest={viewModel.approvalNotice.value=null},
+            text={Text(message)},confirmButton={TextButton(onClick={viewModel.approvalNotice.value=null}){Text("باشه")}})
+    }
     var pendingProduct by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     when (val auth = state.authState) {
         AuthUiState.Loading -> {
@@ -106,6 +114,19 @@ fun ArianaAppRoot(viewModel: ArianaViewModel) {
         }
         AuthUiState.Unauthenticated -> {
             val authNavController = rememberNavController()
+            val lifecycle=androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+            LaunchedEffect(waiting,lifecycle) {
+                if(waiting) {
+                    pendingProduct=null
+                    authNavController.navigate(RouteGuestStore){ launchSingleTop=true; popUpTo<RouteWelcome>() }
+                    lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+                        while(true) {
+                            viewModel.checkRegistrationApproval()
+                            kotlinx.coroutines.delay(20000)
+                        }
+                    }
+                }
+            }
             val privateManagerOnboarding = state.backendMode == BackendMode.LiveSupabase &&
                 JahanConfig.assistanceSubmitUrl == null
             NavHost(
@@ -118,7 +139,10 @@ fun ArianaAppRoot(viewModel: ArianaViewModel) {
                             { authNavController.navigate(RouteGuestStore) }, com.example.R.drawable.jahan_orbit, androidx.compose.ui.res.stringResource(com.example.R.string.app_name))
                     }
                 }
-                composable<RouteGuestStore> { GuestStore(back={authNavController.popBackStack()}) { id -> pendingProduct=id; authNavController.navigate(RouteLogin) } }
+                composable<RouteGuestStore> { GuestStore(back={authNavController.popBackStack()},waiting=waiting,
+                    register={authNavController.navigate(RouteRegister)},checkNow=viewModel::checkRegistrationApproval) { id ->
+                    if(!waiting){ pendingProduct=id; authNavController.navigate(RouteLogin) }
+                } }
                 composable<RouteLogin> {
                     LoginScreen(
                         onBack = { viewModel.clearFeedback(); authNavController.popBackStack() },
@@ -271,10 +295,12 @@ private fun AuthenticatedNavShell(
         LocalCustomerBack provides { navController.popBackStack() },
         LocalCustomerHome provides { openCustomer(RouteHome) }) {
     Box(Modifier.fillMaxSize()) {
+    val imeOpen=WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)>0
     Scaffold(
         containerColor = ArianaColors.Background,
         snackbarHost = { if (currentUser.role == UserRole.CUSTOMER) SnackbarHost(customerMessages) },
         bottomBar = {
+            if(!imeOpen) {
             if(currentUser.role!=UserRole.ADMIN) {
                 val tab = when {
                     destination?.hasRoute<RouteHome>() == true -> 0
@@ -303,6 +329,7 @@ private fun AuthenticatedNavShell(
                     navController.navigate(route) { launchSingleTop = true; popUpTo<RouteAdminDashboard>() }
                 }
             }
+            }
         }
     ) { innerPadding ->
         Box(
@@ -310,6 +337,7 @@ private fun AuthenticatedNavShell(
                 .fillMaxSize()
                 .padding(bottom = innerPadding.calculateBottomPadding())
                 .consumeWindowInsets(PaddingValues(bottom = innerPadding.calculateBottomPadding()))
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
         ) {
             NavHost(
                 navController = navController,

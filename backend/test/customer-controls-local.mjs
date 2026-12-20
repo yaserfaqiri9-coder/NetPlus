@@ -64,8 +64,12 @@ try{
  }
  const phone='+93700000055',password=token(),doc=String(randomInt(100000,999999)),secret=String(randomInt(100,999)).padStart(4,'0');
  const details={...await intake('۰۷۰ ۰۰۰ ۰۰۵۵'),phone:phone.slice(1),name:'Lab Customer',currency:'TOMAN',password,confirmation:password,document_number:doc,pin:secret,pin_confirmation:secret};
- await call('auth/register',details,null,202);
- await call('auth/register',details,null,202);
+ const submission=await call('auth/register',{...details,auto_activate:true},null,202);
+ const claim={approval_id:submission.approval_id,approval_token:submission.approval_token};
+ assert.equal((await call('auth/register',{...details,auto_activate:true},null,202)).approval_token,claim.approval_token);
+ assert.deepEqual(await call('auth/approval',claim),{registration_status:'pending'});
+ await call('auth/approval',{...claim,approval_token:'0'.repeat(64)},null,401);
+ assert.equal((await call('auth/password',{login:phone,password,auto_activate:true})).approval_token,claim.approval_token);
  assert.equal((await call('auth/password',{login:phone,password})).registration_status,'pending');
  const entry=(await call('manager/registrations',null,manager)).find(x=>x.phone===phone);
  assert(entry);
@@ -74,7 +78,15 @@ try{
  assert((await call(review,{action:'inspect'},manager)).nationalId===doc);
  for(const kind of ['document','selfie'])assert(image.equals(await call(review+'/documents/'+kind,null,manager)));
  await call(review,{action:'approve',phoneVerified:true,identityVerified:true,verifiedPhone:phone,documentReviewed:true,selfieReviewed:true},manager);
+ assert.deepEqual(await call('auth/approval',{...claim,check_only:true}),{registration_status:'approved'});
+ const fresh=await call('auth/approval',claim);
+ assert(fresh.access_token);
+ assert((await call('purchase-pin',null,fresh.access_token)).configured);
+ await call('manager/registrations',null,fresh.access_token,403);
+ await call('auth/approval',claim,null,401);
  const login=await call('auth/password',{login:phone,password});
+ assert.equal(fresh.user.id,login.user.id);
+ console.log('PASS guest pending, invalid claim, automatic session, single use and same user');
  assert((await call('purchase-pin',null,login.access_token)).configured);
  await call(review+'/documents/document',null,login.access_token,403);
  assert((await call('manager/customer-evidence/'+login.user.id,null,manager)).registration===entry.id);

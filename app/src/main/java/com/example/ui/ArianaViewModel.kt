@@ -240,6 +240,32 @@ class ArianaViewModel(
 
     // --- Auth Actions ---
 
+    private var checkingApproval=false
+    fun checkRegistrationApproval() {
+        if(checkingApproval || _actionLoading.value)return
+        checkingApproval=true
+        viewModelScope.launch {
+            val api=com.example.data.remote.JahanApi
+            try {
+                val status=api.checkApproval(false)
+                when(status){
+                    "activated" -> {
+                        val user=checkNotNull(api.currentUserOrNull())
+                        repository.completeHostedSignIn(user.id, requireExplicitCurrencyState=false).getOrThrow()
+                        _transientError.value=null
+                        approvalNotice.value="حساب شما فعال شد. خوش آمدید!"
+                    }
+                    "rejected" -> approvalNotice.value="درخواست تأیید نشد. برای دیدن دلیل، با شماره و رمز خود وارد شوید."
+                    "expired" -> approvalNotice.value="برای بررسی وضعیت، دوباره با شماره و رمز خود وارد شوید."
+                }
+            } catch(e:kotlinx.coroutines.CancellationException){ throw e }
+            catch(_:Exception){
+                if(!api.awaitingApproval.value)approvalNotice.value="اتصال کامل نشد. دوباره وارد شوید."
+            } finally { checkingApproval=false }
+        }
+    }
+    val approvalNotice=MutableStateFlow<String?>(null)
+
     fun login(identifier: String, password: String) = launchAction {
         repository.login(identifier, password).getOrThrow()
     }

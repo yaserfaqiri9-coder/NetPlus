@@ -147,7 +147,16 @@ internal suspend fun prepareIdentityPhoto(context: Context,uri: Uri,selfie: Bool
     }
     androidx.activity.compose.BackHandler(photos || locked) { leave() }
     Column(Modifier.fillMaxSize().background(ArianaColors.Background).safeDrawingPadding().imePadding()) {
+        if(WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)==0) {
         CustomerHeader("ثبت نام", ::leave)
+        val context=androidx.compose.ui.platform.LocalContext.current
+        TextButton(onClick={
+            runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
+                android.net.Uri.parse("https://wa.me/93731436000"))) }.onFailure {
+                android.widget.Toast.makeText(context,"واتسپ پشتیبانی  +93 731 436 000",android.widget.Toast.LENGTH_LONG).show()
+            }
+        },modifier=Modifier.fillMaxWidth().testTag("registration_whatsapp")) { Text("تماس با پشتیبانی در واتسپ",color=androidx.compose.ui.graphics.Color(0xFF08784A)) }
+        }
         if (submitted) {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)) {

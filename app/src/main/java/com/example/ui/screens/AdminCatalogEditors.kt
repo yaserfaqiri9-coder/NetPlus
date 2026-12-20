@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.components.visibleFormWindow
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
@@ -381,17 +383,17 @@ private fun CatalogEditorShell(
     val back = if (step != null && step > 0) previous else onDismiss
     Dialog(onDismissRequest = back, properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false, decorFitsSystemWindows = false)) {
         val focus = androidx.compose.ui.platform.LocalFocusManager.current
-        BoxWithConstraints(Modifier.fillMaxSize().background(ArianaColors.Background).safeDrawingPadding()) {
+        BoxWithConstraints(Modifier.fillMaxSize().background(ArianaColors.Background).visibleFormWindow()) {
           val compact = maxHeight < 320.dp
           Column(Modifier.fillMaxSize()) {
-            if (!compact) AdminPanelHeader(title, back)
+
             key(step) {
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
-                    if (compact) AdminPanelHeader(title, back)
+                    AdminPanelHeader(title, back)
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
                 }
             }
-            Row(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 12.dp, vertical = if(compact) 4.dp else 10.dp),
+            Row(Modifier.fillMaxWidth().background(Color.White).padding(start = 12.dp, end = 12.dp, top = if(compact) 4.dp else 10.dp, bottom = if(compact) 10.dp else 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 PrimaryButton(text = saveLabel, onClick = { focus.clearFocus(force = true); onSave() }, enabled = enabled,
                     modifier = Modifier.weight(1f), testTag = "catalog_editor_save")

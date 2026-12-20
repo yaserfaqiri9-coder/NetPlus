@@ -9,7 +9,35 @@ const digits=s=>s.replace(/[۰-۹]/g,x=>String(x.charCodeAt(0)-1776)).replace(/[
 function key(){const k=Buffer.from(process.env.JAHANNET_ID_KEY||'','hex');assert(k.length===32,503,'intake_unavailable');return k}
 function seal(s){const iv=randomBytes(12),c=createCipheriv('aes-256-gcm',key(),iv);return Buffer.concat([iv,c.update(s,'utf8'),c.final(),c.getAuthTag()])}
 function reveal(b){const c=createDecipheriv('aes-256-gcm',key(),b.subarray(0,12));c.setAuthTag(b.subarray(-16));return Buffer.concat([c.update(b.subarray(12,-16)),c.final()]).toString()}
-export function registerRequests(app,db,{body,writes,config}){
+// A claim belongs to one verified submission. Changes to its password or intake invalidate it.
+function approvalKey(id,hash,intakeHash){
+ return identityDigest(JSON.stringify(['customer-approval-v1',id,hash,intakeHash]));
+}
+export async function pendingClaim(q,id){
+ const r=(await q.query(`SELECT r.password_hash,i.token_hash FROM jahannet_native.registrations r
+ JOIN jahannet_native.registration_intakes i ON i.id=r.identity_intake_id
+ WHERE r.id=$1 AND r.status='pending' AND i.submitted_at>now()-interval '7 days'`,[id])).rows[0];
+ return r?.password_hash?{approval_id:id,approval_token:approvalKey(id,r.password_hash,r.token_hash)}:{};
+}
+export function registerRequests(app,db,{body,writes,config,sessionResponse}){
+ app.post('/api/auth/approval',async c=>{
+  writes();const b=await body(c);
+  assert(typeof b.approval_id==='string'&&uuidPattern.test(b.approval_id)&&typeof b.approval_token==='string'&&/^[a-f0-9]{64}$/.test(b.approval_token));
+  return json(c,await db.transaction(null,async q=>{
+   const r=(await q.query(`SELECT r.id,r.status,r.password_hash,r.phone,r.customer,i.id intake,i.token_hash
+    FROM jahannet_native.registrations r JOIN jahannet_native.registration_intakes i ON i.id=r.identity_intake_id
+    WHERE r.id=$1 AND i.submitted_at>now()-interval '7 days' FOR UPDATE OF i`,[b.approval_id])).rows[0];
+   assert(r,401,'approval_expired');
+   const u=r.status==='approved'?(await q.query(`SELECT u.encrypted_password FROM auth.users u JOIN public.profiles p ON p.id=u.id
+    WHERE u.id=$1 AND u.phone=$2 AND u.phone_confirmed_at IS NOT NULL AND p.role='customer' AND p.is_active
+    AND (u.banned_until IS NULL OR u.banned_until<now()) FOR SHARE OF u`,[r.customer,r.phone])).rows[0]:null;
+   const hash=r.status==='approved'?u?.encrypted_password:r.password_hash;
+   assert(hash&&approvalKey(r.id,hash,r.token_hash)===b.approval_token,401,'approval_expired');
+   if(!u||b.check_only===true)return {registration_status:r.status};
+   await q.query('UPDATE jahannet_native.registration_intakes SET token_hash=$1 WHERE id=$2',[digest(randomBytes(32).toString('hex')),r.intake]);
+   return sessionResponse(q,r.customer,'registration_approval');
+  }));
+ });
  identityIntakeRoutes(app,db,{body,writes,config});
  let hashing=0;
  app.post('/api/auth/register',async c=>{
@@ -30,10 +58,13 @@ export function registerRequests(app,db,{body,writes,config}){
   assert(hashing<2,429,'busy');hashing++;
   try{
    const password=await bcrypt.hash(b.password,12),pinHash=await bcrypt.hash(pin,12);
-   await db.transaction(null,async q=>{
+   const claim=await db.transaction(null,async q=>{
     const intake=(await q.query('SELECT *,expires_at>now() valid FROM jahannet_native.registration_intakes WHERE id=$1 AND token_hash=$2 FOR UPDATE',[b.intake_id,digest(b.intake_token)])).rows[0];
     assert(intake,401,'intake_expired');
-    if(intake.submitted_at){assert(intake.submit_digest===signature,409,'intake_submission_conflict');return;}
+    if(intake.submitted_at){assert(intake.submit_digest===signature,409,'intake_submission_conflict');
+     if(b.auto_activate!==true)return {};
+     const previous=(await q.query('SELECT id FROM jahannet_native.registrations WHERE identity_intake_id=$1',[intake.id])).rows[0];
+     return previous?pendingClaim(q,previous.id):{};}
     assert(intake.valid&&intake.phone_digest===identityDigest(phone),401,'intake_expired');
     const assets=(await q.query('SELECT id,kind FROM jahannet_native.registration_assets WHERE intake_id=$1',[b.intake_id])).rows;
     assert(assets.some(a=>a.kind==='document'&&a.id===b.document_id)&&assets.some(a=>a.kind==='selfie'&&a.id===b.selfie_id),400,'identity_images_required');
@@ -41,8 +72,9 @@ export function registerRequests(app,db,{body,writes,config}){
     const saved=await q.query("INSERT INTO jahannet_native.registrations(id,name,phone,document,province,password_hash,identity_intake_id,pending_pin,requested_currency,country) SELECT $1,$2,$3,$7,$4,$5,$6,$8,$9,$10 WHERE NOT EXISTS(SELECT 1 FROM auth.users WHERE ltrim(phone,'+')=ltrim($3,'+')) ON CONFLICT DO NOTHING RETURNING id",[id,name,phone,province,password,b.intake_id,seal(documentNo),pinHash,b.currency,country]);
     assert(saved.rowCount===1,409,'registration_already_exists');
     await q.query('UPDATE jahannet_native.registration_intakes SET submitted_at=now(),submit_digest=$2 WHERE id=$1',[b.intake_id,signature]);
+    return b.auto_activate===true?pendingClaim(q,id):{};
    });
-   return json(c,{message:'درخواست و تصاویر شما ثبت شد. پس از بررسی دستی مدیر، حساب فعال خواهد شد.'},202);
+   return json(c,{...claim,message:'درخواست و تصاویر شما ثبت شد. پس از بررسی دستی مدیر، حساب فعال خواهد شد.'},202);
   }finally{hashing--}
  });
 }

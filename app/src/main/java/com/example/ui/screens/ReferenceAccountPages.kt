@@ -21,7 +21,7 @@ internal fun NativeReferenceModal(dismiss:()->Unit, body:@Composable ()->Unit) {
     androidx.compose.ui.window.Dialog(onDismissRequest=dismiss,properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false)) {
         val window=(androidx.compose.ui.platform.LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
         SideEffect { window?.setDimAmount(0f) }
-        ReferenceFrame(surface=Color.Transparent){body()}
+        ReferenceFrame(Modifier.safeDrawingPadding().imePadding(),surface=Color.Transparent){body()}
     }
 }
 
