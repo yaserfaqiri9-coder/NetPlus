@@ -875,6 +875,14 @@ class ArianaRepository(
         )
     }
 
+    suspend fun adminArchiveCatalog(adminId: String, table: String, id: String, archived: Boolean): Result<Unit> = runCatching {
+        requireOnlineForFinancialAction()
+        require(dao.getUserById(adminId)?.role == UserRole.ADMIN.dbValue && remote.isReady)
+        commerceWrite("تغییر وضعیت در سرور انجام نشد.") { remote.archiveCatalog(table, id, archived) }
+        syncCatalogFromSupabase()
+        Unit
+    }
+
     suspend fun adminSaveProduct(adminId: String, product: ProductPackage): Result<Unit> = runCatching {
         requireOnlineForFinancialAction()
         val admin = dao.getUserById(adminId)
@@ -885,7 +893,7 @@ class ArianaRepository(
                     id, product.gameId, product.providerId, product.title, product.subtitle,
                     product.tabGroup, product.amountLabel, product.validityLabel, product.description,
                     product.priceAfn, product.priceUsdMinor, product.priceToman, product.isActive, product.sortOrder,
-                    product.catalogVisible, product.imageKey
+                    product.catalogVisible, product.imageKey, product.requiresPlayerId
             )) }
             syncCatalogFromSupabase()
             return@runCatching
@@ -907,7 +915,7 @@ class ArianaRepository(
                 isActive = product.isActive,
                 sortOrder = product.sortOrder,
                 catalogVisible = product.catalogVisible,
-                imageKey = product.imageKey
+                imageKey = product.imageKey, requiresPlayerId = product.requiresPlayerId
             )
         )
         dao.insertAuditLog(
@@ -1289,7 +1297,7 @@ class ArianaRepository(
             }
 
             val games = gamesFetch.await().map {
-                GameServiceEntity(it.id, it.categoryId, it.name, it.subtitle, it.description, it.imageKey, it.badgeText, it.serviceType, it.requiresPlayerId, it.isPopular, it.isActive, it.homeOrder, it.marketKind, it.countryName, it.dialPrefix, it.nationalLength, it.deliveryVerified)
+                GameServiceEntity(it.id, it.categoryId, it.name, it.subtitle, it.description, it.imageKey, it.badgeText, it.serviceType, it.requiresPlayerId, it.isPopular, it.isActive, it.homeOrder, it.marketKind, it.countryName, it.dialPrefix, it.nationalLength, it.deliveryVerified, it.isArchived)
             }
 
             val provs = providersFetch.await().map {
@@ -1297,7 +1305,7 @@ class ArianaRepository(
             }
 
             val prods = productsFetch.await().map {
-                ProductPackageEntity(it.id, it.gameId, it.providerId, it.title, it.subtitle, it.tabGroup, it.amountLabel, it.validityLabel, it.description, it.priceAfn, it.priceUsdMinor, it.priceToman, it.isActive, it.sortOrder, it.catalogVisible, it.imageKey)
+                ProductPackageEntity(it.id, it.gameId, it.providerId, it.title, it.subtitle, it.tabGroup, it.amountLabel, it.validityLabel, it.description, it.priceAfn, it.priceUsdMinor, it.priceToman, it.isActive, it.sortOrder, it.catalogVisible, it.imageKey, it.requiresPlayerId, it.isArchived)
             }
 
             val settings = settingsFetch.await()

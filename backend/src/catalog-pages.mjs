@@ -17,14 +17,28 @@ export function catalogPages(app,db,{withUser}){
   const product=table==='catalog_products',home=table==='games'&&(params.get('home')==='true'||params.has('market')),isSorted=sorted.has(table)||home,rank=home?'home_order':'sort_order';
   const filters=product?['id','game_id','provider_id','tab_group','visible','provider_or_generic','service_type','duration','validity']:
    table==='games'?['id','category_id','category_slug','service_type','is_active','section','ids','home','market']:table==='telecom_providers'?['id','is_active','for_game']:['id','is_active'];
+  if(product||table==='games'){
+   filters.push('is_archived');
+   if(!params.get('is_archived'))where.push('NOT t.is_archived');
+   else assert(['true','false'].includes(params.get('is_archived')));
+  }
   const allowed=new Set([...filters,'q','after_at','after_id']);
   assert([...params.keys()].every(k=>allowed.has(k)),400,'unsupported_filter');
   const bind=x=>{values.push(x);return '$'+values.length;};
   const col=name=>'t.'+db.column(table,name);
+  // Unscoped customer lists feed Afghan recharge and domestic packages in v36.
+  if(table==='telecom_providers'&&!params.get('for_game')&&!params.get('id'))
+   where.push("(NOT starts_with(t.id,'prov_jn_country_') OR public.is_admin())");
   for(const key of filters)if(params.has(key)&&params.get(key)!==''){
    const v=params.get(key);assert(v.length<=4096);
    if(key==='for_game'){
-    where.push('t.is_active AND EXISTS(SELECT 1 FROM public.products x WHERE x.provider_id=t.id AND x.catalog_visible AND x.game_id='+bind(v)+')');
+    const game=bind(v);
+    where.push(`t.is_active AND CASE WHEN starts_with(t.id,'prov_jn_country_') THEN
+      EXISTS(SELECT 1 FROM public.games m JOIN public.categories c ON c.id=m.category_id
+       WHERE m.id=${game} AND m.is_active AND c.is_active AND m.market_kind IN ('internet','voice','sms')
+       AND m.dial_prefix='+'||split_part(t.id,'_',4))
+     ELSE NOT starts_with(${game}::text,'svc_jn_market_') AND EXISTS(
+       SELECT 1 FROM public.products x WHERE x.provider_id=t.id AND x.catalog_visible AND x.game_id=${game}) END`);
    }else if(key==='market'){
     assert(['internet','recharge','voice','sms'].includes(v));
     where.push('t.is_active AND cat.is_active AND t.market_kind='+bind(v));

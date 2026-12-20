@@ -127,7 +127,8 @@ data class GameService(
     val countryName: String = "",
     val dialPrefix: String = "+93",
     val nationalLength: Int = 9,
-    val deliveryVerified: Boolean = false
+    val deliveryVerified: Boolean = false,
+    val isArchived: Boolean = false
 )
 
 data class TelecomProvider(
@@ -156,7 +157,9 @@ data class ProductPackage(
     val isActive: Boolean,
     val sortOrder: Int,
     val catalogVisible: Boolean = false,
-    val imageKey: String = ""
+    val imageKey: String = "",
+    val requiresPlayerId: Boolean? = null,
+    val isArchived: Boolean = false
 ) {
     fun priceFor(currency: Currency): Long = when (currency) {
         Currency.AFN -> priceAfn

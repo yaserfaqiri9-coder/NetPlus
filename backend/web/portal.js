@@ -70,7 +70,7 @@ async function catalog(){
  const operation=(async()=>{
   const [games,providers,banners,categories]=await Promise.all(['games','telecom_providers','banners','categories'].map(t=>catalogWindow(t)));
   if(epoch!==catalogEpoch)throw new DOMException('Session changed','AbortError');
-  catalogAt=Date.now();return catalogState={categories:categories.rows,games:games.rows,products:[],providers:providers.rows,banners:banners.rows};
+  catalogAt=Date.now();return catalogState={categories:categories.rows,games:games.rows.filter(g=>!g.is_archived),products:[],providers:providers.rows,banners:banners.rows};
  })();catalogPending=operation;
  try{return await operation;}finally{if(catalogPending===operation)catalogPending=null;}
 }
@@ -104,6 +104,7 @@ function purchaseReview(payload,details){
  const customer=payload.final_customer||profile.full_name;
  card.append(row('مشتری',customer||'—'));
  if(payload.final_customer)card.append(row('ثبت‌کننده',profile.full_name||'—'));
+ if(details?.customerId)card.append(row('شناسه مشتری',details.customerId));
  if(details?.network)card.append(row('شبکه',details.network));
  if(details?.product)card.append(row('بسته',details.product));
  if(details?.amount)card.append(row('مقدار خدمت',details.amount));
@@ -160,7 +161,7 @@ async function download(path,name){
  const blob=await rawFile(path),url=URL.createObjectURL(blob),a=node('a');a.href=url;a.download=name;a.rel='noopener';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 function picker(onFile,pdf=true,purpose='receipt'){
- const holder=node('div',null,'file-picker'),input=node('input');input.type='file';input.accept='image/jpeg,image/png,image/webp'+(pdf?',application/pdf':'');input.setAttribute('aria-label','انتخاب رسید بانکی');input.id='receipt-'+crypto.randomUUID();input.className='visually-hidden';const select=node('label',pdf?'انتخاب تصویر یا PDF رسید':'انتخاب تصویر','file-select');select.htmlFor=input.id;
+ const holder=node('div',null,'file-picker'),input=node('input');input.type='file';input.accept='image/jpeg,image/png,image/webp'+(pdf?',application/pdf':'');input.setAttribute('aria-label',purpose==='catalog'?'انتخاب تصویر':'انتخاب رسید بانکی');input.id='receipt-'+crypto.randomUUID();input.className='visually-hidden';const select=node('label',pdf?'انتخاب تصویر یا PDF رسید':'انتخاب تصویر','file-select');select.htmlFor=input.id;
  const preview=node('div'),remove=button(purpose==='catalog'?'لغو انتخاب تصویر':'حذف رسید',async()=>{await onFile(null);input.value='';preview.replaceChildren();revokePreview();});
  input.onchange=()=>action(async()=>{const source=input.files[0];if(!source)return;
  const file=source.type==='application/pdf'?source:await prepareImage(source,purpose);
@@ -395,9 +396,10 @@ async function productPage({id,phone:initialPhone,networkCode}){
  const pending=getPending('purchase');
  if(pending){details.append(uncertainNotice(),button('بررسی سفارش‌ها',()=>navigate('orders')),button('پیگیری همان درخواست',async()=>{return approvePurchase(pending.path,pending.payload,pending.details);}));return details;}
  if(!enabled)return details;
- const draft=getPending('checkout')?.product===id?getPending('checkout'):null,generic=service.service_type==='mobile_recharge'&&!p.provider_id,telecom=['mobile_recharge','internet_package'].includes(service.service_type);
+ const draft=getPending('checkout')?.product===id?getPending('checkout'):null,generic=service.service_type==='mobile_recharge'&&!p.provider_id,telecom=['mobile_recharge','internet_package'].includes(service.service_type)||['svc_jn_sms','svc_jn_voice'].includes(service.id);
+ const requireId=p.requires_player_id??service.requires_player_id;
  const foreign=Boolean(service.market_kind&&service.dial_prefix!=='+93');
- const recipientField=field('recipient',telecom?'شماره موبایل دریافت‌کننده'+(foreign?' ('+service.dial_prefix+')':''):service.requires_player_id?'شناسه بازیکن (Player ID)':'شناسهٔ دریافت‌کننده',draft?.recipient||initialPhone||'',{required:true,min:5,max:128,dir:'ltr',type:telecom?'tel':'text'});
+ const recipientField=field('recipient',telecom?'شماره موبایل دریافت‌کننده'+(foreign?' ('+service.dial_prefix+')':''):requireId?'شناسه بازیکن یا مشتری':'شناسهٔ دریافت‌کننده',draft?.recipient||initialPhone||'',{required:true,min:5,max:128,dir:'ltr',type:telecom?'tel':'text'});
  const behalf=field('behalf','خرید برای شخص دیگر',Boolean(draft?.behalf),{type:'checkbox'});
  const customer=field('customer','نام مشتری نهایی',draft?.customer||'',{max:100,min:2});
  const nameInput=customer.querySelector('input');
@@ -407,6 +409,7 @@ async function productPage({id,phone:initialPhone,networkCode}){
  }
  behalf.onchange=updateCustomer;updateCustomer();
  const fields=[row('نام حساب',profile.full_name||'—'),behalf,customer,recipientField];
+ if(telecom&&requireId)fields.push(field('customerId','شناسه مشتری',draft?.customerId||'',{required:true,max:128,dir:'ltr'}));
  const active=cat.providers.filter(x=>x.is_active);
  const badge=networkBadge(),phone=recipientField.querySelector('input');
  const network=field('network','شبکه دریافت‌کننده','',{options:[['','انتخاب شبکه'],...active.map(x=>[x.code,x.persian_name])]});
@@ -443,6 +446,9 @@ async function productPage({id,phone:initialPhone,networkCode}){
  }
  fields.push(field('notes','توضیحات (اختیاری)',draft?.notes||'',{multiline:true,max:500}));
  const f=form(fields,'مرور سفارش',async data=>{
+ const customerId=telecom&&requireId?data.customerId?.trim():'';
+ if(telecom&&requireId&&(!customerId||[...customerId].length>128||/[\p{Cc}\u2028-\u202e\u2066-\u2069]/u.test(data.customerId)))throw new Error('شناسه مشتری را در یک سطر وارد کنید.');
+ if(telecom&&/^\s*شناسه مشتری:/mu.test(data.notes))throw new Error('شناسه مشتری را در توضیحات ننویسید.');
  const finalCustomer=data.behalf?data.customer?.trim():'';
  if(data.behalf&&(!finalCustomer||[...finalCustomer].length<2||[...finalCustomer].length>100||!/\p{L}/u.test(finalCustomer)||/[\p{Cc}\u2028-\u202e\u2066-\u2069]/u.test(finalCustomer)))throw new Error('نام مشتری نهایی را درست وارد کنید.');
  const custom=data.custom?.trim()?minor(data.custom,'AFN'):null;
@@ -465,10 +471,11 @@ async function productPage({id,phone:initialPhone,networkCode}){
  if(inferred&&selectedNetwork&&!providerMatch(provider,inferred))throw new Error('شماره با شبکه بسته مطابقت ندارد.');
  if(!telecom&&(recipient.length<5||recipient.length>128||/[\u0000-\u001f]/.test(recipient)))throw new Error('شناسهٔ دریافت‌کننده معتبر نیست.');
  if(!wallets[0]||BigInt(wallets[0].balance_minor)<BigInt(quoted)){await savePending('checkout',{product:id,...data});openDialog('موجودی کافی نیست',text('برای ادامه خرید، کیف پول را شارژ کنید.'),button('شارژ و بازگشت به خرید',()=>{closeDialog();return navigate('deposit');}));return;}
- const notes=generic?'شبکه: '+selectedNetwork+'\n'+data.notes.trim():data.notes.trim();
+ const notes=[generic?'شبکه: '+selectedNetwork:'',data.notes.trim(),customerId?'شناسه مشتری: '+customerId:''].filter(Boolean).join('\n');
+ if([...notes].length>2000)throw new Error('توضیحات را کوتاه‌تر کنید.');
  const payload={...(finalCustomer?{final_customer:finalCustomer}:{}),p_product_id:p.id,p_recipient_id:recipient,p_notes:notes,p_idempotency_key:(custom?'afn3:':'')+crypto.randomUUID(),p_expected_currency:profile.currency,p_expected_price_minor:quoted,p_custom_amount_minor:custom};
  await approvePurchase(custom&&profile.currency!=='AFN'?'rpc/place_afghan_recharge_v3':'rpc/place_order_quoted_v2',payload,
- {network:provider?.persian_name||selectedNetwork,code:selectedNetwork,logo:provider?.logo_key,product:[p.title,p.validity_label].filter(Boolean).join(' · '),amount:custom?money(custom,'AFN'):p.amount_label});
+ {customerId,network:provider?.persian_name||selectedNetwork,code:selectedNetwork,logo:provider?.logo_key,product:[p.title,p.validity_label].filter(Boolean).join(' · '),amount:custom?money(custom,'AFN'):p.amount_label});
  });details.append(f);return details;
 }
 async function walletPage(){
@@ -664,7 +671,7 @@ async function notificationsPage(args){
 }
 function profilePage(){
  const link=node('a','طراحی و توسعه توسط نواتیک · درخواست مشاوره');link.href='https://novatechsoft.com/contact?utm_source=jahannet&utm_medium=web';link.target='_blank';link.rel='noopener noreferrer';
- return panel('حساب کاربری',link,button('دریافت نسخهٔ اندروید ۲٫۵٫۱۱',()=>download('android/update','JahanNet-2.5.11-v36-release.apk')),row('شناسه',profile.id),row('ارز حساب',units[profile.currency]),row('ایمیل',profile.email||'—'),text('شماره تماس اختیاری برای پیگیری سفارش است و شماره ورود حساب را تغییر نمی‌دهد.','muted'),controls(button('هویت حساب',()=>navigate('identity')),button('تغییر رمز عبور',()=>navigate('customerPassword')),button('زبان و اعلان‌ها',()=>navigate('preferences'))),form([field('full_name','نام کامل',profile.full_name,{required:true,min:2,max:100}),field('phone','شماره تماس',profile.phone,{type:'tel',max:20,dir:'ltr'})],'ذخیره مشخصات',async d=>{const saved=await mutate('data/profiles?id='+encodeURIComponent(profile.id),{full_name:d.full_name.trim(),phone:d.phone.trim()?afghanPhone(d.phone):''},'PATCH');profile=Array.isArray(saved)?saved[0]:saved;await navigate('profile',{},false);tell('مشخصات ذخیره شد.');}));
+ return panel('حساب کاربری',link,button('دریافت نسخهٔ اندروید ۲٫۵٫۱۲',()=>download('android/update','JahanNet-2.5.12-v37-release.apk')),row('شناسه',profile.id),row('ارز حساب',units[profile.currency]),row('ایمیل',profile.email||'—'),text('شماره تماس اختیاری برای پیگیری سفارش است و شماره ورود حساب را تغییر نمی‌دهد.','muted'),controls(button('هویت حساب',()=>navigate('identity')),button('تغییر رمز عبور',()=>navigate('customerPassword')),button('زبان و اعلان‌ها',()=>navigate('preferences'))),form([field('full_name','نام کامل',profile.full_name,{required:true,min:2,max:100}),field('phone','شماره تماس',profile.phone,{type:'tel',max:20,dir:'ltr'})],'ذخیره مشخصات',async d=>{const saved=await mutate('data/profiles?id='+encodeURIComponent(profile.id),{full_name:d.full_name.trim(),phone:d.phone.trim()?afghanPhone(d.phone):''},'PATCH');profile=Array.isArray(saved)?saved[0]:saved;await navigate('profile',{},false);tell('مشخصات ذخیره شد.');}));
 }
 async function supportPage(){const data=await rows('app_settings',{id:'global'},'id.asc'),s=data[0]||{};return panel('پشتیبانی',row('شماره تماس',s.support_phone||'—'),row('تلگرام',s.support_telegram||'—'),row('ایمیل',s.support_email||'—'),text(s.payment_instructions||''));}
 function menuPage(){const p=panel('منو');for(const key of ['home','profile','wallet','finance','ledger','orders','hawala','hawalaList','notifications','services','support','network'])p.append(button(labels[key],()=>navigate(key),'menu-link'));p.append(button('خروج از حساب',signedOut,'danger'));return p;}
@@ -824,8 +831,8 @@ async function costEditor({product=null,order=null,currency='AFN'}){
 }
 
 const catalogFields={
- products:[['title','نام بسته','text'],['game_id','خدمت','game'],['provider_id','اپراتور','provider'],['subtitle','زیرعنوان','text'],['amount_label','مقدار یا حجم','text'],['validity_label','اعتبار','text'],['description','توضیحات','textarea'],['tab_group','بخش نمایش','tab'],['price_afn','قیمت افغانی','moneyAFN'],['price_usd_minor','قیمت دالر','moneyUSD'],['price_toman','قیمت تومان','moneyTOMAN'],['image_key','تصویر','image'],['sort_order','ترتیب','integer'],['catalog_visible','نمایش در کاتالوگ','boolean'],['is_active','فروش فعال','boolean']],
- games:[['name','نام خدمت','text'],['category_id','دسته‌بندی','category'],['subtitle','زیرعنوان','text'],['description','توضیحات','textarea'],['badge_text','نشان کارت','text'],['service_type','نوع خدمت','service'],['requires_player_id','نیاز به شناسه بازیکن','boolean'],['image_key','تصویر','image'],['is_popular','علامت‌گذاری به‌عنوان پرکاربرد','boolean'],['home_order','ترتیب در خانه و کشورها','integer'],['market_kind','مسیر کشور','market'],['country_name','پرچم و نام کشور','text'],['dial_prefix','پیش‌شماره با +','text'],['national_length','تعداد ارقام ملی','integer'],['delivery_verified','مسیر تحویل بررسی شده','boolean'],['is_active','خدمت فعال','boolean']],
+ products:[['title','نام بسته','text'],['game_id','خدمت','game'],['provider_id','اپراتور','provider'],['requires_player_id','شناسه بازیکن یا مشتری','identity'],['subtitle','زیرعنوان','text'],['amount_label','مقدار یا حجم','text'],['validity_label','اعتبار','text'],['description','توضیحات','textarea'],['tab_group','بخش نمایش','tab'],['price_afn','قیمت افغانی','moneyAFN'],['price_usd_minor','قیمت دالر','moneyUSD'],['price_toman','قیمت تومان','moneyTOMAN'],['image_key','تصویر','image'],['sort_order','ترتیب','integer'],['catalog_visible','نمایش در کاتالوگ','boolean'],['is_active','فروش فعال','boolean']],
+ games:[['name','نام خدمت','text'],['category_id','دسته‌بندی','category'],['subtitle','زیرعنوان','text'],['description','توضیحات','textarea'],['badge_text','نشان کارت','text'],['service_type','نوع خدمت','service'],['requires_player_id','دریافت شناسه بازیکن یا مشتری','boolean'],['image_key','تصویر','image'],['is_popular','علامت‌گذاری به‌عنوان پرکاربرد','boolean'],['home_order','ترتیب در خانه و کشورها','integer'],['market_kind','مسیر کشور','market'],['country_name','پرچم و نام کشور','text'],['dial_prefix','پیش‌شماره با +','text'],['national_length','تعداد ارقام ملی','integer'],['delivery_verified','مسیر تحویل بررسی شده','boolean'],['is_active','خدمت فعال','boolean']],
  telecom_providers:[['logo_key','لوگوی شبکه','image'],['name','نام انگلیسی','text'],['persian_name','نام نمایشی','text'],['code','کد یکتا','text'],['brand_color_hex','رنگ ARGB (عدد)','integer'],['is_active','اپراتور فعال','boolean']],
  categories:[['title','نام دسته‌بندی','text'],['slug','شناسه متنی','text'],['type','نوع دسته','categoryType'],['sort_order','ترتیب','integer'],['is_active','دسته‌بندی فعال','boolean']],
  banners:[['title','عنوان','text'],['subtitle','زیرعنوان','text'],['badge','نشان','text'],['target_game_id','خدمت مقصد','game'],['image_key','تصویر','image'],['sort_order','ترتیب','integer'],['is_active','بنر فعال','boolean']]
@@ -857,7 +864,7 @@ const serviceDrafts=[
  ['جم فری‌فایر','game_topup'],['CP کالاف دیوتی','game_topup'],['الماس ایمو'],['سکه لایکی'],
  ['سکه تیک‌تاک'],['استار تلگرام'],['تلگرام پریمیوم'],['ابزارهای آنلاین'],['کارت وای‌فای']
 ];
-const countryDrafts=[['افغانستان','+93'],['ایران','+98'],['ترکیه','+90'],['عراق','+964'],['ترکمنستان','+993'],['تاجیکستان','+992']];
+const countryDrafts=[['افغانستان','+93'],['ایران','+98'],['ترکیه','+90'],['عراق','+964'],['ترکمنستان','+993'],['تاجیکستان','+992'],['پاکستان','+92']];
 function newServiceDraft(cat){
  const choice=field('template','خدمت','',{options:[['','انتخاب خدمت'],...serviceDrafts.map(([name],i)=>[String(i),name])],required:true});
  const country=field('country','کشور','',{options:[['','انتخاب کشور'],...countryDrafts.map(([name,code],i)=>[String(i),name+' '+code])]});
@@ -875,17 +882,29 @@ function newServiceDraft(cat){
      button('افزودن بستهٔ غیرفعال',()=>catalogEditor('products',null,cat,{game_id:exists.id}))));
    return catalogEditor('games',null,cat,{name,service_type,market_kind,country_name,dial_prefix,
     category_id:cat.categories.find(c=>c.title===title&&c.is_active)?.id||'',requires_player_id:service_type==='game_topup',
-    national_length:dial_prefix==='+93'?9:'',delivery_verified:false,is_active:false});
+    national_length:({'+93':9,'+992':9,'+98':10,'+90':10,'+92':10})[dial_prefix]??'',delivery_verified:false,is_active:false});
   }));
 }
+const editorTitles={products:'بسته',games:'خدمت',telecom_providers:'اپراتور',categories:'دسته‌بندی',banners:'بنر'};
 async function catalogPage(args){
- const table=args.table||'products',titles={products:'بسته‌ها',games:'خدمات',telecom_providers:'اپراتورها',categories:'دسته‌بندی‌ها',banners:'بنرهای صفحه اصلی'},data=await rows(table,{},'id.asc',Number(args.offset)||0),cat=await catalog(),wrap=node('div');
- wrap.append(controls(...Object.entries(titles).map(([key,title])=>button(title,()=>navigate('catalog',{table:key},false)))),button('افزودن '+titles[table],()=>catalogEditor(table,null,cat),'primary'),listPanel(titles[table],data,x=>recordCard(x.title||x.persian_name||x.name,x.subtitle||x.id,status(x.is_active?'approved':'rejected'),table==='banners'?row('ترتیب نمایش',String(x.sort_order)):table==='games'?row('صفحه اصلی',!x.is_active?'پنهان':cat.categories.find(c=>c.id===x.category_id)?.is_active===false?'دسته غیرفعال':'همراه دستهٔ فعال'):table==='products'?row('نمایش کاتالوگ',x.catalog_visible?'قابل نمایش':'پنهان'):null,button('ویرایش',()=>catalogEditor(table,x,cat)),table==='games'?button('افزودن بستهٔ همین خدمت',()=>catalogEditor('products',null,cat,{game_id:x.id})):null,table==='products'?button('مبنای قیمت',()=>productBasis(x)):null,table==='products'?button('قیمت خرید داخلی',async()=>openDialog('سند قیمت خرید',await costEditor({product:x.id,currency:args.costCurrency||'AFN'}))):null,table==='banners'?button('بایگانی',()=>confirmAction('بایگانی بنر',x.title,async()=>{await mutate('data/banners',{...x,is_active:false});await navigate('catalog',args,false);})) :null)),paging('catalog',{table},Number(args.offset)||0,data.length));if(table==='products')wrap.prepend(button('نرخ تومان و سایر ارزها',saleRates));
- if(table==='games')wrap.prepend(panel('مدیریت خدمات',text('همهٔ خدمات فعال در دسته‌های فعال روی خانه نمایش داده می‌شوند. فروش هر بسته جداگانه تنظیم می‌شود. برای خدمت موجود، بستهٔ تازه بسازید.'),controls(button('الگوهای خدمات و کشورها',()=>newServiceDraft(cat)),button('صف اجرای دستی',()=>navigate('adminOrders',{status:'pending'})))));
+ const table=args.table||'products',titles={products:'بسته‌ها',games:'خدمات',telecom_providers:'اپراتورها',categories:'دسته‌بندی‌ها',banners:'بنرهای صفحه اصلی'},canRemove=['products','games'].includes(table),archived=canRemove&&args.archived===true,
+ data=await rows(table,canRemove?{is_archived:String(archived)}:{},'id.asc',Number(args.offset)||0),cat=await catalog(),wrap=node('div');
+ const changeArchive=x=>{
+  const label=archived?'بازیابی':'حذف',title=x.name||x.title;
+  const message=archived?'پس از بازیابی، وضعیت غیرفعال می‌ماند.':(table==='games'?'بسته‌ها و بنرهای وابسته هم غیرفعال می‌شوند. ':'')+'سفارش‌های قبلی حفظ می‌شوند و امکان بازیابی وجود دارد.';
+  confirmAction(label+' '+title,message,async()=>{
+   await mutate('data/'+table,{id:x.id,is_archived:!archived});
+   await navigate('catalog',{table,archived},false);
+  });
+ };
+ wrap.append(controls(...Object.entries(titles).map(([key,title])=>button(title,()=>navigate('catalog',{table:key},false)))),controls(...(archived?[]:[button('افزودن '+editorTitles[table],()=>catalogEditor(table,null,cat),'primary')]),
+  ...(canRemove?[button(archived?'بازگشت به فهرست':'حذف‌شده‌ها',()=>navigate('catalog',{table,archived:!archived},false))]:[])),
+ listPanel(titles[table]+(archived?' · حذف‌شده‌ها':''),data,x=>archived?recordCard(x.name||x.title,x.subtitle,button('بازیابی',()=>changeArchive(x))):recordCard(x.title||x.persian_name||x.name,x.subtitle||x.id,status(x.is_active?'approved':'rejected'),table==='banners'?row('ترتیب نمایش',String(x.sort_order)):table==='games'?row('صفحه اصلی',!x.is_active?'پنهان':cat.categories.find(c=>c.id===x.category_id)?.is_active===false?'دسته غیرفعال':'همراه دستهٔ فعال'):table==='products'?row('نمایش کاتالوگ',x.catalog_visible?'قابل نمایش':'پنهان'):null,button('ویرایش',()=>catalogEditor(table,x,cat)),canRemove?button('حذف',()=>changeArchive(x),'danger'):null,table==='games'?button('افزودن بستهٔ همین خدمت',()=>catalogEditor('products',null,cat,{game_id:x.id})):null,table==='products'?button('مبنای قیمت',()=>productBasis(x)):null,table==='products'?button('قیمت خرید داخلی',async()=>openDialog('سند قیمت خرید',await costEditor({product:x.id,currency:args.costCurrency||'AFN'}))):null,table==='banners'?button('بایگانی',()=>confirmAction('بایگانی بنر',x.title,async()=>{await mutate('data/banners',{...x,is_active:false});await navigate('catalog',args,false);})) :null)),paging('catalog',{table,archived},Number(args.offset)||0,data.length));if(!archived&&table==='products')wrap.prepend(button('نرخ تومان و سایر ارزها',saleRates));
+ if(!archived&&table==='games')wrap.prepend(controls(button('الگوهای خدمات و کشورها',()=>newServiceDraft(cat)),button('صف اجرای دستی',()=>navigate('adminOrders',{status:'pending'}))));
  return wrap;
 }
 async function catalogEditor(table,old,baseCat,draft={}){
- const cat={...baseCat};
+ const cat={...baseCat,games:baseCat.games.filter(x=>!x.is_archived)};
  for(const [key,type,list]of [['game_id','games','games'],['target_game_id','games','games'],['provider_id','telecom_providers','providers'],['category_id','categories','categories']]){
   const selectedId=(old||draft)[key];if(selectedId&&!cat[list].some(x=>x.id===selectedId)){const p=await catalogWindow(type,{id:selectedId});cat[list]=[...cat[list],...p.rows];}
  }
@@ -894,8 +913,8 @@ async function catalogEditor(table,old,baseCat,draft={}){
  table==='categories'?{title:'',slug:'category_'+crypto.randomUUID().replace(/-/g,''),type:'other',sort_order:0,is_active:false}:
  table==='banners'?{title:'',subtitle:'',badge:'',image_key:'np_pubg',target_game_id:cat.games[0]?.id||'',sort_order:0,is_active:false}:
  {name:'',persian_name:'',code:'',brand_color_hex:4278220255,is_active:false};
- const market=[['','مسیر قبلی'],['internet','اینترنت'],['recharge','شارژ'],['voice','مکالمه'],['sms','پیامک']];
- const original=old||{id:crypto.randomUUID(),...defaults,...draft},inputs=[],choices={market,
+ const market=[['','بدون انتخاب کشور'],['internet','اینترنت'],['recharge','شارژ'],['voice','مکالمه'],['sms','پیامک']];
+ const original=old||{id:crypto.randomUUID(),...defaults,...draft},inputs=[],choices={market,identity:[['','مطابق تنظیم خدمت'],['true','الزامی'],['false','بدون درخواست شناسه']],
  game:cat.games.map(x=>[x.id,x.name]),provider:[['','بدون اپراتور'],...cat.providers.map(x=>[x.id,x.persian_name])],category:[['','انتخاب دسته‌بندی'],...cat.categories.map(x=>[x.id,x.title])],
  tab:[['PACKAGES','بسته‌ها'],['VARIETY','گزینه‌های دیگر']],service:[['game_topup','شارژ بازی'],['mobile_recharge','کردیت موبایل'],['internet_package','بسته اینترنت'],['other_service','خدمات دیجیتال']],categoryType:[['games','بازی‌ها'],['internet','اینترنت'],['recharge','کردیت موبایل'],['other','خدمات دیگر']]
  };
@@ -905,7 +924,7 @@ async function catalogEditor(table,old,baseCat,draft={}){
  else if(type==='textarea')opts.multiline=true;
  else if(type==='integer'){opts.inputMode='numeric';opts.dir='ltr';}
  else if(type.startsWith('money')){const unit=type.slice(5);value=unit==='USD'?(BigInt(value||0)/100n).toString()+'.'+String(BigInt(value||0)%100n).padStart(2,'0'):String(value||0);opts.inputMode='decimal';opts.dir='ltr';}
- const input=field(key,label,value,opts);
+ let input=field(key,label,value,opts);
  const reference={game:['games','games','name'],provider:['telecom_providers','providers','persian_name'],category:['categories','categories','title']}[type];
  if(reference){
   const select=input.querySelector('select'),search=node('input');search.type='search';search.placeholder='جستجو در '+label;search.maxLength=100;search.setAttribute('aria-label','جستجو در '+label);
@@ -914,7 +933,7 @@ async function catalogEditor(table,old,baseCat,draft={}){
    const own=++epoch,owner=session?.user.id,page=await catalogWindow(reference[0],{q:search.value.trim()},next?cursor:null);
    if(own!==epoch||owner!==session?.user.id||!input.isConnected)return;
    const selected=cat[reference[1]].find(x=>x.id===select.value),kept=selected?[selected]:[];
-   cat[reference[1]]=Array.from(new Map([...kept,...page.rows].map(x=>[x.id,x])).values());
+   cat[reference[1]]=Array.from(new Map([...kept,...page.rows.filter(x=>!x.is_archived)].map(x=>[x.id,x])).values());
    const prior=select.value;select.replaceChildren();
    for(const [id,title]of [...(type==='provider'?[['','بدون اپراتور']]:[]),...cat[reference[1]].map(x=>[x.id,x[reference[2]]])]){
     const o=node('option',title);o.value=id;select.append(o);
@@ -922,9 +941,11 @@ async function catalogEditor(table,old,baseCat,draft={}){
    if([...select.options].some(o=>o.value===prior))select.value=prior;cursor=page.next;more.disabled=!cursor;
   };
   const more=button('صفحه بعد گزینه‌ها',()=>load(true));more.disabled=true;
-  input.append(search,controls(button('جستجوی گزینه‌ها',()=>load(false)),more));
+  const find=button('جستجو',()=>load(false));
+  search.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();find.click();}};
+  input=add(node('div',null,'catalog-reference'),input,add(node('details'),node('summary','جستجوی '+label),search,controls(find,more)));
  }
- if(old&&((table==='games'&&['service_type','requires_player_id'].includes(key))||(table==='categories'&&['slug','type'].includes(key))||(table==='telecom_providers'&&key==='code')))input.querySelector('input,select').disabled=true;
+ if(old&&((table==='games'&&key==='service_type')||(table==='categories'&&['slug','type'].includes(key))||(table==='telecom_providers'&&key==='code')))input.querySelector('input,select').disabled=true;
  inputs.push(input);
  }
  if(table==='banners')inputs.unshift(text('پنج بنر فعال با کمترین شماره، بالای کیف پول نمایش داده می‌شوند. بدون بنر فعال، پوسترهای نواتیک نمایش داده می‌شوند.'));
@@ -935,9 +956,27 @@ async function catalogEditor(table,old,baseCat,draft={}){
  if(!file){if(imageField)imageField.value=original[imageName]||'';return;}
  const normalized=file;imagePath='np_media_'+crypto.randomUUID().replace(/-/g,'')+'.jpg';await rawFile('files/catalog-media/'+imagePath,{method:'POST',file:normalized});if(imageField)imageField.value=imagePath.slice(0,-4);
  },false,'catalog')));
- const f=form(inputs,'مرور و ذخیره',async d=>{
+ // Reuse the same controls on edit so closed sections keep all submitted values.
+ const fields=new Map(inputs.map(el=>[el.querySelector('[name]')?.name,el]));
+ const pair=(...keys)=>add(node('div',null,'catalog-pair'),...keys.map(k=>fields.get(k)));
+ const fold=(label,...children)=>add(node('details',null,'catalog-more'),node('summary',label),add(node('div',null,'catalog-group'),...children));
+ const art=inputs.at(-1),image=fields.get(imageName),active=fields.get('is_active');
+ const layouts={
+  products:()=>[fields.get('game_id'),fields.get('provider_id'),fields.get('requires_player_id'),fields.get('title'),pair('amount_label','validity_label'),
+    add(node('div',null,'catalog-prices'),...['price_afn','price_usd_minor','price_toman'].map(k=>fields.get(k))),
+    pair('catalog_visible','is_active'),fold('تصویر، توضیحات و ترتیب نمایش',fields.get('subtitle'),fields.get('description'),pair('tab_group','sort_order'),art,image)],
+  games:()=>[fields.get('name'),fields.get('category_id'),fields.get('service_type'),fields.get('requires_player_id'),
+    fields.get('market_kind'),add(node('div',null,'catalog-group catalog-country'),fields.get('country_name'),pair('dial_prefix','national_length'),fields.get('delivery_verified')),active,
+    fold('تصویر، توضیحات و صفحهٔ خانه',fields.get('subtitle'),fields.get('description'),fields.get('badge_text'),fields.get('is_popular'),fields.get('home_order'),art,image)],
+  telecom_providers:()=>[fields.get('persian_name'),pair('name','code'),active,fold('لوگو و رنگ',art,image,fields.get('brand_color_hex'))],
+  categories:()=>[fields.get('title'),fields.get('type'),active,fold('شناسه و ترتیب نمایش',fields.get('slug'),fields.get('sort_order'))],
+  banners:()=>[fields.get('title'),fields.get('target_game_id'),art,pair('sort_order','is_active'),fold('متن و تصویر بنر',inputs[0],fields.get('subtitle'),fields.get('badge'),image)]
+ };
+ const fieldsPane=add(node('div',null,'catalog-fields'),...layouts[table]());
+ const f=form([fieldsPane],'مرور و ذخیره',async d=>{
  const payload={};for(const [key,,type]of catalogFields[table]){
- if(type==='boolean')payload[key]=old&&table==='games'&&key==='requires_player_id'?old[key]:Object.hasOwn(d,key);
+ if(type==='identity')payload[key]=d[key]===''?null:d[key]==='true';
+ else if(type==='boolean')payload[key]=Object.hasOwn(d,key);
  else if(type.startsWith('money'))payload[key]=minor(d[key],type.slice(5),true);
  else if(type==='integer'){const raw=ascii(d[key]);if(!/^\d+$/.test(raw)||!Number.isSafeInteger(Number(raw)))throw new Error('عدد ترتیب یا رنگ معتبر نیست.');payload[key]=Number(raw);}
  else payload[key]=Object.hasOwn(d,key)?d[key].trim():original[key];
@@ -965,9 +1004,24 @@ async function catalogEditor(table,old,baseCat,draft={}){
  f.classList.add('catalog-editor');
  if(table==='products'){
   const service=f.elements.namedItem('game_id'),provider=f.elements.namedItem('provider_id');
-  service.addEventListener('change',()=>{provider.value='';});
+  const inherit=f.elements.namedItem('requires_player_id').options[0];
+  const syncId=()=>{
+   const base=cat.games.find(x=>x.id===service.value);
+   inherit.textContent='مطابق خدمت'+(base?(base.requires_player_id?' (الزامی)':' (بدون شناسه)'):'');
+  };
+  service.addEventListener('change',()=>{provider.value='';syncId();});syncId();
  }
- openDialog(old?'ویرایش کاتالوگ':'افزودن به کاتالوگ',f);
+ if(table==='games'){
+  const market=f.elements.namedItem('market_kind'),country=f.querySelector('.catalog-country');
+  const syncCountry=()=>{country.hidden=!market.value;};
+  market.addEventListener('change',syncCountry);syncCountry();
+ }
+ f.addEventListener('invalid',e=>{
+  const section=e.target.closest('details');if(section)section.open=true;
+  const country=e.target.closest('.catalog-country');if(country)country.hidden=false;
+ },true);
+ openDialog((old?'ویرایش ':'افزودن ')+editorTitles[table],f);
+ dialog.scrollTop=0;
 }
 async function paymentMethodsPage(){
  const methods=await rows('payment_methods',{},'sort_order.asc,id.asc');

@@ -101,12 +101,16 @@ class AdminCatalogEditingTest {
         compose.setContent {
             MaterialTheme { CatalogProductEditor(draft, listOf(game), emptyList(), true, {}, { saved = it }) }
         }
+        compose.onNodeWithTag("catalog_product_id_rule").performScrollTo().performClick()
+        compose.onNodeWithTag("catalog_product_id_rule_option_false").performClick()
+        compose.onNodeWithTag("catalog_product_image").assertDoesNotExist()
+        compose.onNodeWithText("تصویر و ترتیب نمایش").performScrollTo().performClick()
         compose.onNodeWithTag("catalog_product_image").performScrollTo().performClick()
         compose.onNodeWithTag("catalog_product_image_option_np_pubg").performClick()
         compose.onNodeWithTag("catalog_product_visible").performScrollTo().performClick()
         compose.onNodeWithTag("catalog_editor_save").performClick()
         compose.runOnIdle {
-            assertEquals(draft.copy(catalogVisible = true, imageKey = "np_pubg"), saved)
+            assertEquals(draft.copy(catalogVisible = true, imageKey = "np_pubg", requiresPlayerId = false), saved)
         }
     }
 
@@ -118,10 +122,11 @@ class AdminCatalogEditingTest {
         compose.setContent {
             MaterialTheme { CatalogServiceEditor(original, listOf(category), true, {}, { changed = it }) }
         }
+        compose.onNodeWithTag("catalog_service_id_rule").performScrollTo().performClick()
         compose.onNodeWithTag("catalog_service_name").performScrollTo().performTextReplacement("کالاف دیوتی موبایل")
         compose.onNodeWithTag("catalog_editor_save").performClick()
         compose.runOnIdle {
-            assertEquals(original.copy(name = "کالاف دیوتی موبایل"), changed)
+            assertEquals(original.copy(name = "کالاف دیوتی موبایل", requiresPlayerId = false), changed)
         }
     }
 

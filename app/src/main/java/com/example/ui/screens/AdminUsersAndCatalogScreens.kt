@@ -379,12 +379,17 @@ fun AdminCatalogScreen(
     onSaveCategory: (ServiceCategory) -> Unit,
     onSaveBanner: (Banner) -> Unit,
     @Suppress("UNUSED_PARAMETER") onDeleteBanner: (String) -> Unit,
-    initialTab: Int = -1
+    initialTab: Int = -1,
+    onArchiveCatalog: (String, String, Boolean) -> Unit = { _, _, _ -> }
 ) {
     val tabs = listOf("بسته‌ها و قیمت", "بازی‌ها و خدمات", "اپراتورها", "دسته‌بندی‌ها", "بنرها")
     var selectedTab by rememberSaveable(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 4)) }
     var query by rememberSaveable(selectedTab) { mutableStateOf("") }
-    val filters = if (query.isBlank()) emptyMap() else mapOf("q" to query.trim())
+    var trash by rememberSaveable(selectedTab) { mutableStateOf(false) }
+    val filters = buildMap {
+        if (query.isNotBlank()) put("q", query.trim())
+        if (selectedTab < 2) put("is_archived", trash.toString())
+    }
     val names = listOf("بسته", "بازی یا خدمت", "اپراتور", "دسته‌بندی", "بنر")
     var editingProduct by remember { mutableStateOf<ProductPackage?>(null) }
     var editingService by remember { mutableStateOf<GameService?>(null) }
@@ -429,6 +434,8 @@ fun AdminCatalogScreen(
             SegmentedControl(options = tabs, selectedIndex = selectedTab, onSelect = { selectedTab = it })
         }
         val entries = window.rows.filter { entry ->
+            if (selectedTab == 0 && entry.product?.isArchived != trash) return@filter false
+            if (selectedTab == 1 && entry.game?.isArchived != trash) return@filter false
             window.active || query.isBlank() || listOfNotNull(entry.product?.title, entry.game?.name, entry.provider?.persianName,
                 entry.category?.title, entry.banner?.title).any { it.contains(query.trim(), true) }
         }
@@ -437,7 +444,8 @@ fun AdminCatalogScreen(
                 if (!state.isOnline) OfflineIndicator(lastSyncEpochMs = state.localPrefs.lastSyncEpochMs)
                 state.actionError?.let { ErrorState(it) }
                 state.actionMessage?.let { Text(it, color = ArianaColors.Success, modifier = Modifier.padding(10.dp)) }
-                PrimaryButton(text = "+ افزودن " + names[selectedTab], enabled = canEdit, onClick = {
+                if (selectedTab < 2) SegmentedControl(listOf("فهرست", "حذف‌شده‌ها"), if (trash) 1 else 0, onSelect = { trash = it == 1 })
+                if (!trash) PrimaryButton(text = "+ افزودن " + names[selectedTab], enabled = canEdit, onClick = {
                     when (selectedTab) {
                         0 -> editingProduct = ProductPackage("", "", null, "", "", "PACKAGES", "", null, "", 0L,
                             0L, 0L, false, catalogState.products.size + 1, catalogVisible = false)
@@ -448,9 +456,8 @@ fun AdminCatalogScreen(
                     }
                 })
                 Spacer(Modifier.height(12.dp))
-                if (selectedTab == 1) Text("برای افزودن خدمت به صفحه اصلی، در ویرایش خدمت «نمایش در صفحه اصلی مشتری» را روشن کنید.", style = ArianaTypography.Secondary)
                 if (selectedTab == 4) Text("پنج بنر فعال با کمترین شماره بالای کیف پول مشتری نمایش داده می‌شوند.", style = ArianaTypography.Secondary)
-                if (selectedTab == 0) CatalogSaleRate(canEdit) { productsWindow.refresh() }
+                if (selectedTab == 0 && !trash) CatalogSaleRate(canEdit) { productsWindow.refresh() }
                 SearchBar(query, { query = it.take(100) }, placeholder = "جستجو در " + tabs[selectedTab])
                 Spacer(Modifier.height(12.dp))
                 if (window.loading || window.error != null) BusinessPageControls(window)
@@ -479,15 +486,15 @@ fun AdminCatalogScreen(
                             val detail = listOfNotNull(entry.provider?.persianName, product.validityLabel, price)
                                 .filter { it.isNotBlank() }.joinToString(" • ")
                             CatalogLine(product.title, detail, Icons.Outlined.Inventory2, status, canEdit,
-                                canArchive = product.isActive || product.catalogVisible, tag = "edit_" + product.id,
-                                onEdit = { editingProduct = product },
-                                onArchive = { retirement = product.title to { onSaveProduct(product.copy(isActive = false, catalogVisible = false)) } })
+                                canArchive = true, archiveLabel = if (trash) "بازیابی" else "حذف", tag = "edit_" + product.id,
+                                onEdit = { if (trash) retirement = product.title to { onArchiveCatalog("products", product.id, false) } else editingProduct = product },
+                                onArchive = { retirement = product.title to { onArchiveCatalog("products", product.id, !trash) } })
                         }
                         1 -> entry.game?.let { game ->
                             CatalogLine(game.name, game.serviceType.persianLabel, Icons.Outlined.SportsEsports,
-                                when { !game.isActive -> "غیرفعال"; game.isPopular -> "صفحه اصلی"; else -> "فقط خدمات" }, canEdit, game.isActive,
-                                onEdit = { editingService = game },
-                                onArchive = { retirement = game.name to { onSaveGame(game.copy(isActive = false)) } })
+                                when { !game.isActive -> "غیرفعال"; game.isPopular -> "صفحه اصلی"; else -> "فقط خدمات" }, canEdit, true, archiveLabel = if (trash) "بازیابی" else "حذف",
+                                onEdit = { if (trash) retirement = game.name to { onArchiveCatalog("games", game.id, false) } else editingService = game },
+                                onArchive = { retirement = game.name to { onArchiveCatalog("games", game.id, !trash) } })
                         }
                         2 -> entry.provider?.let { provider ->
                             CatalogLine(provider.persianName, provider.code, Icons.Outlined.SignalCellularAlt,
@@ -552,10 +559,11 @@ fun AdminCatalogScreen(
         )
     }
     retirement?.let { (name, retire) ->
+        val action = if (trash) "بازیابی" else if (selectedTab < 2) "حذف" else "بایگانی"
         ConfirmationDialog(
-            title = "بایگانی",
-            message = "«$name» از فروشگاه کنار گذاشته می‌شود. بسته‌ها و بنرهای وابسته هم ممکن است غیرفعال شوند. سوابق سفارش‌ها محفوظ‌اند و هر مورد را می‌توانید جداگانه دوباره فعال کنید.",
-            confirmText = "بایگانی",
+            title = action,
+            message = if (trash) "«$name» به‌صورت غیرفعال به فهرست برگردد؟" else "«$name» از فروشگاه کنار گذاشته می‌شود. بسته‌ها و بنرهای وابسته هم ممکن است غیرفعال شوند. سوابق سفارش‌ها محفوظ‌اند و هر مورد را می‌توانید جداگانه دوباره فعال کنید.",
+            confirmText = action,
             onConfirm = { retirement = null; if (canEdit) retire() },
             onDismiss = { retirement = null },
             isDestructive = true,
@@ -574,7 +582,7 @@ private fun CatalogPages(label: String, window: BusinessWindow<*>) {
 @Composable
 private fun CatalogLine(
     title: String, detail: String, image: ImageVector, status: String, enabled: Boolean,
-    canArchive: Boolean, tag: String = "", onEdit: () -> Unit, onArchive: () -> Unit
+    canArchive: Boolean, tag: String = "", archiveLabel: String = "بایگانی", onEdit: () -> Unit, onArchive: () -> Unit
 ) {
     var menu by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().testTag(tag).clickable(enabled = enabled, onClick = onEdit)
@@ -593,8 +601,8 @@ private fun CatalogLine(
                 Icon(Icons.Outlined.MoreVert, "گزینه‌های " + title, tint = ArianaColors.TextSecondary)
             }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(text = { Text("ویرایش") }, onClick = { menu = false; onEdit() }, enabled = enabled)
-                DropdownMenuItem(text = { Text("بایگانی") }, onClick = { menu = false; onArchive() }, enabled = enabled && canArchive)
+                if (archiveLabel != "بازیابی") DropdownMenuItem(text = { Text("ویرایش") }, onClick = { menu = false; onEdit() }, enabled = enabled)
+                DropdownMenuItem(text = { Text(archiveLabel) }, onClick = { menu = false; onArchive() }, enabled = enabled && canArchive)
             }
         }
     }

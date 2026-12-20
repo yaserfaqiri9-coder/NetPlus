@@ -32,7 +32,7 @@ import io.ktor.http.HttpMethod
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
 
-internal data class PurchaseReview(val title: String, val face: String, val debit: String, val recipient: String, val customer: String = "", val sender: String = "")
+internal data class PurchaseReview(val title: String, val face: String, val debit: String, val recipient: String, val customer: String = "", val sender: String = "", val customerId: String = "")
 
 @Composable internal fun PurchasePin(review: PurchaseReview, network: TelecomProvider?, dismiss: () -> Unit, confirm: (String) -> Unit) {
     var setup by remember { mutableStateOf<Boolean?>(null) }
@@ -108,6 +108,7 @@ internal data class PurchaseReview(val title: String, val face: String, val debi
             val displayNumber = if (network != null && destination.matches(Regex("[+]937[0-9]{8}")))
                 "0" + destination.drop(3) else destination
             InfoLine("گیرنده",displayNumber,true)
+            if (review.customerId.isNotBlank()) InfoLine("شناسه مشتری", review.customerId, true)
             if (setup != null) {
                 BasicTextField(pin, { change(AfghanPhoneUtils.toAsciiDigits(it).filter { d -> d in '0'..'9' }.take(4)) },
                     Modifier.align(Alignment.CenterHorizontally).padding(vertical = 14.dp).fillMaxWidth(.59f)

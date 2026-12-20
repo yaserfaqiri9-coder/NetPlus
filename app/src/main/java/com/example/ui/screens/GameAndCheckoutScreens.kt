@@ -120,7 +120,7 @@ fun GameDetailsScreen(
                         Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text("راهنمای خرید ${game.name}", style = ArianaTypography.SectionHeading)
                             if (game.description.isNotBlank()) Text(game.description, style = ArianaTypography.Secondary)
-                            val recipient = if (game.requiresPlayerId) "شناسهٔ بازیکن" else "شمارهٔ گیرنده"
+                            val recipient = "مشخصات گیرنده"
                             Text(
                                 text = "بسته را انتخاب کنید. $recipient و مبلغ را بررسی کنید. پس از ثبت، مبلغ از کیف پول کم می‌شود. هرگز رمز عبور نفرستید.",
                                 style = ArianaTypography.Body.copy(color = ArianaColors.TextSecondary, lineHeight = 23.sp)
@@ -181,7 +181,7 @@ fun CheckoutScreen(
     var savingDraft by remember { mutableStateOf(false) }
     val draft=remember(user?.id,productId,customAmountMinor){user?.let { com.example.data.remote.JahanApi.pendingPurchase(it.id) }?.takeIf{it.product==productId && it.custom==customAmountMinor}}
     var recipientId by rememberSaveable { mutableStateOf(draft?.recipient ?: initialRecipient ?: "") }
-    var notes by rememberSaveable { mutableStateOf(draft?.notes.orEmpty()) }
+
     var forOther by rememberSaveable(user?.id, productId) { mutableStateOf(draft?.finalCustomer != null) }
     var otherName by rememberSaveable(user?.id, productId) { mutableStateOf(draft?.finalCustomer.orEmpty()) }
     val finalCustomer = otherName.trim().takeIf { forOther }
@@ -236,24 +236,38 @@ fun CheckoutScreen(
     val canPlaceNew = (game.marketKind!="recharge" || customAmountMinor!=null || product.amountLabel.matches(Regex("[1-9][0-9]{0,11} [A-Z]{3}"))) && (game.marketKind.isEmpty() || game.deliveryVerified && product.providerId!=null) && product.isAvailableForPurchase(
         currency, game, pageState.providers.filter { it.isActive }.map { it.id }.toSet()
     )
-    val needsPlayerId = game.requiresPlayerId && game.serviceType !in listOf(ServiceType.MOBILE_RECHARGE,ServiceType.INTERNET_PACKAGE)
+    val telecom = game.serviceType in listOf(ServiceType.MOBILE_RECHARGE,ServiceType.INTERNET_PACKAGE) ||
+        game.id in setOf("svc_jn_sms", "svc_jn_voice")
+    val idRequired = product.requiresPlayerId ?: game.requiresPlayerId
+    val needsPlayerId = idRequired && !telecom
+    val extraId = telecom && idRequired
+    val marker = "شناسه مشتری: "
+    val storedNotes = draft?.notes.orEmpty()
+    val storedId = storedNotes.substringAfterLast('\n').takeIf { extraId && it.startsWith(marker) }?.removePrefix(marker)
+    var customerId by rememberSaveable(user?.id, productId) { mutableStateOf(storedId.orEmpty()) }
+    var notes by rememberSaveable(user?.id, productId) {
+        mutableStateOf(if (storedId == null) storedNotes else storedNotes.substringBeforeLast('\n', ""))
+    }
 
     val genericRecharge = game.serviceType == ServiceType.MOBILE_RECHARGE && product.providerId == null
     val knownNetwork = AfghanPhoneUtils.operatorCode(recipientId)
     var manualCode by rememberSaveable(recipientId) { mutableStateOf(if(recipientId == (draft?.recipient ?: initialRecipient)) draft?.notes?.substringBefore("\n")?.removePrefix("شبکه: ") ?: initialNetwork else null) }
     val network = pageState.providers.firstOrNull { it.isActive && (it.id == product.providerId ||
         genericRecharge && (it.code.equals(knownNetwork ?: manualCode,true) || knownNetwork=="ATOMA" && it.code.equals("MTN",true))) }
-    val orderNotes = if(genericRecharge && network!=null) {
+    val plainNotes = if(genericRecharge && network!=null) {
         "شبکه: " + network.code + "\n" + (if(notes.startsWith("شبکه: ")) notes.substringAfter("\n","") else notes).trim()
     } else notes.trim()
 
+    val orderNotes = if (extraId && customerId.isNotBlank())
+        listOf(plainNotes.trim(), marker + customerId.trim()).filter { it.isNotBlank() }.joinToString("\n") else plainNotes
     val checkoutTitle = if (faceAfn != null) "شارژ دلخواه سیم‌کارت" else product.title
     var reviewed by remember(product.id,user?.id) { mutableStateOf<Pair<String,String>?>(null) }
     reviewed?.let { (recipient,memo) ->
         PurchasePin(PurchaseReview(checkoutTitle,
             faceAfn?.let { moneyCode(it, Currency.AFN) } ?: listOfNotNull(product.amountLabel, product.validityLabel)
                 .filter { it.isNotBlank() }.distinct().joinToString(" · ").ifBlank { checkoutTitle },
-            moneyCode(visiblePrice, quoteCurrency), recipient,customerName,if(forOther) user?.fullName.orEmpty() else ""),
+            moneyCode(visiblePrice, quoteCurrency), recipient,customerName,if(forOther) user?.fullName.orEmpty() else "",
+                if (extraId) customerId.trim() else ""),
             network=network,dismiss={ reviewed=null; if(draft?.submitted!=true){firstQuotePrice=null;firstQuoteCurrency=null;firstRecipient=null;firstNotes=null} }) { pin ->
             reviewed=null
             secureConfirm?.invoke(recipient,memo,idempotencyKey,quoteCurrency,visiblePrice,pin,finalCustomer)
@@ -278,6 +292,12 @@ fun CheckoutScreen(
                         customerName.any { it.isISOControl() || it in '\u2028'..'\u202e' || it in '\u2066'..'\u2069' })) {
                         validationError="نام مشتری نهایی را وارد کنید."; return@onClick
                     }
+                    if (extraId && !isRetry && (customerId.trim().length !in 1..128 || customerId.any(Char::isISOControl))) {
+                        validationError = "شناسه مشتری را وارد کنید (حداکثر ۱۲۸ نویسه)."; return@onClick
+                    }
+                    if (orderNotes.length > 2000 || extraId && !isRetry && notes.lines().any { it.trimStart().startsWith(marker) }) {
+                        validationError = "توضیحات را کوتاه کنید و شناسه را فقط در فیلد خودش بنویسید."; return@onClick
+                    }
                     if (genericRecharge && network == null) { validationError="شبکهٔ دریافت‌کننده را انتخاب کنید."; return@onClick }
                     val normalized=com.example.domain.model.AfghanPhoneUtils.toAsciiDigits(recipientId.trim())
                     val cleaned=if(needsPlayerId) normalized else marketPhone(normalized,game.dialPrefix,game.nationalLength).orEmpty()
@@ -286,7 +306,7 @@ fun CheckoutScreen(
                         !(inferred=="ATOMA" && network.code.equals("MTN",true))) {
                         validationError = "شماره با شبکهٔ بسته مطابقت ندارد."
                     } else if (needsPlayerId && (cleaned.length !in 5..128 || cleaned.any(Char::isISOControl))) {
-                        validationError = "شناسه بازیکن (Player ID) معتبر وارد کنید."
+                        validationError = "شناسهٔ معتبر بازیکن یا مشتری وارد کنید."
                     } else if (!needsPlayerId && cleaned.isEmpty()) {
                         validationError = "شماره موبایل معتبر وارد کنید."
                     } else if (isRetry && (cleaned != firstRecipient || orderNotes.trim() != firstNotes)) {
@@ -345,8 +365,10 @@ fun CheckoutScreen(
             }
         }
         AppTextField(recipientId, { recipientId = it; validationError = null },
-            if(needsPlayerId) "شناسه بازیکن (Player ID)" else "شماره موبایل دریافت‌کننده",
+            if(needsPlayerId) (if (game.serviceType == ServiceType.GAME_TOPUP) "شناسه بازیکن (Player ID)" else "شناسه مشتری") else "شماره موبایل دریافت‌کننده",
             if(needsPlayerId) "شماره یا آی‌دی" else "شماره موبایل", keyboardType = if (needsPlayerId) KeyboardType.Ascii else KeyboardType.Phone, testTag = "checkout_recipient_input")
+        if (extraId) AppTextField(customerId, { customerId = it; validationError = null },
+            "شناسه مشتری", testTag = "checkout_customer_id")
         if (needsPlayerId) Text("هرگز رمز عبور بازی را وارد نکنید.", style = ArianaTypography.Caption)
         var showNotes by rememberSaveable { mutableStateOf(notes.isNotBlank()) }
         TextButton(onClick = { showNotes = !showNotes }, contentPadding = PaddingValues(0.dp)) { Text(if (showNotes) "بستن توضیحات" else "افزودن توضیحات (اختیاری)") }

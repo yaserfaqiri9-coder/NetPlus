@@ -51,9 +51,18 @@ class JahanRemoteDataSource(private val client: JahanApi? = JahanConfig.client) 
     private suspend inline fun <reified T : Any> save(table: String, value: T): T = api().upsert(table, json.encodeToJsonElement(value).jsonObject).decodeSingle()
     suspend fun saveCatalogCategory(value: SupabaseCategoryDto) = save("categories", value)
     suspend fun saveCatalogBanner(value: SupabaseBannerDto) = save("banners", value)
-    suspend fun saveCatalogGame(value: SupabaseGameDto) = save("games", value)
+    suspend fun archiveCatalog(table: String, id: String, archived: Boolean) {
+        require(table in setOf("products", "games") && id.isNotBlank())
+        api().upsert(table, buildJsonObject { put("id", id); put("is_archived", archived) })
+    }
+    suspend fun saveCatalogGame(value: SupabaseGameDto): SupabaseGameDto =
+        api().upsert("games", JsonObject(json.encodeToJsonElement(value).jsonObject - "is_archived")).decodeSingle()
     suspend fun saveCatalogProvider(value: SupabaseProviderDto) = save("telecom_providers", value)
-    suspend fun saveCatalogProduct(value: SupabaseProductDto) = save("products", value)
+    suspend fun saveCatalogProduct(value: SupabaseProductDto): SupabaseProductDto =
+        api().upsert("products", buildJsonObject {
+            (json.encodeToJsonElement(value).jsonObject - "is_archived").forEach { (key, field) -> put(key, field) }
+            put("requires_player_id", value.requiresPlayerId?.let { JsonPrimitive(it) } ?: JsonNull)
+        }).decodeSingle()
     suspend fun deleteCatalogBanner(id: String) { api().request(HttpMethod.Delete, "/api/data/banners/$id") }
     suspend fun fetchAppSettings(): SupabaseSettingsDto? = api().select("app_settings", mapOf("id" to "global")).decodeSingleOrNull()
     suspend fun saveAppSettings(value: SupabaseSettingsDto) = save("app_settings", value)

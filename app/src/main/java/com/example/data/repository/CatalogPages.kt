@@ -79,7 +79,7 @@ internal fun cachedCatalogQuery(resource:String,params:Map<String,String>,cursor
     val rank=if(home)"homeOrder" else "sortOrder"
     val sorted=home||table in setOf("products","categories","banners")
     val where=mutableListOf<String>();val args=mutableListOf<Any>()
-    val columns=mapOf("id" to "id","game_id" to "gameId","provider_id" to "providerId","tab_group" to "tabGroup","is_active" to "isActive","category_id" to "categoryId")
+    val columns=mapOf("id" to "id","game_id" to "gameId","provider_id" to "providerId","tab_group" to "tabGroup","is_active" to "isActive","is_archived" to "isArchived","category_id" to "categoryId")
     fun match(fields:List<String>,terms:List<String>) {
         where+=terms.flatMap{term->fields.map{field->args+="%"+term.replace("\\","\\\\").replace("%","\\%").replace("_","\\_")+"%";"coalesce($field,'') LIKE ? ESCAPE '\\'"} }.joinToString(" OR ","(",")")
     }
@@ -104,7 +104,7 @@ internal fun cachedCatalogQuery(resource:String,params:Map<String,String>,cursor
             val terms=when(value){"1"->listOf("تماس رایگان","free call","free voice");"2"->listOf("telegram","instagram","تلگرام","اجتماعی","social");"5"->listOf("pubg","پابجی");"6"->listOf("بین‌المللی","international");"7"->listOf("ابزار","tool","online","آنلاین");"9"->listOf("wifi","وای");else->null}
             terms?.let{match(listOf("t.name","t.subtitle","t.description"),it)}
         }
-        else -> {val column=checkNotNull(columns[key]);where+="t.$column=?";args+=if(key=="is_active"){require(value in setOf("true","false"));if(value=="true")1 else 0}else value}
+        else -> {val column=checkNotNull(columns[key]);where+="t.$column=?";args+=if(key=="is_active" || key=="is_archived"){require(value in setOf("true","false"));if(value=="true")1 else 0}else value}
     }
     cursor?.let {
         if(sorted){val at=it.at.toInt();where+="(t.$rank>? OR(t.$rank=? AND t.id>?))";args+=at;args+=at;args+=it.id}
@@ -116,6 +116,6 @@ internal fun cachedCatalogQuery(resource:String,params:Map<String,String>,cursor
 }
 internal fun SupabaseCategoryDto.catalogEntity()=CategoryEntity(id,slug,title,type,sortOrder,isActive)
 internal fun SupabaseBannerDto.catalogEntity()=BannerEntity(id,title,subtitle,badge,imageKey,targetGameId,sortOrder,isActive)
-internal fun SupabaseGameDto.catalogEntity()=GameServiceEntity(id,categoryId,name,subtitle,description,imageKey,badgeText,serviceType,requiresPlayerId,isPopular,isActive,homeOrder,marketKind,countryName,dialPrefix,nationalLength,deliveryVerified)
+internal fun SupabaseGameDto.catalogEntity()=GameServiceEntity(id,categoryId,name,subtitle,description,imageKey,badgeText,serviceType,requiresPlayerId,isPopular,isActive,homeOrder,marketKind,countryName,dialPrefix,nationalLength,deliveryVerified,isArchived)
 internal fun SupabaseProviderDto.catalogEntity()=TelecomProviderEntity(id,code,name,persianName,brandColorHex,isActive,logoKey)
-internal fun SupabaseProductDto.catalogEntity()=ProductPackageEntity(id,gameId,providerId,title,subtitle,tabGroup,amountLabel,validityLabel,description,priceAfn,priceUsdMinor,priceToman,isActive,sortOrder,catalogVisible,imageKey)
+internal fun SupabaseProductDto.catalogEntity()=ProductPackageEntity(id,gameId,providerId,title,subtitle,tabGroup,amountLabel,validityLabel,description,priceAfn,priceUsdMinor,priceToman,isActive,sortOrder,catalogVisible,imageKey,requiresPlayerId,isArchived)

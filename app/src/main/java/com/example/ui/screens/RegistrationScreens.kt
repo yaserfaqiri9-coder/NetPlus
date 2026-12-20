@@ -149,13 +149,7 @@ internal suspend fun prepareIdentityPhoto(context: Context,uri: Uri,selfie: Bool
     Column(Modifier.fillMaxSize().background(ArianaColors.Background).safeDrawingPadding().imePadding()) {
         if(WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)==0) {
         CustomerHeader("ثبت نام", ::leave)
-        val context=androidx.compose.ui.platform.LocalContext.current
-        TextButton(onClick={
-            runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
-                android.net.Uri.parse("https://wa.me/93731436000"))) }.onFailure {
-                android.widget.Toast.makeText(context,"واتسپ پشتیبانی  +93 731 436 000",android.widget.Toast.LENGTH_LONG).show()
-            }
-        },modifier=Modifier.fillMaxWidth().testTag("registration_whatsapp")) { Text("تماس با پشتیبانی در واتسپ",color=androidx.compose.ui.graphics.Color(0xFF08784A)) }
+        SupportWhatsAppButton("registration_whatsapp")
         }
         if (submitted) {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
@@ -350,4 +344,26 @@ internal suspend fun prepareIdentityPhoto(context: Context,uri: Uri,selfie: Bool
     }){Text(if(pictures.isEmpty())"دیدن تذکره و عکس مشتری" else "بستن عکس‌ها")}
     if(notice.isNotBlank())Text(notice)
     pictures.forEachIndexed{i,bytes->PrivateIdentityPreview(bytes,if(i==0)"تذکره" else "عکس مشتری")}
+}
+
+
+@Composable
+internal fun SupportWhatsAppButton(tag: String) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    TextButton(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(tag),
+        onClick = {
+            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/93731436000"))) }
+                .onFailure {
+                    android.widget.Toast.makeText(context, "واتسپ پشتیبانی  +93 731 436 000", android.widget.Toast.LENGTH_LONG).show()
+                }
+        }
+    ) {
+        androidx.compose.foundation.Image(
+            androidx.compose.ui.res.painterResource(com.example.R.drawable.ic_support_whatsapp),
+            contentDescription = null, modifier = Modifier.size(26.dp)
+        )
+        Spacer(Modifier.width(8.dp))
+        Text("پشتیبانی واتسپ", color = androidx.compose.ui.graphics.Color(0xFF08784A))
+    }
 }

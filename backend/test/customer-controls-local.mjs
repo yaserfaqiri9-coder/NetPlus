@@ -9,6 +9,7 @@ try{
  assert((await db.pool.query('SELECT marker FROM public.synthetic_lab')).rows[0].marker===process.env.NETPLUS_FIXTURE);
  await db.initialize();
  const admin={...claims,sub:claims.sub.slice(0,-1)+'3',session_id:claims.session_id.slice(0,-1)+'3',amr:[{method:'password'},{method:'secondary_password'}]};
+ await db.pool.query("UPDATE public.games SET requires_player_id=false WHERE id='fx-mobile'");
  await db.pool.query("INSERT INTO public.products(id,provider_id,game_id,title,amount_label,price_afn,price_usd_minor,price_toman,catalog_visible) VALUES('fx-two','fx-awcc','fx-mobile','Double','100 AFN',100,0,0,true)");
  for(const multiplier of [2000,2200,2000]){
   await db.transaction(admin,async q=>{
@@ -172,13 +173,18 @@ try{
  assert.equal(Number((await db.pool.query('select balance_minor from public.wallets where user_id=$1',[claims.sub])).rows[0].balance_minor),5000-52*63);
  assert.deepEqual(await receipt(claims),prior);
  console.log('PASS completed summary, cancellation and refund');
- await db.pool.query("INSERT INTO public.games(id,category_id,name,subtitle,service_type,market_kind,country_name,dial_prefix,national_length,delivery_verified) VALUES('fx-intl','fx-fixture','Lab Foreign','Test','mobile_recharge','recharge','Lab','+90',10,false)");
+ await db.pool.query("INSERT INTO public.games(id,category_id,name,subtitle,service_type,market_kind,country_name,dial_prefix,national_length,delivery_verified,requires_player_id) VALUES('fx-intl','fx-fixture','Lab Foreign','Test','mobile_recharge','recharge','Lab','+90',10,false,false)");
  await db.pool.query("INSERT INTO public.products(id,provider_id,game_id,title,amount_label,price_afn,price_usd_minor,price_toman,catalog_visible) VALUES('fx-intl-p','fx-awcc','fx-intl','Fixed','25 TRY',100,125,0,true)");
- const intl=recipient=>purchase(gateway,claims,'place_order_quoted_v2',{...payload,p_product_id:'fx-intl-p',p_recipient_id:recipient,p_idempotency_key:randomUUID(),p_expected_price_minor:125,p_custom_amount_minor:null});
+ const intl=(recipient,p_notes='')=>purchase(gateway,claims,'place_order_quoted_v2',{...payload,p_notes,p_product_id:'fx-intl-p',p_recipient_id:recipient,p_idempotency_key:randomUUID(),p_expected_price_minor:125,p_custom_amount_minor:null});
  await assert.rejects(intl('+905000000000'),e=>['22023','PT409'].includes(e.code));
  await db.pool.query("UPDATE public.games SET delivery_verified=true WHERE id='fx-intl'");
  await assert.rejects(intl('+93700000000'),e=>['22023','PT409'].includes(e.code));
- const fixed=await intl('+905000000000');
+ await db.pool.query("UPDATE public.products SET requires_player_id=true WHERE id='fx-intl-p'");
+ await assert.rejects(intl('+905000000000'),e=>e.code==='22023');
+ await assert.rejects(intl('+905000000000','شناسه مشتری:    '),e=>e.code==='22023');
+ const fixed=await intl('+905000000000','Lab\nشناسه مشتری: ID-37');
+ assert.equal((await db.pool.query('SELECT notes FROM public.orders WHERE id=$1',[fixed.id])).rows[0].notes,'Lab\nشناسه مشتری: ID-37');
+ console.log('PASS mobile destination plus required identifier, blank rejected');
  const fixedInfo=await call('receipts/'+fixed.id,null,cust);
  assert(fixedInfo.unit==='TRY'&&fixedInfo.face==='25');
  const change=await db.transaction(admin,async q=>(await q.query("SELECT public.admin_catalog_sale_rate('AFN','TOMAN',1,2300,'') r")).rows[0].r);
@@ -308,5 +314,27 @@ try{
  assert.equal(afterBasis.prices.AFN,'50');
  assert.equal(afterBasis.prices.TOMAN,'115000');
  console.log('PASS individual manual basis, stale preview, role isolation, fixed USD and AFN');
+ const archived=(table,id,value,access=manager)=>call('data/'+table,{id,is_archived:value},access);
+ const savedGame=(await call('data/games?id=eq.fx-mobile',null,manager))[0];
+ const savedPack=(await call('data/products?id=eq.fx-two',null,manager))[0];
+ assert(savedPack&&savedGame);
+ await call('data/games',{...savedGame,requires_player_id:true,is_archived:undefined},manager);
+ await call('data/products',{...savedPack,requires_player_id:false,is_archived:undefined},manager);
+ const readPackage=async()=> (await home('catalog_products?id=fx-two'))[0];
+ assert.equal((await readPackage()).requires_player_id,false);
+ await call('data/products',{...savedPack,requires_player_id:null,is_archived:undefined},manager);
+ assert.equal((await readPackage()).requires_player_id,null);
+ assert.equal((await readPackage()).game.requires_player_id,true);
+ await assert.rejects(archived('products','fx-two',true,cust));
+ await archived('products','fx-two',true);
+ assert.equal(await readPackage(),undefined);
+ assert.equal((await call('catalog-pages/catalog_products?is_archived=true',null,manager)).rows.find(p=>p.id==='fx-two').is_active,false);
+ await archived('products','fx-two',false);
+ await archived('games','fx-mobile',true);
+ assert.equal((await home('games?id=fx-mobile')).length,0);
+ await archived('games','fx-mobile',false);
+ assert.equal((await call('data/games?id=eq.fx-mobile',null,manager))[0].is_active,false);
+ assert.equal((await call('data/products?id=eq.fx-two',null,manager))[0].catalog_visible,false);
+ console.log('PASS identifier override, inherit, restricted archive, restore without sales');
  await gateway.pool.end();
 }finally{await db.pool.end()}

@@ -161,6 +161,7 @@ internal fun WelcomePage(login:()->Unit,register:()->Unit,guest:()->Unit,logo:In
             }
             Text("برای دیدن خدمات و قیمت‌ها نیازی به حساب نیست.", style = com.example.ui.theme.ArianaTypography.Caption,
                 textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+            SupportWhatsAppButton("login_whatsapp")
             support?.let { androidx.compose.material3.TextButton(onClick = it, modifier = Modifier.fillMaxWidth()) { Text("ارتباط با پشتیبانی") } }
         }
     }

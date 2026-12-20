@@ -112,7 +112,8 @@ data class GameServiceEntity(
     @androidx.room.ColumnInfo(defaultValue = "''") val countryName: String = "",
     @androidx.room.ColumnInfo(defaultValue = "'+93'") val dialPrefix: String = "+93",
     @androidx.room.ColumnInfo(defaultValue = "9") val nationalLength: Int = 9,
-    @androidx.room.ColumnInfo(defaultValue = "0") val deliveryVerified: Boolean = false
+    @androidx.room.ColumnInfo(defaultValue = "0") val deliveryVerified: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val isArchived: Boolean = false
 ) {
     fun toDomain() = GameService(
         id = id,
@@ -125,7 +126,7 @@ data class GameServiceEntity(
         serviceType = ServiceType.fromDb(serviceType),
         requiresPlayerId = requiresPlayerId,
         isPopular = isPopular,
-        homeOrder = homeOrder, marketKind = marketKind, countryName = countryName, dialPrefix = dialPrefix, nationalLength = nationalLength, deliveryVerified = deliveryVerified, isActive = isActive
+        homeOrder = homeOrder, marketKind = marketKind, countryName = countryName, dialPrefix = dialPrefix, nationalLength = nationalLength, deliveryVerified = deliveryVerified, isActive = isActive, isArchived = isArchived
     )
 }
 
@@ -169,7 +170,9 @@ data class ProductPackageEntity(
     val isActive: Boolean,
     val sortOrder: Int,
     @ColumnInfo(defaultValue = "0") val catalogVisible: Boolean = false,
-    @ColumnInfo(defaultValue = "''") val imageKey: String = ""
+    @ColumnInfo(defaultValue = "''") val imageKey: String = "",
+    val requiresPlayerId: Boolean? = null,
+    @ColumnInfo(defaultValue = "0") val isArchived: Boolean = false
 ) {
     fun toDomain() = ProductPackage(
         id = id,
@@ -187,7 +190,7 @@ data class ProductPackageEntity(
         isActive = isActive,
         sortOrder = sortOrder,
         catalogVisible = catalogVisible,
-        imageKey = imageKey
+        imageKey = imageKey, requiresPlayerId = requiresPlayerId, isArchived = isArchived
     )
 }
 

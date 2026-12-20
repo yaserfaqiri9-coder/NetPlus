@@ -66,7 +66,8 @@ data class SupabaseGameDto(
     @SerialName("country_name") val countryName: String = "",
     @SerialName("dial_prefix") val dialPrefix: String = "+93",
     @SerialName("national_length") val nationalLength: Int = 9,
-    @SerialName("delivery_verified") val deliveryVerified: Boolean = false
+    @SerialName("delivery_verified") val deliveryVerified: Boolean = false,
+    @SerialName("is_archived") val isArchived: Boolean = false
 )
 
 @Serializable
@@ -97,7 +98,9 @@ data class SupabaseProductDto(
     @SerialName("is_active") val isActive: Boolean = true,
     @SerialName("sort_order") val sortOrder: Int = 0,
     @SerialName("catalog_visible") val catalogVisible: Boolean = false,
-    @SerialName("image_key") val imageKey: String = ""
+    @SerialName("image_key") val imageKey: String = "",
+    @SerialName("requires_player_id") val requiresPlayerId: Boolean? = null,
+    @SerialName("is_archived") val isArchived: Boolean = false
 )
 
 @Serializable

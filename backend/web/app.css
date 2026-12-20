@@ -254,10 +254,16 @@ body[data-role=customer] #app-dialog .network-logo{margin-inline:auto}
 #dialog-content:has(.receipt-paper) .muted:empty{display:none}
 details>summary{cursor:pointer;padding:14px 0;font-weight:700}
 
-#app-dialog:has(.catalog-editor){scroll-padding-bottom:84px}
+#app-dialog[open]:has(.catalog-editor){display:flex;flex-direction:column;overflow:hidden;scroll-padding-bottom:0}
+#app-dialog:has(.catalog-editor)>.bar{flex:none}
+#dialog-content:has(.catalog-editor){min-height:0;grid-template-rows:minmax(0,1fr);padding-top:8px}
+#dialog-content form.catalog-editor{min-height:0;grid-template-rows:minmax(0,1fr) auto;gap:8px}
+.catalog-fields{min-height:0;overflow:auto;overscroll-behavior:contain;display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding:5px}
+.catalog-fields>.catalog-reference>details{margin:0;padding:0;border:0}
+.catalog-editor .catalog-reference summary{min-height:36px}
 #dialog-content:has(.catalog-editor),.catalog-editor{grid-template-columns:minmax(0,1fr)}
 .catalog-editor :is(label,input,select,textarea,.actions){min-width:0;max-width:100%;overflow-wrap:anywhere}
-.catalog-editor>button[type=submit]{position:sticky;bottom:0;z-index:2;min-height:48px;width:100%;box-shadow:0 12px 0 12px white}
+#dialog-content form.catalog-editor>button[type=submit]{position:static;min-height:48px;width:100%;box-shadow:none}
 @media(max-width:600px),(max-height:520px){
  #app-dialog:has(.catalog-editor){padding:12px;max-height:calc(100dvh - 28px - env(safe-area-inset-bottom,0px))}
  .catalog-editor .actions{flex-wrap:wrap}
@@ -270,3 +276,19 @@ details>summary{cursor:pointer;padding:14px 0;font-weight:700}
  #dialog-content form>button[type=submit]{position:sticky;bottom:0;min-height:48px;z-index:2;white-space:normal}
  #dialog-content :is(input,textarea,select,button){min-width:0;max-width:100%;overflow-wrap:anywhere}
 }
+.login-whatsapp{display:flex;align-items:center;justify-content:center;gap:8px;min-height:46px;color:#08633c;font-weight:600;text-decoration:none;background:#eefaf4;border:1px solid #bee6d2;border-radius:12px;margin-top:12px}
+.login-whatsapp:is(:hover,:focus-visible){background:#ddf6e9}
+.catalog-editor,.catalog-group,.catalog-reference details[open]{display:grid;gap:12px}
+.catalog-editor :is(.catalog-group,.catalog-reference,details,.catalog-pair,.catalog-prices){min-width:0}
+.catalog-editor :is(.catalog-pair,.catalog-prices){display:grid;align-items:end;gap:10px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.catalog-editor .catalog-prices{grid-template-columns:repeat(3,minmax(0,1fr))}
+.catalog-editor .catalog-group[hidden]{display:none}
+.catalog-editor summary{cursor:pointer;color:#1858ac;font-size:14px;font-weight:600;padding:10px 0}
+.catalog-editor .catalog-more{border-block:1px solid var(--line)}
+.catalog-editor .catalog-group{padding-block:6px 12px}
+.catalog-editor .catalog-reference summary{font-size:13px;font-weight:500;padding:6px 0}
+.catalog-editor .catalog-reference details[open]{gap:6px}
+.catalog-editor .check{min-height:44px}
+.catalog-editor :is(input,textarea,select){scroll-margin-block:12px}
+@media(max-width:370px){.catalog-editor .catalog-prices{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:345px){.catalog-editor .catalog-pair{grid-template-columns:minmax(0,1fr)}}

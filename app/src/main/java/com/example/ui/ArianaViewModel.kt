@@ -492,6 +492,11 @@ class ArianaViewModel(
         _transientMessage.value = if (active) "حساب مشتری فعال شد." else "حساب مشتری غیرفعال شد."
     }
 
+    fun adminArchiveCatalog(adminId: String, table: String, id: String, archived: Boolean) = launchAction {
+        repository.adminArchiveCatalog(adminId, table, id, archived).getOrThrow()
+        _transientMessage.value = if (archived) "به حذف‌شده‌ها منتقل شد." else "بازیابی شد. برای نمایش یا فروش، ویرایش کنید."
+    }
+
     fun adminSaveProduct(adminId: String, product: ProductPackage, onSuccess: () -> Unit = {}) = launchAction {
         repository.adminSaveProduct(adminId, product).getOrThrow()
         _transientMessage.value = "بسته محصول ذخیره شد."

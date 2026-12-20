@@ -148,7 +148,7 @@ internal fun exportReceiptPdf(context:Context, receipt:Receipt, share:Boolean):U
             return androidx.core.content.FileProvider.getUriForFile(context,context.packageName+".identity-files",file)
         }catch(e:Exception){file.delete();throw e}
     }
-    check(Build.VERSION.SDK_INT>=29)
+    if (Build.VERSION.SDK_INT < 29) error("Use the document picker on Android 9 and earlier")
     val resolver=context.contentResolver
     val uri=checkNotNull(resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI,ContentValues().apply{
         put(MediaStore.MediaColumns.DISPLAY_NAME,name)

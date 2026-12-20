@@ -778,6 +778,7 @@ private fun AuthenticatedNavShell(
                             initialTab = entry.toRoute<RouteAdminCatalog>().tab,
                             state = state,
                             onBack = { navController.popBackStack() },
+                            onArchiveCatalog = { table, id, archived -> viewModel.adminArchiveCatalog(currentUser.id, table, id, archived) },
                             onSaveProduct = { prod -> viewModel.adminSaveProduct(currentUser.id, prod) },
                             onSaveGame = { game -> viewModel.adminSaveGame(currentUser.id, game) },
                             onSaveProvider = { prov -> viewModel.adminSaveProvider(currentUser.id, prov) },

@@ -64,6 +64,7 @@ internal fun CatalogProductEditor(
     var amount by remember(product) { mutableStateOf(product.amountLabel) }
     var validity by remember(product) { mutableStateOf(product.validityLabel.orEmpty()) }
     var description by remember(product) { mutableStateOf(product.description) }
+    var idRule by remember(product) { mutableStateOf(product.requiresPlayerId) }
     var gameId by remember(product) { mutableStateOf(product.gameId) }
     var providerId by remember(product) { mutableStateOf(product.providerId) }
     var tabGroup by remember(product) { mutableStateOf(product.tabGroup) }
@@ -108,7 +109,7 @@ internal fun CatalogProductEditor(
             if (advance) step++ else if (valid) onSave(product.copy(
                 title = title.trim(), subtitle = subtitle.trim(), amountLabel = amount.trim(),
                 validityLabel = validity.trim().ifBlank { null }, description = description.trim(),
-                gameId = gameId, providerId = providerId.takeIf { telecom },
+                gameId = gameId, requiresPlayerId = idRule, providerId = providerId.takeIf { telecom },
                 tabGroup = tabGroup, priceAfn = checkNotNull(prices.first),
                 priceUsdMinor = checkNotNull(prices.second), priceToman = checkNotNull(prices.third),
                 sortOrder = checkNotNull(rank), isActive = active, catalogVisible = visible, imageKey = picture
@@ -135,29 +136,39 @@ internal fun CatalogProductEditor(
                     providerId.orEmpty(), enabled, "catalog_product_provider") { providerId = it.ifBlank { null } }
                 if (providers.isEmpty()) Text("فهرست اپراتورها خالی است. از بخش اپراتورها شبکه را اضافه کنید.")
             }
-            AppTextField(subtitle, { subtitle = it }, label = "زیرعنوان")
+            CatalogChoice("شناسهٔ بازیکن یا مشتری", listOf(
+                "inherit" to if (service?.requiresPlayerId == true) "مانند خدمت (لازم)" else "مانند خدمت (لازم نیست)",
+                "true" to "لازم است", "false" to "لازم نیست"),
+                idRule?.toString() ?: "inherit", enabled, "catalog_product_id_rule") { idRule = it.toBooleanStrictOrNull() }
+            if (telecom && (idRule ?: service?.requiresPlayerId ?: false))
+                Text("شناسه علاوه بر شمارهٔ موبایل دریافت می‌شود.", style = ArianaTypography.Caption)
             if(games.any{it.id==gameId&&it.marketKind=="recharge"})Text("مبلغ واقعی شارژ را با ارقام لاتین، یک فاصله و کد سه‌حرفی ارز به حروف بزرگ بنویسید.")
             AppTextField(amount, { amount = it }, label = "مقدار یا حجم بسته", testTag = "catalog_product_amount")
             AppTextField(validity, { validity = it }, label = "مدت اعتبار", testTag = "catalog_product_validity")
-            AppTextField(description, { description = it }, label = "توضیحات")
-            CatalogChoice("بخش نمایش", listOf("PACKAGES" to "بسته‌ها", "VARIETY" to "گزینه‌های دیگر"),
-                tabGroup, enabled, "catalog_product_group") { tabGroup = it }
+            CatalogExtras("زیرعنوان، توضیحات و بخش نمایش", keepOpen = false) {
+                AppTextField(subtitle, { subtitle = it }, label = "زیرعنوان")
+                AppTextField(description, { description = it }, label = "توضیحات")
+                CatalogChoice("بخش نمایش", listOf("PACKAGES" to "بسته‌ها", "VARIETY" to "گزینه‌های دیگر"),
+                    tabGroup, enabled, "catalog_product_group") { tabGroup = it }
+            }
         }
         if (!guided || step == 1) {
             AppTextField(afn, { afn = it }, label = "قیمت افغانی (AFN)", keyboardType = KeyboardType.Number, testTag = "catalog_price_afn")
             AppTextField(usd, { usd = it }, label = "قیمت دالر (USD)", keyboardType = KeyboardType.Decimal, testTag = "catalog_price_usd")
             AppTextField(toman, { toman = it }, label = "قیمت تومان (TOMAN)", keyboardType = KeyboardType.Number, testTag = "catalog_price_toman")
-            Text("برای بستهٔ فعال تک‌قیمتی، نرخ فروش تأییدشدهٔ مدیر به ارزهای دیگر اعمال می‌شود. قیمت دستی اولویت دارد.",style=ArianaTypography.Secondary)
+            Text("قیمت دستی بر نرخ تبدیل تأییدشده اولویت دارد.",style=ArianaTypography.Secondary)
             if (guided && product.id.isNotBlank() && enabled) DocumentedCost(product = product.id)
-            if (!ready) Text("قیمت افغانی و تومان باید عدد صحیح باشد. دالر تا دو رقم اعشار پذیرفته می‌شود.", style = ArianaTypography.Secondary, color = ArianaColors.Error)
+            if (prices.first == null || prices.second == null || prices.third == null) Text("قیمت افغانی و تومان باید عدد صحیح باشد. دالر تا دو رقم اعشار پذیرفته می‌شود.", style = ArianaTypography.Secondary, color = ArianaColors.Error)
         }
         if (!guided || step == 2) {
-            AppTextField(order, { order = it }, label = "ترتیب نمایش", keyboardType = KeyboardType.Number)
-            CatalogChoice("تصویر بسته", catalogProductImageChoices(product.id, picture), picture, enabled, "catalog_product_image") { picture = it }
-            CatalogMediaPicker(enabled, { uploading = it }) { picture = it }
             CatalogToggle("نمایش به مشتری", visible, enabled, "catalog_product_visible") { visible = it }
             CatalogToggle("فروش فعال", active, enabled, "catalog_product_active") { active = it }
-            Text("فروش فقط برای بستهٔ قابل نمایش و ارز دارای قیمت مثبت باز می‌شود.",
+            CatalogExtras("تصویر و ترتیب نمایش", keepOpen = uploading || rank == null) {
+                AppTextField(order, { order = it }, label = "ترتیب نمایش", keyboardType = KeyboardType.Number)
+                CatalogChoice("تصویر بسته", catalogProductImageChoices(product.id, picture), picture, enabled, "catalog_product_image") { picture = it }
+                CatalogMediaPicker(enabled, { uploading = it }) { picture = it }
+            }
+            if (active && !visible) Text("فروش فقط برای بستهٔ قابل نمایش و ارز دارای قیمت مثبت باز می‌شود.",
                 style = ArianaTypography.Secondary)
             if (active && !termsValid) {
                 Text("پیش از فعال‌سازی، خدمت و اپراتور مربوط را فعال کنید و قیمت‌های واقعی و مشخصات لازم را وارد کنید.", style = ArianaTypography.Secondary, color = ArianaColors.Error)
@@ -189,7 +200,7 @@ internal fun CatalogServiceEditor(
     var active by remember(service) { mutableStateOf(service.isActive) }
     var type by remember(service) { mutableStateOf(service.serviceType) }
     var requiresId by remember(service) { mutableStateOf(service.requiresPlayerId) }
-    val categoryChoices = categories.filter { it.type == type.catalogCategory() && (it.isActive || it.id == service.categoryId) }
+    val categoryChoices = categories.filter { it.id == service.categoryId || it.isActive && it.type == type.catalogCategory() }
     val selectedCategory = categoryChoices.firstOrNull { it.id == categoryId }
     CatalogEditorShell(if (service.id.isBlank()) "افزودن خدمت" else "ویرایش خدمت",
         enabled && !uploading && adminCatalogSort(rank)!=null &&
@@ -205,9 +216,6 @@ internal fun CatalogServiceEditor(
     }) {
         selectorControls()
         AppTextField(name, { name = it }, label = "نام خدمت", testTag = "catalog_service_name")
-        AppTextField(subtitle, { subtitle = it }, label = "زیرعنوان")
-        AppTextField(description, { description = it }, label = "توضیحات خدمت")
-        AppTextField(badge, { badge = it }, label = "نشان روی کارت")
         if (service.id.isBlank()) {
             CatalogChoice("نوع خدمت", ServiceType.entries.map { it.name to it.persianLabel }, type.name,
                 enabled, "catalog_service_kind") { selected ->
@@ -220,20 +228,21 @@ internal fun CatalogServiceEditor(
                     requiresId = next == ServiceType.GAME_TOPUP
                 }
             }
-            CatalogToggle("دریافت شناسهٔ بازیکن", requiresId, enabled && type == ServiceType.GAME_TOPUP) { requiresId = it }
         }
+        CatalogToggle("دریافت شناسهٔ بازیکن یا مشتری", requiresId, enabled, "catalog_service_id_rule") { requiresId = it }
+        if (requiresId && (type == ServiceType.MOBILE_RECHARGE || type == ServiceType.INTERNET_PACKAGE ||
+            service.id in setOf("svc_jn_sms", "svc_jn_voice")))
+            Text("شمارهٔ موبایل هم لازم است.", style = ArianaTypography.Caption)
         CatalogChoice("دسته‌بندی", categoryChoices.map { it.id to it.title },
             categoryId, enabled, "catalog_service_category") { categoryId = it }
-        CatalogChoice("تصویر تأییدشدهٔ موجود", catalogImageChoices(picture), picture,
+        CatalogChoice("تصویر موجود", catalogImageChoices(picture), picture,
             enabled, "catalog_service_image") { picture = it }
-        CatalogMediaPicker(enabled, { uploading = it }) { picture = it }
-        AppTextField(rank,{rank=it},"ترتیب در صفحه اصلی و کشورها",keyboardType=KeyboardType.Number)
         if(type==ServiceType.MOBILE_RECHARGE||type==ServiceType.INTERNET_PACKAGE){
             val modes=if(type==ServiceType.MOBILE_RECHARGE)listOf("recharge" to "شارژ موبایل")
                 else listOf("internet" to "اینترنت","voice" to "مکالمه","sms" to "پیامک")
-            CatalogChoice("مسیر کشور و شبکه",listOf("" to "مسیر قبلی افغانستان")+modes,market,enabled,"market_kind"){market=it;verified=false}
+            CatalogChoice("نوع بسته یا شارژ",listOf("" to "خدمت داخلی افغانستان")+modes,market,enabled,"market_kind"){market=it;verified=false}
             if(market.isNotEmpty()){
-                AppTextField(country,{country=it;verified=false},"پرچم و نام کشور")
+                AppTextField(country,{country=it;verified=false},"نام کشور")
                 AppTextField(prefix,{prefix=it;verified=false},"پیش‌شماره با +")
                 AppTextField(digits,{digits=it;verified=false},"تعداد ارقام پس از پیش‌شماره",keyboardType=KeyboardType.Number)
                 CatalogToggle("مسیر تحویل این خدمت بررسی شده است",verified,enabled){verified=it}
@@ -241,8 +250,15 @@ internal fun CatalogServiceEditor(
         }
         CatalogToggle("نمایش در صفحه اصلی مشتری", featured, enabled) { featured = it }
         CatalogToggle("فعال در فروشگاه", active, enabled, "catalog_service_active") { active = it }
-        Text("با غیرفعال‌کردن خدمت، بسته‌ها و بنرهای وابسته کنار گذاشته می‌شوند.", style = ArianaTypography.Caption)
-        if (service.id.isNotBlank()) Text("نوع خدمت و روش سفارش تغییر نمی‌کند.", style = ArianaTypography.Secondary)
+        CatalogExtras("متن کارت، آپلود تصویر و ترتیب نمایش", keepOpen = uploading || adminCatalogSort(rank) == null) {
+            AppTextField(subtitle, { subtitle = it }, label = "زیرعنوان")
+            AppTextField(description, { description = it }, label = "توضیحات خدمت")
+            AppTextField(badge, { badge = it }, label = "نشان روی کارت")
+            CatalogMediaPicker(enabled, { uploading = it }) { picture = it }
+            AppTextField(rank,{rank=it},"ترتیب در صفحه اصلی و کشورها",keyboardType=KeyboardType.Number)
+        }
+        if (service.isActive && !active) Text("با غیرفعال‌کردن خدمت، بسته‌ها و بنرهای وابسته کنار گذاشته می‌شوند.", style = ArianaTypography.Caption)
+        if (service.id.isNotBlank()) Text("نوع خدمت پس از ثبت ثابت است.", style = ArianaTypography.Secondary)
     }
 }
 
@@ -264,27 +280,29 @@ internal fun CatalogProviderEditor(
         onSave(provider.copy(logoKey=logo,name = name.trim(), persianName = persian.trim(), isActive = active,
             code = if (provider.id.isBlank()) checkNotNull(codeKey) else provider.code, brandColorHex = checkNotNull(colourValue)))
     }) {
-        Text("لوگوی شبکه")
-        CatalogMediaPicker(enabled,{uploading=it}){logo=it}
-        if(logo.isNotEmpty())TextButton(onClick={logo=""}){Text("برگشت به لوگوی پیش‌فرض")}
         AppTextField(persian, { persian = it }, label = "نام نمایشی اپراتور", testTag = "catalog_provider_name")
         AppTextField(name, { name = it }, label = "نام انگلیسی", testTag = "catalog_provider_english")
         if (provider.id.isBlank()) AppTextField(code, { code = it }, label = "کد یکتای اپراتور", placeholder = "ABC", testTag = "catalog_provider_code")
         else Text("کد اتصال: ${provider.code}", style = ArianaTypography.Secondary)
-        Text("رنگ کارت", style = ArianaTypography.BodyMedium)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            listOf("1769CD", "00875A", "E30613", "E85D04", "7047BE").forEach { hex ->
-                IconButton(onClick = { colour = hex }, enabled = enabled, modifier = Modifier.weight(1f)) {
-                    Box(Modifier.size(32.dp).background(Color(hex.toLong(16) or 0xFF000000L), CircleShape),
-                        contentAlignment = Alignment.Center) {
-                        if (colour.removePrefix("#").equals(hex, true)) Text("✓", color = Color.White)
+        CatalogToggle("فعال در فروشگاه", active, enabled, "catalog_service_active") { active = it }
+        CatalogExtras("لوگو و رنگ کارت", keepOpen = uploading || colourValue == null) {
+            Text("لوگوی شبکه")
+            CatalogMediaPicker(enabled,{uploading=it}){logo=it}
+            if(logo.isNotEmpty())TextButton(onClick={logo=""}){Text("برگشت به لوگوی پیش‌فرض")}
+            Text("رنگ کارت", style = ArianaTypography.BodyMedium)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                listOf("1769CD", "00875A", "E30613", "E85D04", "7047BE").forEach { hex ->
+                    IconButton(onClick = { colour = hex }, enabled = enabled, modifier = Modifier.weight(1f)) {
+                        Box(Modifier.size(32.dp).background(Color(hex.toLong(16) or 0xFF000000L), CircleShape),
+                            contentAlignment = Alignment.Center) {
+                            if (colour.removePrefix("#").equals(hex, true)) Text("✓", color = Color.White)
+                        }
                     }
                 }
             }
+            AppTextField(colour, { colour = it }, label = "رنگ کارت (کد ۶ رقمی)", placeholder = "1769CD")
         }
-        AppTextField(colour, { colour = it }, label = "رنگ کارت (کد ۶ رقمی)", placeholder = "1769CD")
-        CatalogToggle("فعال در فروشگاه", active, enabled, "catalog_service_active") { active = it }
-        Text("با غیرفعال‌کردن اپراتور، بسته‌های وابسته کنار گذاشته می‌شوند.", style = ArianaTypography.Caption)
+        if (provider.isActive && !active) Text("با غیرفعال‌کردن اپراتور، بسته‌های وابسته کنار گذاشته می‌شوند.", style = ArianaTypography.Caption)
     }
 }
 
@@ -310,7 +328,7 @@ internal fun CatalogCategoryEditor(
         ) { type = CategoryType.valueOf(it) }
         AppTextField(order, { order = it }, label = "ترتیب نمایش", keyboardType = KeyboardType.Number)
         CatalogToggle("فعال در فروشگاه", active, enabled, "catalog_service_active") { active = it }
-        Text("با غیرفعال‌کردن دسته، خدمات و بسته‌های وابسته کنار گذاشته می‌شوند.", style = ArianaTypography.Caption)
+        if (category.isActive && !active) Text("با غیرفعال‌کردن دسته، خدمات و بسته‌های وابسته کنار گذاشته می‌شوند.", style = ArianaTypography.Caption)
     }
 }
 
@@ -334,21 +352,22 @@ internal fun CatalogBannerEditor(
         onSave(banner.copy(title = title.trim(), subtitle = subtitle.trim(), badge = badge.trim(), imageKey = picture,
             targetGameId = target, sortOrder = checkNotNull(position), isActive = active))
     }) {
-        if (title.isNotBlank() || picture.isNotBlank()) {
-            Text("پیش‌نمایش", style = ArianaTypography.Secondary)
-            HomePromotions(listOf(banner.copy(title = title, subtitle = subtitle, imageKey = picture, badge = badge)), emptyList()) {}
-        }
         selectorControls()
-        Text("پنج بنر فعال با کمترین شماره به ترتیب بالای کیف پول نمایش داده می‌شوند. برای خوانایی، تصویر افقی ۲ به ۱ انتخاب کنید.", style = ArianaTypography.Secondary)
+        Text("تصویر افقی با نسبت ۲ به ۱ انتخاب کنید.", style = ArianaTypography.Secondary)
         AppTextField(title, { title = it }, label = "عنوان بنر", testTag = "catalog_banner_title")
-        AppTextField(subtitle, { subtitle = it }, label = "زیرعنوان")
-        AppTextField(badge, { badge = it }, label = "نشان روی بنر")
-        CatalogChoice("تصویر تأییدشدهٔ موجود", catalogImageChoices(picture), picture,
+        CatalogChoice("تصویر موجود", catalogImageChoices(picture), picture,
             enabled, "catalog_banner_image") { picture = it }
         CatalogMediaPicker(enabled, { uploading = it }) { picture = it }
         CatalogChoice("خدمت مقصد", games.map { it.id to it.name }, target, enabled, "catalog_banner_target") { target = it }
         AppTextField(order, { order = it }, label = "ترتیب نمایش", keyboardType = KeyboardType.Number)
         CatalogToggle("فعال در صفحه اصلی", active, enabled) { active = it }
+        CatalogExtras("زیرعنوان و نشان بنر", keepOpen = false) {
+            AppTextField(subtitle, { subtitle = it }, label = "زیرعنوان")
+            AppTextField(badge, { badge = it }, label = "نشان روی بنر")
+        }
+        if (title.isNotBlank() || picture.isNotBlank()) CatalogExtras("پیش‌نمایش بنر") {
+            HomePromotions(listOf(banner.copy(title = title, subtitle = subtitle, imageKey = picture, badge = badge)), emptyList()) {}
+        }
         if (active && !valid) {
             Text("برای انتشار بنر، عنوان، تصویر و یک خدمت فعال را انتخاب کنید.", style = ArianaTypography.Secondary, color = ArianaColors.Error)
         }
@@ -372,6 +391,22 @@ internal fun catalogProductImageChoices(productId: String, current: String): Lis
 private fun catalogImageChoices(current: String): List<Pair<String, String>> {
     val known = listOf("" to "بدون تصویر", "pubg" to "پابجی موبایل", "freefire" to "فری فایر", "cod" to "کالاف دیوتی")
     return if (known.any { it.first == current }) known else listOf(current to "طرح فعلی خدمت") + known
+}
+
+@Composable
+private fun CatalogExtras(
+    label: String, keepOpen: Boolean = false, content: @Composable ColumnScope.() -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val shown = expanded || keepOpen
+    TextButton(
+        onClick = { expanded = !shown }, enabled = !keepOpen,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+    ) {
+        Text(label, Modifier.weight(1f), color = PanelBlue)
+        Text(if (shown) "−" else "+", color = PanelBlue, style = ArianaTypography.SectionHeading)
+    }
+    if (shown) Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
 }
 
 @Composable
