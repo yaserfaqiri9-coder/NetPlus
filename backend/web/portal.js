@@ -378,7 +378,7 @@ async function guestCatalog(args){
  const [window,services]=await Promise.all([read('storefront-page?'+p,{cache:true}),read('storefront-page?kind=service',{cache:true})]);
  const data=[...services.rows,...window.rows],wrap=node('div'),currency=args.currency||'AFN';
  if(globalThis.hasApproval?.())wrap.append(panel('در انتظار تأیید مدیر',text('تا تأیید حساب، فقط مشاهدهٔ خدمات و قیمت‌ها ممکن است.'),controls(button('بررسی وضعیت',()=>globalThis.pollApproval()),button('لغو ورود خودکار',()=>globalThis.stopApproval()))));
- else wrap.append(controls(button('ثبت نام',()=>{guest=false;display('register');})));
+ else wrap.append(controls(button('ثبت نام',async()=>{await ensureIdentity();guest=false;display('register');})));
  wrap.append(form([field('q','جستجو',args.q||''),field('service','خدمت',args.service||'',{options:[['','همه خدمات'],...data.filter(x=>x.kind==='service').map(x=>[x.id,x.title])]}),field('currency','ارز نمایش',currency,{options:Object.entries(units).filter(([u])=>['AFN','USD','TOMAN'].includes(u))})],'نمایش',d=>navigate('services',d,false)));
  const products=window.rows,grid=node('div',null,'catalog-grid');
  for(const p of products){const price=p[priceKey(currency)];const card=recordCard(p.title,p.description,text(price&&BigInt(price)>0n?money(price,currency):'قیمت تأییدشده در دسترس نیست','price'),globalThis.hasApproval?.()?text('خرید پس از تأیید حساب'):button('ورود برای خرید',()=>{display('login');guest=false;}));const img=node('img');img.src=homeArt(p);img.alt='';img.className='product-art';card.prepend(img);grid.append(card);}
